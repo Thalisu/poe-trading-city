@@ -6,9 +6,12 @@ import { isRecord } from "./json.ts";
 export type PullRequestEvent = { readonly title: string };
 
 /** Reads the pull request title from the event payload at `GITHUB_EVENT_PATH`; throws with the cause when it cannot. */
-export async function readPullRequestEvent(ctx: GateContext): Promise<PullRequestEvent> {
+export async function readPullRequestEvent(
+  ctx: GateContext,
+): Promise<PullRequestEvent> {
   const path = ctx.env.GITHUB_EVENT_PATH;
-  if (path === undefined || path === "") throw new Error("GITHUB_EVENT_PATH is not set");
+  if (path === undefined || path === "")
+    throw new Error("GITHUB_EVENT_PATH is not set");
   let raw: string;
   try {
     raw = await readFile(path, "utf8");
@@ -21,8 +24,12 @@ export async function readPullRequestEvent(ctx: GateContext): Promise<PullReques
   } catch (error) {
     throw new Error(`${path} is not JSON: ${errorMessage(error)}`);
   }
-  const title = isRecord(parsed) && isRecord(parsed.pull_request) ? parsed.pull_request.title : undefined;
-  if (typeof title !== "string") throw new Error(`${path} carries no pull_request.title`);
+  const title =
+    isRecord(parsed) && isRecord(parsed.pull_request)
+      ? parsed.pull_request.title
+      : undefined;
+  if (typeof title !== "string")
+    throw new Error(`${path} carries no pull_request.title`);
   return { title };
 }
 

@@ -68,7 +68,8 @@ const nonEmptyLines = (text: string) =>
 
 const withoutGithubVariables = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => {
   const kept = { ...env };
-  for (const name of Object.keys(kept)) if (name.startsWith("GITHUB_")) delete kept[name];
+  for (const name of Object.keys(kept))
+    if (name.startsWith("GITHUB_")) delete kept[name];
   return kept;
 };
 
@@ -91,7 +92,12 @@ export const runGateCli = ({
   new Promise((resolve, reject) => {
     const child = spawn("pnpm", ["gate", id, "--cwd", tree], {
       cwd: atRepositoryRoot(""),
-      env: { ...withoutGithubVariables(process.env), ...env, FORCE_COLOR: "0", NO_COLOR: "1" },
+      env: {
+        ...withoutGithubVariables(process.env),
+        ...env,
+        FORCE_COLOR: "0",
+        NO_COLOR: "1",
+      },
     });
     let stdout = "";
     let stderr = "";
