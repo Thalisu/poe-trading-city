@@ -33,11 +33,20 @@ const historyStartSchema = z.discriminatedUnion("kind", [
 /** Whether a League's history has started; Day 0 unknown covers a Core pair not read yet and a Day 0 still awaited alike. */
 export type HistoryStart = z.infer<typeof historyStartSchema>;
 
+const dataAgeSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("none") }),
+  z.object({ kind: z.literal("aged"), ms: z.number().nonnegative() }),
+]);
+
+/** The real age of the League's latest data. */
+export type DataAge = z.infer<typeof dataAgeSchema>;
+
 const leagueStatusSchema = z.object({
   league: z.string().transform((name) => name as LeagueName),
   standing: z.enum(["current", "ended"]),
   items: leagueItemsSchema,
   history: historyStartSchema,
+  age: dataAgeSchema,
 });
 
 const leaguesSchema = z.discriminatedUnion("kind", [

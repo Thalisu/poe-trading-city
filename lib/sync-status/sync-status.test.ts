@@ -178,3 +178,73 @@ test("a poll answers a league whose Day 0 is not known yet as waiting for its fi
     await store.close();
   }
 });
+
+test("a poll answers each league's data age as the time on the clock since its data last changed, and no age for a league with no history stored", async () => {
+  const realm: Realm = "poe1";
+  const types = REALM_TYPES[realm];
+  const mirageEconomy = leagueEconomy(realm, types);
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Covens")],
+        oldEconomyLeagues: [indexStateLeague(realm, "Mirage"), indexStateLeague(realm, "Necropolis")],
+        buildLeagues: [],
+      },
+      economies: { Covens: leagueEconomy(realm, types), Mirage: mirageEconomy, Necropolis: leagueEconomy(realm, types) },
+    },
+  };
+  const { core } = mirageEconomy.Currency.overview;
+  const coreSecondaryDetailsId = core.items.find(({ id }) => id === core.secondary)?.detailsId;
+  const cut: Interruption = {
+    matches: (url) =>
+      url.pathname.endsWith("/details") &&
+      url.searchParams.get("league") === "Mirage" &&
+      url.searchParams.get("type") === "Currency" &&
+      url.searchParams.get("id") === coreSecondaryDetailsId,
+    status: 404,
+    times: 1,
+  };
+
+  const clock = fakeClock();
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await expect(
+      syncRealms({
+        realms: [realm],
+        fetch: fakePoeNinjaFetch({ scenario, clock, interruptions: [cut], etags: true }).fetch,
+        clock,
+        store,
+      }),
+    ).rejects.toThrow(PoeNinjaError);
+
+    const progress = await store.leagueProgress({ realm });
+    const lastUpdatedOf = (name: string) => {
+      const found = progress.find(({ league }) => league.name === name);
+      if (found === undefined) throw new Error(`no progress stored for ${name}`);
+      return found.lastUpdated;
+    };
+    const covensLastUpdated = lastUpdatedOf("Covens");
+    if (covensLastUpdated.kind !== "at") throw new Error("expected Covens to have history stored");
+    expect(lastUpdatedOf("Necropolis")).toEqual({ kind: "never" });
+
+    await clock.sleep(7 * 60_000);
+
+    const { version: shown } = await readSyncStatus({ reader, clock, realm });
+    const response = await respondSyncStatus({
+      request: new Request(new URL(syncStatusPath({ realm, shown }), "http://localhost")),
+      reader,
+      clock,
+    });
+
+    expect(response.status).toBe(200);
+    const answer = syncStatusAnswerSchema.parse(await response.json());
+    if (answer.leagues.kind !== "some") throw new Error(`expected leagues, got ${answer.leagues.kind}`);
+    const ageAnswered = Object.fromEntries(answer.leagues.leagues.map((entry) => [entry.league, entry.age]));
+    expect(ageAnswered.Covens).toEqual({ kind: "aged", ms: clock.now() - covensLastUpdated.at.getTime() });
+    expect(ageAnswered.Necropolis).toEqual({ kind: "none" });
+  } finally {
+    await reader.close();
+    await store.close();
+  }
+});
