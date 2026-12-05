@@ -15,6 +15,13 @@ const eslintConfig = defineConfig([
     ".claude/**",
     ".agents/**",
     ".impeccable/**",
+    "coverage/**",
+    "reports/**",
+    ".stryker-tmp/**",
+    "test-results/**",
+    "playwright-report/**",
+    "blob-report/**",
+    "playwright/.cache/**",
   ]),
 ]);
 

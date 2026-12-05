@@ -105,10 +105,11 @@ export const linkToolchain = ({ tree }: { tree: string }): void => {
 const nonEmptyLines = (text: string) =>
   text.split(/\r?\n/).filter((line) => line.trim() !== "");
 
-const withoutGithubVariables = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => {
+// The runner's NODE_ENV is Vitest's `test`; `next dev` started under it rewrites tsconfig.json as if it were a build.
+const withoutRunnerVariables = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => {
   const kept = { ...env };
   for (const name of Object.keys(kept))
-    if (name.startsWith("GITHUB_")) delete kept[name];
+    if (name.startsWith("GITHUB_") || name === "NODE_ENV") delete kept[name];
   return kept;
 };
 
@@ -162,7 +163,7 @@ export const runGateCli = ({
     const child = spawn(pnpm, ["gate", id, "--cwd", tree], {
       cwd: atRepositoryRoot(""),
       env: {
-        ...withoutGithubVariables(process.env),
+        ...withoutRunnerVariables(process.env),
         ...env,
         ...path,
         FORCE_COLOR: "0",
