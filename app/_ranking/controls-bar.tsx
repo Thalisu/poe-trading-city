@@ -1,27 +1,32 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import type { BaseCurrency } from "@/lib/economy/conversion";
 import { REALM_TYPES, type EconomyType } from "@/lib/economy/realms";
-import { type LeagueName, type LeagueStanding, leagueDay, type Realm } from "@/lib/economy/types";
-import { MAX_UP_TO, rankingHref, type RankingSearch } from "@/lib/ranking/search";
+import { type LeagueName, leagueDay, type Realm } from "@/lib/economy/types";
+import { checkedLeagues, MAX_UP_TO, rankingHref, searchOf, type RankingSearch } from "@/lib/ranking/search";
+import { selectionHref, type LeagueChoice, type RankingSelection } from "@/lib/ranking/selection";
 import { BASE_LABELS, REALM_LABELS, typeLabel } from "./format";
 
-type ListedLeague = { readonly name: LeagueName; readonly standing: LeagueStanding };
-
-export function ControlsBar(props: {
-  search: RankingSearch;
-  leagues: readonly ListedLeague[];
-  selected: readonly LeagueName[];
-}) {
-  const { search, leagues, selected } = props;
+/** Every control writes the selection into the address; the ranking under it reads as busy until the new one arrives. */
+export function ControlsBar(props: { selection: RankingSelection }) {
+  const { selection } = props;
+  const search = searchOf(selection);
+  const selected = checkedLeagues(selection);
+  const leagues = [...selection.leagues.current, ...selection.leagues.ended];
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const [realm, setRealm] = useOptimistic(selection.query.realm);
 
-  const go = (next: RankingSearch) => {
-    startTransition(() => router.push(rankingHref(next), { scroll: false }));
+  const visit = (href: string, optimistic?: () => void) => {
+    startTransition(() => {
+      optimistic?.();
+      router.push(href, { scroll: false });
+    });
   };
+
+  const go = (next: RankingSearch) => visit(rankingHref(next));
 
   const toggleLeague = (name: LeagueName, checked: boolean) => {
     const chosen = new Set(selected);
@@ -37,9 +42,9 @@ export function ControlsBar(props: {
         legend="Realm"
         name="realm"
         options={(["poe1", "poe2"] as const).map((realm) => ({ value: realm, label: REALM_LABELS[realm] }))}
-        value={search.realm}
-        onChange={(realm: Realm) =>
-          go({ ...search, realm, type: "Currency", leagues: "default", rankBy: null })
+        value={realm}
+        onChange={(next: Realm) =>
+          visit(selectionHref({ selection, change: { kind: "realm", realm: next } }), () => setRealm(next))
         }
       />
       <Segmented
@@ -56,14 +61,14 @@ export function ControlsBar(props: {
           value={search.type}
           onChange={(event) => go({ ...search, type: event.target.value as EconomyType })}
         >
-          {REALM_TYPES[search.realm].map((type) => (
+          {REALM_TYPES[realm].map((type) => (
             <option key={type} value={type}>
               {typeLabel(type)}
             </option>
           ))}
         </select>
       </label>
-      <LeaguePicker leagues={leagues} selected={selected} onToggle={toggleLeague} />
+      <LeaguePicker groups={selection.leagues} selected={selected} onToggle={toggleLeague} />
       <UpToDay value={search.upTo} onCommit={(upTo) => go({ ...search, upTo: leagueDay(upTo) })} />
       <label className="control switch">
         <input
@@ -108,11 +113,12 @@ function Segmented<V extends string>(props: {
 }
 
 function LeaguePicker(props: {
-  leagues: readonly ListedLeague[];
+  groups: { readonly current: readonly LeagueChoice[]; readonly ended: readonly LeagueChoice[] };
   selected: readonly LeagueName[];
   onToggle: (name: LeagueName, checked: boolean) => void;
 }) {
-  const { leagues, selected, onToggle } = props;
+  const { groups, selected, onToggle } = props;
+  const leagues = [...groups.current, ...groups.ended];
   const summary =
     selected.length === 0 ? "None selected" : selected.length <= 2 ? selected.join(", ") : `${selected.length} selected`;
   return (
@@ -128,7 +134,7 @@ function LeaguePicker(props: {
           <p className="picker-empty">No leagues synced for this realm yet.</p>
         ) : (
           (["current", "ended"] as const).map((standing) => {
-            const group = leagues.filter((league) => league.standing === standing);
+            const group = groups[standing];
             if (group.length === 0) return null;
             return (
               <div key={standing} className="picker-group">

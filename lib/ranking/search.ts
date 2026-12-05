@@ -1,11 +1,7 @@
 import type { BaseCurrency } from "@/lib/economy/conversion";
-import { REALM_TYPES, type EconomyType } from "@/lib/economy/realms";
-import { type LeagueDay, type LeagueName, leagueDay, type Realm, volume } from "@/lib/economy/types";
-import type { RankingQuery, Selection } from "@/lib/ranking/contract";
-import type { LeagueReport } from "@/lib/store/league-store";
-
-/** The fixed initial Volume floor: an item whose average daily volume over the Window is under it is hidden unless low volume is shown. */
-export const VOLUME_FLOOR = volume(10);
+import type { EconomyType } from "@/lib/economy/realms";
+import { type LeagueDay, type LeagueName, leagueDay, type Realm } from "@/lib/economy/types";
+import type { RankingSelection } from "@/lib/ranking/selection";
 
 export const DEFAULT_UP_TO = leagueDay(3);
 
@@ -22,38 +18,22 @@ export type RankingSearch = {
   readonly lowVolume: "hidden" | "shown";
 };
 
-export type SearchParams = Readonly<Record<string, string | readonly string[] | undefined>>;
-
-const BASES: readonly BaseCurrency[] = ["divine", "chaos", "exalted"];
-
-function first(value: string | readonly string[] | undefined): string | undefined {
-  return typeof value === "string" ? value : value?.[0];
+/** The selected Leagues of a resolved selection, in the order the controls list them. */
+export function checkedLeagues(selection: RankingSelection): readonly LeagueName[] {
+  return [...selection.leagues.current, ...selection.leagues.ended].filter((choice) => choice.checked).map((choice) => choice.name);
 }
 
-function all(value: string | readonly string[] | undefined): readonly string[] {
-  if (value === undefined) return [];
-  return typeof value === "string" ? [value] : value;
-}
-
-/** Reads the screen's state from the URL, falling back to the defaults for anything missing or unknown. */
-export function parseRankingSearch(params: SearchParams): RankingSearch {
-  const realm: Realm = first(params.realm) === "poe2" ? "poe2" : "poe1";
-  const baseParam = first(params.base);
-  const base = BASES.find((candidate) => candidate === baseParam) ?? "divine";
-  const typeParam = first(params.type);
-  const type: EconomyType = REALM_TYPES[realm].find((candidate) => candidate === typeParam) ?? "Currency";
-  const leagues = params.league === undefined ? "default" : all(params.league).filter((name) => name !== "").map((name) => name as LeagueName);
-  const rankBy = first(params.rankBy);
-  const upToParam = Number(first(params.upTo));
-  const upTo = Number.isInteger(upToParam) && upToParam >= 1 && upToParam <= MAX_UP_TO ? leagueDay(upToParam) : DEFAULT_UP_TO;
+/** The screen's state as a resolved selection holds it. */
+export function searchOf(selection: RankingSelection): RankingSearch {
+  const { query } = selection;
   return {
-    realm,
-    base,
-    type,
-    leagues,
-    rankBy: rankBy === undefined || rankBy === "" ? null : (rankBy as LeagueName),
-    upTo,
-    lowVolume: first(params.low) === "1" ? "shown" : "hidden",
+    realm: query.realm,
+    base: query.base,
+    type: query.type,
+    leagues: checkedLeagues(selection),
+    rankBy: query.leagues.kind === "some" ? query.leagues.rankBy : null,
+    upTo: query.upTo,
+    lowVolume: query.lowVolume,
   };
 }
 
@@ -69,58 +49,7 @@ export function rankingHref(search: RankingSearch): string {
   }
   if (search.rankBy !== null) params.set("rankBy", search.rankBy);
   if (search.upTo !== DEFAULT_UP_TO) params.set("upTo", String(search.upTo));
-  if (search.lowVolume === "shown") params.set("low", "1");
+  if (search.lowVolume === "shown") params.set("lowVolume", "shown");
   const query = params.toString();
   return query === "" ? "/" : `/?${query}`;
-}
-
-function dayZeroOf(report: LeagueReport): string {
-  return report.start.kind === "known" ? report.start.dayZero : "";
-}
-
-const isHardcore = (report: LeagueReport) => /\b(hardcore|hc)\b/i.test(report.league.name);
-
-/** Latest Day 0 first, then softcore before hardcore, then by name. */
-function byRecency(a: LeagueReport, b: LeagueReport): number {
-  return (
-    dayZeroOf(b).localeCompare(dayZeroOf(a)) ||
-    Number(isHardcore(a)) - Number(isHardcore(b)) ||
-    a.league.name.localeCompare(b.league.name)
-  );
-}
-
-/** The Realm's current challenge League and the ended one before it, when the store holds them. */
-export function defaultLeagues(reports: readonly LeagueReport[]): readonly LeagueName[] {
-  const current = reports.filter((report) => report.standing === "current").toSorted(byRecency)[0];
-  const previous = reports.filter((report) => report.standing === "ended").toSorted(byRecency)[0];
-  return [current, previous].flatMap((report) => (report === undefined ? [] : [report.league.name]));
-}
-
-/** The Realm's Leagues in the order the controls list them: current first, then ended, most recent first. */
-export function listedLeagues(reports: readonly LeagueReport[]): readonly LeagueReport[] {
-  return reports.toSorted((a, b) => (a.standing === b.standing ? byRecency(a, b) : a.standing === "current" ? -1 : 1));
-}
-
-/** The selected Leagues, only those the Realm holds, in the order the controls list them. */
-export function selectedLeagues(search: RankingSearch, reports: readonly LeagueReport[]): readonly LeagueName[] {
-  const chosen = new Set(search.leagues === "default" ? defaultLeagues(reports) : search.leagues);
-  return listedLeagues(reports)
-    .map((report) => report.league.name)
-    .filter((name) => chosen.has(name));
-}
-
-/** The ranking query the screen's state asks for; the "Rank by" League falls back to the first selected one. */
-export function rankingQuery(search: RankingSearch, selected: readonly LeagueName[]): RankingQuery {
-  const rankBy = search.rankBy !== null && selected.includes(search.rankBy) ? search.rankBy : selected[0];
-  const leagues: Selection =
-    rankBy === undefined ? { kind: "none" } : { kind: "some", rankBy, others: selected.filter((name) => name !== rankBy) };
-  return {
-    realm: search.realm,
-    base: search.base,
-    type: search.type,
-    leagues,
-    upTo: search.upTo,
-    lowVolume: search.lowVolume,
-    volumeFloor: VOLUME_FLOOR,
-  };
 }

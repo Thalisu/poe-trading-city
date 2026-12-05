@@ -1,9 +1,9 @@
 import { Suspense } from "react";
-import type { SearchParams } from "@/lib/ranking/search";
+import type { AddressParams } from "@/lib/ranking/selection";
 import { RankingScreen } from "./_ranking/ranking-screen";
 import { RankingSkeleton } from "./_ranking/ranking-skeleton";
 
-export default function Page(props: { searchParams: Promise<SearchParams> }) {
+export default function Page(props: { searchParams: Promise<AddressParams> }) {
   return (
     <div className="shell">
       <header className="masthead">
