@@ -803,3 +803,104 @@ test("reports another selected League with fewer League days than N as day {last
     await store.close();
   }
 });
+
+test("answers every Change, sparkline rate and table of a League in the Base currency the query names, so switching from Divine to Chaos recomputes them in chaos", async () => {
+  const realm: Realm = "poe2";
+  const type = "Runes";
+  const chaosInDivine = [0.01, 0.02, 0.005];
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Dawn")],
+        oldEconomyLeagues: [],
+        buildLeagues: [],
+      },
+      economies: {
+        Dawn: {
+          ...leagueEconomy(realm, REALM_TYPES[realm], { dailyRatesByItem: { chaos: chaosInDivine } }),
+          ...typeEconomy(realm, type, {
+            dailyRatesByItem: {
+              chaos: chaosInDivine,
+              "runes-first": [1, 1.5, 0.8],
+              "runes-second": [1, 1.2, 1.5],
+            },
+          }),
+        },
+      },
+    },
+  };
+
+  const clock = fakeClock();
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
+    const dawn = (await store.leagueStates({ realm })).find(({ league }) => league.name === "Dawn");
+    if (dawn === undefined) throw new Error("expected Dawn to be stored");
+
+    const tablesIn = async (base: "divine" | "chaos") => {
+      const answer = await readRanking({
+        reader,
+        query: {
+          realm,
+          base,
+          type,
+          leagues: { kind: "some", rankBy: dawn.league.name, others: [] },
+          upTo: leagueDay(2),
+          lowVolume: "shown",
+          volumeFloor: volume(0),
+        },
+      });
+      if (answer.kind !== "ranked") return answer;
+      const rowsOf = (rows: typeof answer.risers) =>
+        rows.map(({ item, rank, change, series }) => ({
+          itemId: item.itemId,
+          rank,
+          change,
+          series: series.map((point) => (point.kind === "rate" ? point.rate : point.kind)),
+        }));
+      return { risers: rowsOf(answer.risers), fallers: rowsOf(answer.fallers) };
+    };
+
+    expect({ divine: await tablesIn("divine"), chaos: await tablesIn("chaos") }).toEqual({
+      divine: {
+        risers: [
+          {
+            itemId: "runes-second",
+            rank: 1,
+            change: expect.closeTo(0.5),
+            series: [expect.closeTo(1), expect.closeTo(1.2), expect.closeTo(1.5)],
+          },
+        ],
+        fallers: [
+          {
+            itemId: "runes-first",
+            rank: 1,
+            change: expect.closeTo(-0.2),
+            series: [expect.closeTo(1), expect.closeTo(1.5), expect.closeTo(0.8)],
+          },
+        ],
+      },
+      chaos: {
+        risers: [
+          {
+            itemId: "runes-second",
+            rank: 1,
+            change: expect.closeTo(2),
+            series: [expect.closeTo(100), expect.closeTo(60), expect.closeTo(300)],
+          },
+          {
+            itemId: "runes-first",
+            rank: 2,
+            change: expect.closeTo(0.6),
+            series: [expect.closeTo(100), expect.closeTo(75), expect.closeTo(160)],
+          },
+        ],
+        fallers: [],
+      },
+    });
+  } finally {
+    await reader.close();
+    await store.close();
+  }
+});
