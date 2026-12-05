@@ -1,0 +1,16 @@
+# This workflow lives on development, the default branch and the only one a
+# schedule fires from. Its definition (triggers, secrets and steps) takes effect
+# from development as soon as it merges there, before any Release, while the
+# code it runs is production's, checked out by the job (ADR 0006).
+name: Sync
+
+on:
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: production
