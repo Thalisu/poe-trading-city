@@ -1,4 +1,5 @@
 import { gate as format } from "./format.ts";
+import { gate as lint } from "./lint.ts";
 import { gate as nodeVersion } from "./node-version.ts";
 import { gate as prTitle } from "./pr-title.ts";
 import type { Gate } from "./types.ts";
@@ -11,6 +12,7 @@ export const GATES: { readonly [K in GateId]: Gate<K> } = {
   "node-version": nodeVersion,
   "pr-title": prTitle,
   format,
+  lint,
 };
 
 export function isGateId(value: string): value is GateId {
