@@ -11,7 +11,7 @@ import {
 } from "@/lib/sync-status/contract";
 import { readSyncStatus } from "@/lib/sync-status/sync-status";
 import { localSupabaseDatabaseUrl } from "@/test/helpers/local-database";
-import { changeLeagueData, deleteRealmLeagues, leagueDataChanges, realmLeagueNames } from "./backend/leagues";
+import { changeLeagueData, leagueDataChanges, realmLeagueNames, withRealmEmptied } from "./backend/leagues";
 import { leagueWithItems } from "./data/league";
 import { expect, test } from "./fixtures/league-store";
 
@@ -128,12 +128,13 @@ test("a poll answers a league whose Core pair is not read yet and a league still
 });
 
 test("a poll for a Realm with no League stored answers that there are no leagues yet", async ({ request }) => {
-  // poe1 holds no other flow's seed, so emptying it leaves the poe2 flows of concurrent runs untouched.
-  await deleteRealmLeagues("poe1");
-  const storedBefore = await realmLeagueNames("poe1");
-
-  const response = await request.get(syncStatusPath({ realm: "poe1", shown: dataVersionSchema.parse("version-the-page-shows") }));
-  const storedAfter = await realmLeagueNames("poe1");
+  // The ranking flows seed poe1 too, so it is emptied only once their seeds are gone, and stays closed to new seeds around the poll.
+  const { storedBefore, response, storedAfter } = await withRealmEmptied("poe1", async () => {
+    const storedBefore = await realmLeagueNames("poe1");
+    const response = await request.get(syncStatusPath({ realm: "poe1", shown: dataVersionSchema.parse("version-the-page-shows") }));
+    const storedAfter = await realmLeagueNames("poe1");
+    return { storedBefore, response, storedAfter };
+  });
 
   // Other worktrees' runs share the local database; "none" only answers an empty Realm when it stayed empty
   // around the poll, so a League written into it meanwhile stops the flow here instead of blaming the route.

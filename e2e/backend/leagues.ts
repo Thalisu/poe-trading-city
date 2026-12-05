@@ -85,6 +85,34 @@ export async function deleteRealmLeagues(realm: LeagueSeed["realm"]): Promise<vo
   });
 }
 
+const realmLockKey = (realm: LeagueSeed["realm"]) => `e2e realm ${realm}`;
+
+/**
+ * Holds the Realm against `withRealmEmptied` until the returned release runs, so no flow empties it under this flow's seeds.
+ * A session advisory lock on the worker's single connection: it also holds against runs from other checkouts on the same
+ * database, and a worker that dies drops it. Take it once per Realm per flow; a second take would need a second release.
+ */
+export async function shareRealm(realm: LeagueSeed["realm"]): Promise<() => Promise<void>> {
+  await localDatabase()`select pg_advisory_lock_shared(hashtext(${realmLockKey(realm)}))`;
+  return async () => {
+    await localDatabase()`select pg_advisory_unlock_shared(hashtext(${realmLockKey(realm)}))`;
+  };
+}
+
+/**
+ * Empties the Realm once every flow holding it through `shareRealm` has let go, runs `run` while no new one may seed it,
+ * then lets them in again.
+ */
+export async function withRealmEmptied<T>(realm: LeagueSeed["realm"], run: () => Promise<T>): Promise<T> {
+  await localDatabase()`select pg_advisory_lock(hashtext(${realmLockKey(realm)}))`;
+  try {
+    await deleteRealmLeagues(realm);
+    return await run();
+  } finally {
+    await localDatabase()`select pg_advisory_unlock(hashtext(${realmLockKey(realm)}))`;
+  }
+}
+
 /** The name of every League stored for the Realm, ordered by name. */
 export async function realmLeagueNames(realm: LeagueSeed["realm"]): Promise<readonly string[]> {
   const rows = await localDatabase()<{ name: string }[]>`select name from leagues where realm = ${realm} order by name`;

@@ -44,6 +44,11 @@ export class RankingPage {
     return this.controls.getByRole("group", { name: "Leagues", exact: true });
   }
 
+  /** Flips "Show low volume" through its label, as a user does: the drawn track covers the switch's own input, so a click on the input never lands. */
+  async toggleLowVolume(): Promise<void> {
+    await this.lowVolumeSwitch.locator("xpath=ancestor::label[1]").click();
+  }
+
   /** The tab currently ranking the tables. */
   activeRankByTab(): Locator {
     return this.rankByTabs.getByRole("tab", { selected: true });

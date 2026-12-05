@@ -155,3 +155,37 @@ test("a – chip for an item not traded in another selected League carries the h
   const notTraded = await ranking.cell("Risers", "item-0", other.name);
   await expect(notTraded.getByTitle(`Not traded in ${other.name}`, { exact: true })).toHaveText("–");
 });
+
+test("Show low volume adds the items under the volume floor at their rank, each marked low volume, and turning it off removes them again", async ({
+  page,
+  seedLeague,
+}) => {
+  // Day 0 in the future yet older than the other scenarios', so the first one's default selection holds while all run in parallel.
+  // item-1 rises between item-0 and item-2 but trades under the volume floor of 10 a day.
+  const league = await seedLeague(
+    leagueWithItems({
+      realm: "poe1",
+      standing: "current",
+      listed: 3,
+      synced: 3,
+      start: known("2098-03-01"),
+      histories: [daily([1, 1.3, 1.6, 2]), daily([1, 1.2, 1.4, 1.5], 5), daily([1, 1.1, 1.15, 1.2])],
+    }),
+  );
+  const ranking = new RankingPage(page);
+  const riserNames = ranking.table("Risers").getByRole("rowheader");
+
+  await ranking.goto({ leagues: [league.name], rankBy: league.name });
+
+  await expect(riserNames).toHaveText([/item-0/, /item-2/]);
+
+  await ranking.toggleLowVolume();
+
+  await expect(riserNames).toHaveText([/item-0/, /item-1/, /item-2/]);
+  await expect(await ranking.cell("Risers", "item-1", "#")).toHaveText("2");
+  await expect(ranking.row("Risers", "item-1").getByText("low volume", { exact: true })).toBeVisible();
+
+  await ranking.toggleLowVolume();
+
+  await expect(riserNames).toHaveText([/item-0/, /item-2/]);
+});
