@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="crest" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a1d16"/>
+      <stop offset="1" stop-color="#0c0807"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f3d58a"/>
+      <stop offset="0.5" stop-color="#b07a2a"/>
+      <stop offset="1" stop-color="#5e3a12"/>
+    </linearGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbf3dc"/>
+      <stop offset="0.45" stop-color="#d9b46a"/>
+      <stop offset="1" stop-color="#8a5a1c"/>
+    </linearGradient>
+    <radialGradient id="ember" cx="0.5" cy="0.4" r="0.6">
+      <stop offset="0" stop-color="#ff8a3d" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ff8a3d" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <path d="M32 2 L58 12 L58 36 C58 48 46 56 32 62 C18 56 6 48 6 36 L6 12 Z" fill="url(#crest)" stroke="url(#rim)" stroke-width="3" stroke-linejoin="miter"/>
+  <ellipse cx="32" cy="28" rx="22" ry="20" fill="url(#ember)"/>
+  <path d="M11 13 L53 13 L49.5 19 L53 25 L38.5 25 L37.5 45 L32 56 L26.5 45 L25.5 25 L11 25 L14.5 19 Z" fill="url(#steel)" stroke="#1a0f08" stroke-width="1.2" stroke-linejoin="miter"/>
+  <path d="M32 27 L32 52" stroke="#6b4214" stroke-width="1" opacity="0.7"/>
+  <path d="M32 15.5 L35.5 19 L32 22.5 L28.5 19 Z" fill="#c8321e" stroke="#3a0d06" stroke-width="0.8"/>
+</svg>
