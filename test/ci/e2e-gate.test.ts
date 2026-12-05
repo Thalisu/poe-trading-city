@@ -57,3 +57,35 @@ test(
   },
   120_000,
 );
+
+test(
+  "fails with one annotation at the failing flow's spec file and line when a flow fails",
+  async () => {
+    const tree = plantTree({
+      ...playwrightProjectWithoutFlows(),
+      "e2e/journey.spec.ts": `import { expect, test } from "@playwright/test";
+
+test("a step that holds", () => {
+  expect(1).toBe(1);
+});
+
+test("a step that breaks", () => {
+  expect(1).toBe(2);
+});
+`,
+    });
+    linkRepositoryPlaywright(tree);
+
+    const { code, lines } = await runGateCli({ id: "e2e", tree });
+
+    const annotations = lines.filter((line) => line.startsWith("::error"));
+    expect({ code, annotations, lastLine: lines.at(-1) }).toEqual({
+      code: 1,
+      annotations: [
+        expect.stringMatching(/^::error file=e2e\/journey\.spec\.ts,line=7,title=E2E: .+::.+$/),
+      ],
+      lastLine: "E2E gate FAILED: 1 violation(s) in 1 file(s)",
+    });
+  },
+  120_000,
+);

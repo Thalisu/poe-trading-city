@@ -1,28 +1,96 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative, resolve } from "node:path";
 
 import { isRecord } from "../lib/json.ts";
-import type { Gate } from "./types.ts";
+import type { Gate, Location, Violation } from "./types.ts";
 
-type E2eRun = { readonly kind: "no-flow" } | { readonly kind: "ran"; readonly flowCount: number };
+type FailedFlow = { readonly at: Location; readonly title: string; readonly error: string };
 
-function countSpecs(suites: readonly unknown[]): number {
-  let count = 0;
-  for (const suite of suites) {
-    if (!isRecord(suite)) continue;
-    if (Array.isArray(suite.specs)) count += suite.specs.length;
-    if (Array.isArray(suite.suites)) count += countSpecs(suite.suites);
+type E2eRun =
+  | { readonly kind: "no-flow" }
+  | { readonly kind: "ran"; readonly flowCount: number; readonly failed: readonly FailedFlow[] };
+
+ 
+const ANSI_ESCAPE = /\u001b\[[0-9;]*m/g;
+
+function firstErrorLine(spec: Record<string, unknown>): string {
+  if (!Array.isArray(spec.tests)) return "";
+  for (const test of spec.tests) {
+    if (!isRecord(test) || !Array.isArray(test.results)) continue;
+    for (const result of test.results) {
+      if (!isRecord(result) || !isRecord(result.error)) continue;
+      const message = result.error.message;
+      if (typeof message === "string") {
+        return message.replace(ANSI_ESCAPE, "").split("\n", 1)[0]?.trim() ?? "";
+      }
+    }
   }
-  return count;
+  return "";
 }
 
-function parsePlaywrightReport(json: unknown): E2eRun {
+function hasUnexpectedTest(spec: Record<string, unknown>): boolean {
+  return (
+    Array.isArray(spec.tests) &&
+    spec.tests.some((test) => isRecord(test) && test.status === "unexpected")
+  );
+}
+
+type Walk = { flowCount: number; readonly failed: FailedFlow[] };
+
+function walkSuites(
+  suites: readonly unknown[],
+  describePath: readonly string[],
+  rootDir: string,
+  cwd: string,
+  walk: Walk,
+): void {
+  for (const suite of suites) {
+    if (!isRecord(suite)) continue;
+    if (Array.isArray(suite.specs)) {
+      for (const spec of suite.specs) {
+        if (!isRecord(spec)) continue;
+        walk.flowCount += 1;
+        if (!hasUnexpectedTest(spec)) continue;
+        if (typeof spec.file !== "string" || typeof spec.line !== "number") {
+          throw new Error("a failed flow in the Playwright report lacks its file or line");
+        }
+        const title = [...describePath, typeof spec.title === "string" ? spec.title : ""].join(" > ");
+        walk.failed.push({
+          at: { file: relative(cwd, resolve(rootDir, spec.file)), line: spec.line },
+          title,
+          error: firstErrorLine(spec),
+        });
+      }
+    }
+    if (Array.isArray(suite.suites)) {
+      const nested = describePath.length === 0 && suite.file === suite.title
+        ? describePath
+        : typeof suite.title === "string" ? [...describePath, suite.title] : describePath;
+      walkSuites(suite.suites, nested, rootDir, cwd, walk);
+    }
+  }
+}
+
+function parsePlaywrightReport(json: unknown, cwd: string): E2eRun {
   if (!isRecord(json) || !Array.isArray(json.suites)) {
     throw new Error("the Playwright report lacks suites");
   }
-  const flowCount = countSpecs(json.suites);
-  return flowCount === 0 ? { kind: "no-flow" } : { kind: "ran", flowCount };
+  const rootDir =
+    isRecord(json.config) && typeof json.config.rootDir === "string" ? json.config.rootDir : cwd;
+  const walk: Walk = { flowCount: 0, failed: [] };
+  walkSuites(json.suites, [], rootDir, cwd, walk);
+  return walk.flowCount === 0
+    ? { kind: "no-flow" }
+    : { kind: "ran", flowCount: walk.flowCount, failed: walk.failed };
+}
+
+function toViolation(flow: FailedFlow): Violation {
+  return {
+    at: flow.at,
+    rule: "flow-failed",
+    message: flow.error === "" ? flow.title : `${flow.title}: ${flow.error}`,
+  };
 }
 
 export const gate: Gate<"e2e", "playwright"> = {
@@ -55,15 +123,24 @@ export const gate: Gate<"e2e", "playwright"> = {
         throw new Error("the Playwright report is not JSON", { cause: error });
       }
 
-      const run = parsePlaywrightReport(json);
+      const run = parsePlaywrightReport(json, ctx.cwd);
       switch (run.kind) {
         case "no-flow":
           return { kind: "clean", warnings: ["no E2E flow to run"] };
-        case "ran":
+        case "ran": {
+          const [first, ...rest] = run.failed;
+          if (first !== undefined) {
+            return {
+              kind: "violations",
+              violations: [toViolation(first), ...rest.map(toViolation)],
+              warnings: [],
+            };
+          }
           if (result.code !== 0) {
             throw new Error(`Playwright exited with code ${result.code}`);
           }
           return { kind: "clean", warnings: [] };
+        }
         default: {
           const _exhaustive: never = run;
           return _exhaustive;
