@@ -236,7 +236,8 @@ export function applyLeagueChange({ selection, change }: { selection: RankingSel
 
 /**
  * The address of the selection after one change. readSelection on it, with the store unchanged, reopens that selection.
- * A Realm switch omits the Leagues and "Rank by", so they read as the new Realm's defaults.
+ * A Realm switch omits the Leagues and "Rank by", so they read as the new Realm's defaults, and closes the overview, since the
+ * other Realm holds other items. Every other change keeps the open item, which stays open while it is a visible row.
  */
 export function selectionHref({ selection, change }: { selection: RankingSelection; change: SelectionChange }): string {
   const { query } = selection;
@@ -244,11 +245,12 @@ export function selectionHref({ selection, change }: { selection: RankingSelecti
   let names = selectedNames(query);
   let rankBy = query.leagues.kind === "some" ? query.leagues.rankBy : undefined;
   let writesLeagues = true;
-  let item: ItemId | undefined;
+  let item = selection.item;
   switch (change.kind) {
     case "realm":
       realm = change.realm;
       writesLeagues = false;
+      item = undefined;
       break;
     case "base":
       base = change.base;
@@ -271,6 +273,7 @@ export function selectionHref({ selection, change }: { selection: RankingSelecti
       item = change.item;
       break;
     case "close":
+      item = undefined;
       break;
     default: {
       const _exhaustive: never = change;
