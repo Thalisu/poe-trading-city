@@ -15,7 +15,7 @@ type FileSummary = {
   branches: Metric;
 };
 
-test("writes a coverage summary that counts the lines of scripts/ci, including the gate code run as pnpm gate subprocesses", () => {
+test("writes a coverage summary that counts the lines of scripts/ci, including the gate code the gate tests run in-process", () => {
   // The suite itself runs under coverage in CI: the inner run gets its own raw and report directories so it never
   // wipes the outer run's NODE_V8_COVERAGE directory nor overwrites its ./coverage report.
   const scratch = mkdtempSync(join(tmpdir(), "coverage-run-"));

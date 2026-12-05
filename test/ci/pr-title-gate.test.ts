@@ -2,7 +2,7 @@
 import { join } from "node:path";
 import { expect, test } from "vitest";
 
-import { plantTree, runGateCli } from "@/test/helpers/gate-cli";
+import { plantTree, runGateCli, runGateProcess } from "@/test/helpers/gate-cli";
 
 const allowedTypes = [
   "feat",
@@ -37,11 +37,11 @@ const invalidTitles = [
   "feat: x\n::error::injected",
 ];
 
-const runGateOnTitle = (title: string) => {
+const runGateOnTitle = (title: string, run = runGateCli) => {
   const tree = plantTree({
     "event.json": `${JSON.stringify({ pull_request: { title } }, null, 2)}\n`,
   });
-  return runGateCli({
+  return run({
     id: "pr-title",
     tree,
     env: { GITHUB_EVENT_PATH: join(tree, "event.json") },
@@ -88,6 +88,25 @@ test("fails and exits 1 for a title that is not type(scope): description with an
       violationCounts: [],
     })),
   );
+}, 60_000);
+
+test("run as `pnpm gate pr-title`, exits with the gate's own code and prints its verdict as the last stdout line", async () => {
+  const [passing, failing] = await Promise.all(
+    ["feat: add login page", "Add login page"].map((title) =>
+      runGateOnTitle(title, runGateProcess),
+    ),
+  );
+
+  expect([
+    { code: passing.code, lastLine: passing.lines.at(-1) },
+    { code: failing.code, lastLine: failing.lines.at(-1) },
+  ]).toEqual([
+    { code: 0, lastLine: "PR title gate PASSED" },
+    {
+      code: 1,
+      lastLine: expect.stringMatching(/^PR title gate FAILED: /),
+    },
+  ]);
 }, 60_000);
 
 const cannotRunPrefix = "PR title gate COULD NOT RUN: ";

@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { onTestFinished } from "vitest";
 
+import { main } from "@/scripts/ci/gate";
 import type { SystemToolName } from "@/scripts/ci/tools";
 import { atRepositoryRoot } from "@/test/helpers/repository-root";
 
@@ -136,16 +137,33 @@ const pathHolding = (commands: readonly string[]): string => {
   return bin;
 };
 
+const gateEnvironment = ({
+  env,
+  onPath,
+}: {
+  env: Readonly<Record<string, string>>;
+  onPath: readonly SystemToolName[] | undefined;
+}): NodeJS.ProcessEnv => ({
+  ...withoutRunnerVariables(process.env),
+  ...env,
+  ...(onPath === undefined ? {} : { PATH: pathHolding(["node", ...onPath]) }),
+  FORCE_COLOR: "0",
+  NO_COLOR: "1",
+});
+
 /**
- * Runs `pnpm gate <id> --cwd <tree>` from the repository root, the way the maintainer and CI run a gate.
- * `lines` holds the gate's own report (the child's stdout), so its last line is the gate's verdict; `stderr` holds
- * the rest, including pnpm's script banner and its `ELIFECYCLE` trailer on a non-zero exit. Both drop empty lines.
+ * Runs the gate `id` over `tree` by calling the CLI's own `main` in this process, with the same arguments
+ * `pnpm gate <id> --cwd <tree>` hands it, so the gate's module is covered by the test that runs it (a child
+ * process's coverage never reaches the runner, and mutation testing then reads every mutant as uncovered).
+ * `lines` holds the gate's own report (what the CLI writes to stdout), so its last line is the gate's verdict;
+ * `stderr` holds what the CLI writes to stderr, a usage error for instance. Both drop empty lines.
  * Every `GITHUB_`-prefixed variable is dropped from the inherited environment, so a run inside a CI job never reads
  * that job's own event; `env` is laid over what remains.
  * With `onPath`, the gate's `PATH` is a fresh directory holding only `node` and the listed commands (each resolved
- * on the test's own `PATH`), and pnpm is started by its absolute path, so the gate starts even when `pnpm` is left out.
+ * on the test's own `PATH`). The gate looks its system tools up on that `PATH`, but the `git` calls it makes itself
+ * still use the test's own.
  */
-export const runGateCli = ({
+export const runGateCli = async ({
   id,
   tree,
   env = {},
@@ -155,34 +173,33 @@ export const runGateCli = ({
   tree: string;
   env?: Readonly<Record<string, string>>;
   onPath?: readonly SystemToolName[];
-}): Promise<GateRun> =>
-  new Promise((resolve, reject) => {
-    const pnpm = onPath === undefined ? "pnpm" : onTestPath("pnpm");
-    const path =
-      onPath === undefined ? {} : { PATH: pathHolding(["node", ...onPath]) };
-    const child = spawn(pnpm, ["gate", id, "--cwd", tree], {
-      cwd: atRepositoryRoot(""),
-      env: {
-        ...withoutRunnerVariables(process.env),
-        ...env,
-        ...path,
-        FORCE_COLOR: "0",
-        NO_COLOR: "1",
-      },
-    });
-    let stdout = "";
-    let stderr = "";
-    child.stdout.on("data", (chunk) => (stdout += chunk));
-    child.stderr.on("data", (chunk) => (stderr += chunk));
-    child.on("error", reject);
-    child.on("close", (code) =>
-      resolve({
-        code: code ?? 1,
-        lines: nonEmptyLines(stdout),
-        stderr: nonEmptyLines(stderr),
-      }),
-    );
+}): Promise<GateRun> => {
+  let stdout = "";
+  let stderr = "";
+  const code = await main([id, "--cwd", tree], {
+    stdout: (text) => (stdout += text),
+    stderr: (text) => (stderr += text),
+    cwd: atRepositoryRoot(""),
+    env: gateEnvironment({ env, onPath }),
   });
+  return { code, lines: nonEmptyLines(stdout), stderr: nonEmptyLines(stderr) };
+};
+
+/**
+ * Runs `pnpm gate <id> --cwd <tree>` from the repository root as a child process, the way the maintainer and CI
+ * run a gate, so the CLI entry itself is exercised. Output and environment are as for `runGateCli`, except that
+ * `stderr` also holds pnpm's script banner and its `ELIFECYCLE` trailer on a non-zero exit.
+ */
+export const runGateProcess = ({
+  id,
+  tree,
+  env = {},
+}: {
+  id: string;
+  tree: string;
+  env?: Readonly<Record<string, string>>;
+}): Promise<GateRun> =>
+  runPnpmAtRoot({ args: ["gate", id, "--cwd", tree], env, stdin: "pipe" });
 
 const runPnpmAtRoot = ({
   args,
@@ -196,12 +213,7 @@ const runPnpmAtRoot = ({
   new Promise((resolve, reject) => {
     const options = {
       cwd: atRepositoryRoot(""),
-      env: {
-        ...withoutRunnerVariables(process.env),
-        ...env,
-        FORCE_COLOR: "0",
-        NO_COLOR: "1",
-      },
+      env: gateEnvironment({ env, onPath: undefined }),
     };
     const child =
       stdin === "ignore"
