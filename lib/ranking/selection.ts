@@ -11,6 +11,7 @@ export type AddressParams = Readonly<Record<string, string | readonly string[] |
 /** One entry of the Leagues select. */
 export type LeagueChoice = { readonly name: LeagueName; readonly checked: boolean };
 
+/** The Realm's Leagues in listing order: latest Day 0 first, a softcore League before its hardcore twin, then by name. */
 export type LeagueGroups = { readonly current: readonly LeagueChoice[]; readonly ended: readonly LeagueChoice[] };
 
 /** The "Up to day" stepper bounds. */
@@ -57,6 +58,23 @@ export function defaultLeagues({ realm, reports }: { realm: Realm; reports: read
   }
   if (ended !== undefined) return { kind: "some", rankBy: ended.league.name, others: [] };
   return { kind: "none" };
+}
+
+function inListingOrder(realm: Realm, reports: readonly LeagueReport[]): LeagueReport[] {
+  const dayZeroOf = ({ start }: LeagueReport): string | undefined => (start.kind === "known" ? start.dayZero : undefined);
+  const isHardcore = ({ league }: LeagueReport): boolean => league.name.startsWith(HARDCORE_MARKER[realm]);
+  return [...reports].sort((a, b) => {
+    const dayA = dayZeroOf(a);
+    const dayB = dayZeroOf(b);
+    if (dayA !== dayB) {
+      if (dayA === undefined) return 1;
+      if (dayB === undefined) return -1;
+      return dayA > dayB ? -1 : 1;
+    }
+    if (isHardcore(a) !== isHardcore(b)) return isHardcore(a) ? 1 : -1;
+    if (a.league.name === b.league.name) return 0;
+    return a.league.name < b.league.name ? -1 : 1;
+  });
 }
 
 function isSelected(selection: Selection, name: LeagueName): boolean {
@@ -140,7 +158,7 @@ export async function readSelection({
     volumeFloor: VOLUME_FLOOR,
   };
   const choicesOf = (standing: LeagueReport["standing"]): readonly LeagueChoice[] =>
-    reports
+    inListingOrder(realm, reports)
       .filter((report) => report.standing === standing)
       .map(({ league }) => ({ name: league.name, checked: isSelected(query.leagues, league.name) }));
   return {

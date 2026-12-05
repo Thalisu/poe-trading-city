@@ -131,6 +131,64 @@ describe("takes as the default Leagues the current League without the Realm's ha
   });
 });
 
+test('lists a Realm\'s Leagues in a "Current" group and an "Ended" group, each hardcore challenge League as its own entry', async () => {
+  const realm: Realm = "poe1";
+  const firstDays: Record<string, string> = {
+    Keepers: "2026-11-20",
+    "Hardcore Keepers": "2026-11-20",
+    Mercenaries: "2026-06-01",
+    "Hardcore Mercenaries": "2026-06-01",
+    Settlers: "2025-08-01",
+    Affliction: "2026-01-10",
+  };
+  const economies = Object.fromEntries(
+    Object.entries(firstDays).map(([name, firstDay]) => [name, leagueEconomy(realm, REALM_TYPES[realm], { firstDay })]),
+  );
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Hardcore Keepers"), indexStateLeague(realm, "Keepers")],
+        oldEconomyLeagues: ["Affliction", "Hardcore Mercenaries", "Settlers", "Mercenaries"].map((name) =>
+          indexStateLeague(realm, name),
+        ),
+        buildLeagues: [],
+      },
+      economies,
+    },
+  };
+
+  const clock = fakeClock();
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
+    const reports = await store.leagueReports({ realm });
+    for (const [name, firstDay] of Object.entries(firstDays)) {
+      const stored = reports.find(({ league }) => league.name === name);
+      if (stored === undefined) throw new Error(`expected ${name} to be stored`);
+      expect(stored.start).toMatchObject({ kind: "known", dayZero: firstDay });
+    }
+
+    const { leagues } = await readSelection({ reader, params: {} });
+
+    expect(leagues).toEqual({
+      current: [
+        { name: "Keepers", checked: true },
+        { name: "Hardcore Keepers", checked: false },
+      ],
+      ended: [
+        { name: "Mercenaries", checked: true },
+        { name: "Hardcore Mercenaries", checked: false },
+        { name: "Affliction", checked: false },
+        { name: "Settlers", checked: false },
+      ],
+    });
+  } finally {
+    await reader.close();
+    await store.close();
+  }
+});
+
 function addressParams(href: string): AddressParams {
   const search = new URLSearchParams(href.slice(href.indexOf("?") + 1));
   const params: Record<string, string | readonly string[]> = {};
