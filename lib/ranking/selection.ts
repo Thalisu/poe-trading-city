@@ -39,13 +39,17 @@ function latestByDayZero(reports: readonly LeagueReport[]): LeagueReport | undef
   return latest;
 }
 
+const HARDCORE_MARKER = { poe1: "Hardcore ", poe2: "HC " } satisfies Record<Realm, string>;
+
 /**
  * The default Selection: the current League (latest Day 0) ranks, with the previous ended League
- * (latest known Day 0) beside it. With no current League the ended one ranks; with neither, none.
+ * (latest known Day 0) beside it. A League whose name opens with the Realm's hardcore marker is a
+ * hardcore twin and is never a default. With no current League the ended one ranks; with neither, none.
  */
-export function defaultLeagues({ reports }: { realm: Realm; reports: readonly LeagueReport[] }): Selection {
-  const current = latestByDayZero(reports.filter(({ standing }) => standing === "current"));
-  const ended = latestByDayZero(reports.filter(({ standing, start }) => standing === "ended" && start.kind === "known"));
+export function defaultLeagues({ realm, reports }: { realm: Realm; reports: readonly LeagueReport[] }): Selection {
+  const unmarked = reports.filter(({ league }) => !league.name.startsWith(HARDCORE_MARKER[realm]));
+  const current = latestByDayZero(unmarked.filter(({ standing }) => standing === "current"));
+  const ended = latestByDayZero(unmarked.filter(({ standing, start }) => standing === "ended" && start.kind === "known"));
   if (current !== undefined) {
     return { kind: "some", rankBy: current.league.name, others: ended === undefined ? [] : [ended.league.name] };
   }
