@@ -63,8 +63,15 @@ export async function readRanking(args: {
   }
 }
 
-function chipFor(league: LeagueName, tables: LeagueTables | null, itemId: ItemId): RankChip {
-  if (tables !== null) {
+type OtherTables =
+  | { readonly kind: "no-tables" }
+  | { readonly kind: "base-unsynced" }
+  | { readonly kind: "tables"; readonly tables: LeagueTables };
+
+function chipFor(league: LeagueName, other: OtherTables, itemId: ItemId): RankChip {
+  if (other.kind === "base-unsynced") return { kind: "base-unsynced", league };
+  if (other.kind === "tables") {
+    const { tables } = other;
     for (const table of ["risers", "fallers"] as const) {
       const found = tables[table].find((row) => row.item.itemId === itemId);
       if (found !== undefined) return { kind: "ranked", league, rank: found.rank, table, mark: found.mark };
