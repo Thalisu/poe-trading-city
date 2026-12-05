@@ -49,6 +49,41 @@ export const plantTree = (files: Record<string, string>): string => {
 };
 
 /**
+ * Runs `git <args>` in `tree` as the fixture author and returns its trimmed stdout.
+ */
+export const git = (tree: string, ...args: string[]): string =>
+  execFileSync(
+    "git",
+    [
+      "-c",
+      "user.name=gate-test",
+      "-c",
+      "user.email=gate-test@example.invalid",
+      ...args,
+    ],
+    { cwd: tree, encoding: "utf8" },
+  ).trim();
+
+/**
+ * Writes `content` at `path` in `tree` (deletes the file when `content` is `null`), commits the change and
+ * returns the new commit's hash.
+ */
+export const commitFile = (
+  tree: string,
+  path: string,
+  content: string | null,
+): string => {
+  if (content === null) rmSync(join(tree, path));
+  else {
+    mkdirSync(dirname(join(tree, path)), { recursive: true });
+    writeFileSync(join(tree, path), content);
+  }
+  git(tree, "add", "--all");
+  git(tree, "commit", "--quiet", "--no-verify", "--message", `touch ${path}`);
+  return git(tree, "rev-parse", "HEAD");
+};
+
+/**
  * Links the repository root's `node_modules` into `tree` as `node_modules`, so the gates find the repository's
  * toolchain in the tree's own `node_modules/.bin`, and lists it in the tree's `.git/info/exclude` so git never sees it.
  * A tree planted without this call is a tree where every tool is missing.

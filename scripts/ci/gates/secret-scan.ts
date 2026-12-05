@@ -55,6 +55,23 @@ export const gate: Gate<"secret-scan", "gitleaks" | "git"> = {
   title: "Secret scan",
   requires: ["gitleaks", "git"],
   async check(ctx) {
+    const shallow = await ctx.exec({
+      tool: "git",
+      args: ["rev-parse", "--is-shallow-repository"],
+    });
+    const answer = shallow.stdout.trim();
+    if (shallow.code !== 0 || (answer !== "true" && answer !== "false")) {
+      throw new Error(
+        `git could not tell whether the checkout is shallow (exit ${shallow.code}): ${answer || shallow.stderr.trim()}`,
+      );
+    }
+    if (answer === "true") {
+      return {
+        kind: "cannot-run",
+        cause:
+          "the checkout is shallow, so the whole history cannot be scanned",
+      };
+    }
     const { code, stdout, stderr } = await ctx.exec({
       tool: "gitleaks",
       args: [

@@ -1,10 +1,15 @@
 // @vitest-environment node
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { expect, test } from "vitest";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, onTestFinished, test } from "vitest";
 
-import { plantTree, runGateCli } from "@/test/helpers/gate-cli";
+import {
+  commitFile,
+  git,
+  plantTree,
+  runGateCli,
+} from "@/test/helpers/gate-cli";
 
 const alphanumerics =
   "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
@@ -16,30 +21,6 @@ const fakeGithubToken = () =>
     { length: 36 },
     (_, index) => alphanumerics[(index * 17 + 5) % alphanumerics.length],
   ).join("");
-
-const git = (tree: string, ...args: string[]) =>
-  execFileSync(
-    "git",
-    [
-      "-c",
-      "user.name=gate-test",
-      "-c",
-      "user.email=gate-test@example.invalid",
-      ...args,
-    ],
-    { cwd: tree, encoding: "utf8" },
-  ).trim();
-
-const commitFile = (tree: string, path: string, content: string | null) => {
-  if (content === null) rmSync(join(tree, path));
-  else {
-    mkdirSync(dirname(join(tree, path)), { recursive: true });
-    writeFileSync(join(tree, path), content);
-  }
-  git(tree, "add", "--all");
-  git(tree, "commit", "--quiet", "--no-verify", "--message", `touch ${path}`);
-  return git(tree, "rev-parse", "HEAD");
-};
 
 test("fails with one annotation at the commit that added a secret later deleted, without printing the secret", async () => {
   const secret = fakeGithubToken();
@@ -73,5 +54,36 @@ test("fails with one annotation at the commit that added a secret later deleted,
     atAddingCommit: 1,
     secretPrinted: false,
     fileAtHead: false,
+  });
+}, 60_000);
+
+test("cannot run on a shallow clone, naming the shallow checkout instead of passing on one commit", async () => {
+  const tree = plantTree({
+    "README.md": "# fixture\n",
+  });
+  commitFile(tree, "src/greeting.ts", 'export const greeting = "hello";\n');
+  const parent = mkdtempSync(join(tmpdir(), "gate-clone-"));
+  onTestFinished(() => rmSync(parent, { recursive: true, force: true }));
+  const clone = join(parent, "clone");
+  git(parent, "clone", "--quiet", "--depth", "1", `file://${tree}`, clone);
+
+  const { code, lines, stderr } = await runGateCli({
+    id: "secret-scan",
+    tree: clone,
+  });
+  const lastLine = lines.at(-1) ?? "";
+
+  expect({
+    couldNotRun: lastLine.startsWith("Secret scan gate COULD NOT RUN:"),
+    namesShallow: lastLine.toLowerCase().includes("shallow"),
+    exitedNonZero: code !== 0,
+    printedPassed: [...lines, ...stderr].some((line) =>
+      line.includes("PASSED"),
+    ),
+  }).toEqual({
+    couldNotRun: true,
+    namesShallow: true,
+    exitedNonZero: true,
+    printedPassed: false,
   });
 }, 60_000);
