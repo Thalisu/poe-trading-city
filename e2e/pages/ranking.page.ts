@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 export type RankingTableTitle = "Risers" | "Fallers";
 
@@ -129,6 +129,21 @@ export class RankingPage {
 
   table(title: RankingTableTitle): Locator {
     return this.page.getByRole("region", { name: title, exact: true });
+  }
+
+  /**
+   * Asserts the Risers and Fallers tables sit side by side, on the same top and equally wide, as they do with no overview open.
+   * Reads the boxes once, so it needs a settle point first.
+   */
+  async expectTablesSideBySide(): Promise<void> {
+    const risers = await this.table("Risers").boundingBox();
+    const fallers = await this.table("Fallers").boundingBox();
+    expect(risers, "the Risers table has no box").not.toBeNull();
+    expect(fallers, "the Fallers table has no box").not.toBeNull();
+    if (risers === null || fallers === null) return;
+    expect(risers.x + risers.width, "Risers ends left of where Fallers starts").toBeLessThanOrEqual(fallers.x);
+    expect(fallers.y, "Fallers sits beside Risers, on the same top").toBeCloseTo(risers.y, 0);
+    expect(fallers.width, "the two tables are equally wide").toBeCloseTo(risers.width, 0);
   }
 
   /** The column header named `column` in the table titled `title`, such as "Change" or a chip column's League. */

@@ -1,6 +1,6 @@
 import { daily, known, leagueWithItems, oneRiserOneFaller } from "./data/league";
 import { expect, test } from "./fixtures/league-store";
-import { RankingPage } from "./pages/ranking.page";
+import { RankingPage, type RankingTableTitle } from "./pages/ranking.page";
 
 test("clicking a row stacks the tables into a narrower column without volume or sparkline, keeps the chips, highlights the row and opens the overview with title, verdict, Index scale, close button, one line per League, coverage lanes and facts", async ({
   page,
@@ -208,12 +208,41 @@ test('the overview stays on the item through an "Up to day" and a "Rank by" chan
     await expect(ranking.columnHeader(title, "Day 0–2")).toBeVisible();
   }
 
-  const risers = await ranking.table("Risers").boundingBox();
-  const fallers = await ranking.table("Fallers").boundingBox();
-  expect(risers, "the Risers table has no box").not.toBeNull();
-  expect(fallers, "the Fallers table has no box").not.toBeNull();
-  if (risers === null || fallers === null) return;
-  expect(risers.x + risers.width, "Risers ends left of where Fallers starts").toBeLessThanOrEqual(fallers.x);
-  expect(fallers.y, "Fallers sits beside Risers, on the same top").toBeCloseTo(risers.y, 0);
-  expect(fallers.width, "the two tables are equally wide").toBeCloseTo(risers.width, 0);
+  await ranking.expectTablesSideBySide();
+});
+
+test('Esc or "×" closes the overview, gives the tables their full width back with volume and sparkline, and leaves focus on the last selected row', async ({
+  page,
+  seedLeague,
+}) => {
+  // Day 0 older than every other flow's, so it never takes over their default selection while all run in parallel.
+  const league = await seedLeague(
+    leagueWithItems({ realm: "poe1", standing: "current", listed: 2, synced: 2, start: known("2090-03-01"), histories: oneRiserOneFaller }),
+  );
+  const ranking = new RankingPage(page);
+  const closedOn = async (title: RankingTableTitle, item: string, after: string) => {
+    for (const table of ["Risers", "Fallers"] as const) {
+      await expect(ranking.columnHeader(table, "Volume"), `${table} shows Volume again after ${after}`).toBeVisible();
+      await expect(ranking.columnHeader(table, "Day 0–3"), `${table} shows the sparkline again after ${after}`).toBeVisible();
+    }
+    await expect(page.getByRole("complementary"), `no overview after ${after}`).toHaveCount(0);
+    await expect(ranking.selectedRows, `no row selected after ${after}`).toHaveCount(0);
+    await expect(ranking.row(title, item), `${item} keeps focus after ${after}`).toBeFocused();
+    await ranking.expectTablesSideBySide();
+  };
+
+  await ranking.goto({ leagues: [league.name], rankBy: league.name });
+  await ranking.itemRow("Risers", "item-0").click();
+  await expect(ranking.overview("item-0")).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await expect(ranking.overview("item-1")).toBeVisible();
+
+  await page.keyboard.press("Escape");
+
+  await closedOn("Fallers", "item-1", "Esc");
+
+  await ranking.itemRow("Risers", "item-0").click();
+  await ranking.overviewCloseButton("item-0").click();
+
+  await closedOn("Risers", "item-0", 'the "×"');
 });

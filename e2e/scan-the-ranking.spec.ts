@@ -38,14 +38,7 @@ test("a fresh visit opens on PoE 1 in Divine for Currency, the current and previ
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("complementary")).toHaveCount(0);
 
-  const risers = await ranking.table("Risers").boundingBox();
-  const fallers = await ranking.table("Fallers").boundingBox();
-  expect(risers, "the Risers table has no box").not.toBeNull();
-  expect(fallers, "the Fallers table has no box").not.toBeNull();
-  if (risers === null || fallers === null) return;
-  expect(risers.x + risers.width, "Risers ends left of where Fallers starts").toBeLessThanOrEqual(fallers.x);
-  expect(fallers.y, "Fallers sits beside Risers, on the same top").toBeCloseTo(risers.y, 0);
-  expect(fallers.width, "the two tables are equally wide").toBeCloseTo(risers.width, 0);
+  await ranking.expectTablesSideBySide();
 });
 
 test("each row shows the item's icon, name, Change, volume, a sparkline over the Window and one rank chip per other selected League", async ({
