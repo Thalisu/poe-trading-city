@@ -42,7 +42,10 @@ export interface GateContext<Tool extends string = string> {
   exec(options: { tool: Tool; args: readonly string[] }): Promise<ToolRun>;
 }
 
-export interface Gate<Id extends GateId = GateId, Tool extends string = string> {
+export interface Gate<
+  Id extends GateId = GateId,
+  Tool extends string = string,
+> {
   readonly id: Id;
   readonly title: string;
   readonly requires: readonly Tool[];

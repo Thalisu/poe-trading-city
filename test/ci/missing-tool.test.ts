@@ -12,7 +12,9 @@ test.each([
 ])(
   "$id gate could not run when $tool is not installed, naming the tool",
   async ({ id, title, tool }) => {
-    const tree = plantTree({ "src/greeting.ts": "export const greeting = 'hello';\n" });
+    const tree = plantTree({
+      "src/greeting.ts": "export const greeting = 'hello';\n",
+    });
 
     const { code, lines } = await runGateCli({ id, tree });
 

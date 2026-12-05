@@ -40,7 +40,14 @@ export function createContext(options: {
     async files(patterns) {
       const { stdout } = await execFileAsync(
         "git",
-        ["ls-files", "--cached", "--others", "--exclude-standard", "--", ...patterns],
+        [
+          "ls-files",
+          "--cached",
+          "--others",
+          "--exclude-standard",
+          "--",
+          ...patterns,
+        ],
         { cwd },
       );
       return stdout.split("\n").filter((line) => line !== "");

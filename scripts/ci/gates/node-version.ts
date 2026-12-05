@@ -5,10 +5,26 @@ import { readWorkflows } from "../lib/workflows.ts";
 import type { Gate, Location, Violation } from "./types.ts";
 
 type NodePin =
-  | { readonly source: "nvmrc"; readonly version: string; readonly at: Location }
-  | { readonly source: "engines"; readonly version: string; readonly at: Location }
-  | { readonly source: "setup-node-file"; readonly file: string; readonly at: Location }
-  | { readonly source: "setup-node-literal"; readonly version: string; readonly at: Location }
+  | {
+      readonly source: "nvmrc";
+      readonly version: string;
+      readonly at: Location;
+    }
+  | {
+      readonly source: "engines";
+      readonly version: string;
+      readonly at: Location;
+    }
+  | {
+      readonly source: "setup-node-file";
+      readonly file: string;
+      readonly at: Location;
+    }
+  | {
+      readonly source: "setup-node-literal";
+      readonly version: string;
+      readonly at: Location;
+    }
   | { readonly source: "setup-node-unpinned"; readonly at: Location };
 
 function violationOf(pin: NodePin, reference: string): Violation | null {
@@ -41,7 +57,8 @@ function violationOf(pin: NodePin, reference: string): Violation | null {
       return {
         at: pin.at,
         rule: "setup-node-unpinned",
-        message: "the setup-node step pins no Node version; it must read node-version-file: .nvmrc",
+        message:
+          "the setup-node step pins no Node version; it must read node-version-file: .nvmrc",
       };
     default: {
       const _exhaustive: never = pin;
@@ -56,11 +73,16 @@ export const gate: Gate<"node-version"> = {
   requires: [],
   async check(ctx) {
     const nvmrcPath = ctx.treeFile(".nvmrc");
-    if (nvmrcPath === null) return { kind: "cannot-run", cause: ".nvmrc is missing" };
+    if (nvmrcPath === null)
+      return { kind: "cannot-run", cause: ".nvmrc is missing" };
     const reference = (await readFile(nvmrcPath, "utf8")).trim();
 
     const pins: NodePin[] = [
-      { source: "nvmrc", version: reference, at: { kind: "line", file: ".nvmrc", line: 1 } },
+      {
+        source: "nvmrc",
+        version: reference,
+        at: { kind: "line", file: ".nvmrc", line: 1 },
+      },
     ];
 
     const packagePath = ctx.treeFile("package.json");
@@ -98,7 +120,10 @@ export const gate: Gate<"node-version"> = {
           const literal = step.with.get("node-version");
           pins.push(
             literal === undefined
-              ? { source: "setup-node-unpinned", at: { kind: "line", file: workflow.file, line: step.line } }
+              ? {
+                  source: "setup-node-unpinned",
+                  at: { kind: "line", file: workflow.file, line: step.line },
+                }
               : {
                   source: "setup-node-literal",
                   version: literal.value,
@@ -109,7 +134,9 @@ export const gate: Gate<"node-version"> = {
       }
     }
 
-    const [first, ...rest] = pins.flatMap((pin) => violationOf(pin, reference) ?? []);
+    const [first, ...rest] = pins.flatMap(
+      (pin) => violationOf(pin, reference) ?? [],
+    );
     if (first === undefined) return { kind: "clean", warnings: [] };
     return { kind: "violations", violations: [first, ...rest], warnings: [] };
   },

@@ -15,7 +15,11 @@ function parseDiagnostics(stdout: string): TscDiagnostic[] {
       const [, file = "", lineNumber = "1", code = "", message = ""] = located;
       diagnostics.push({
         kind: "located",
-        at: { kind: "line", file: file.replaceAll("\\", "/"), line: Number(lineNumber) },
+        at: {
+          kind: "line",
+          file: file.replaceAll("\\", "/"),
+          line: Number(lineNumber),
+        },
         code,
         message,
       });

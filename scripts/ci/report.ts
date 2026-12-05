@@ -1,6 +1,9 @@
 import type { Gate, Outcome } from "./gates/types.ts";
 
-export function report(gate: Pick<Gate, "id" | "title">, outcome: Outcome): string {
+export function report(
+  gate: Pick<Gate, "id" | "title">,
+  outcome: Outcome,
+): string {
   switch (outcome.kind) {
     case "clean":
       return [...outcome.warnings, `${gate.title} gate PASSED`].join("\n");

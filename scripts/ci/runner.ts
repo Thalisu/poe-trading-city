@@ -9,18 +9,27 @@ export type Invocation =
 
 export type ExitCode = 0 | 1 | 2 | 64;
 
-export function parseInvocation(argv: readonly string[], processCwd: string): Invocation {
+export function parseInvocation(
+  argv: readonly string[],
+  processCwd: string,
+): Invocation {
   const [id, ...rest] = argv;
-  if (id === undefined) return { kind: "usage-error", message: "missing gate id" };
-  if (!isGateId(id)) return { kind: "usage-error", message: `unknown gate "${id}"` };
+  if (id === undefined)
+    return { kind: "usage-error", message: "missing gate id" };
+  if (!isGateId(id))
+    return { kind: "usage-error", message: `unknown gate "${id}"` };
 
   let cwd = processCwd;
   for (let i = 0; i < rest.length; i++) {
     if (rest[i] !== "--cwd") {
-      return { kind: "usage-error", message: `unexpected argument "${rest[i]}"` };
+      return {
+        kind: "usage-error",
+        message: `unexpected argument "${rest[i]}"`,
+      };
     }
     const dir = rest[i + 1];
-    if (dir === undefined) return { kind: "usage-error", message: "--cwd needs a directory" };
+    if (dir === undefined)
+      return { kind: "usage-error", message: "--cwd needs a directory" };
     cwd = resolve(processCwd, dir);
     i++;
   }
@@ -30,12 +39,18 @@ export function parseInvocation(argv: readonly string[], processCwd: string): In
 export async function runGate(gate: Gate, ctx: GateContext): Promise<Outcome> {
   const missing = gate.requires.find((tool) => !ctx.hasTool(tool));
   if (missing !== undefined) {
-    return { kind: "cannot-run", cause: `required tool "${missing}" is not installed` };
+    return {
+      kind: "cannot-run",
+      cause: `required tool "${missing}" is not installed`,
+    };
   }
   try {
     return await gate.check(ctx);
   } catch (thrown) {
-    return { kind: "cannot-run", cause: thrown instanceof Error ? thrown.message : String(thrown) };
+    return {
+      kind: "cannot-run",
+      cause: thrown instanceof Error ? thrown.message : String(thrown),
+    };
   }
 }
 

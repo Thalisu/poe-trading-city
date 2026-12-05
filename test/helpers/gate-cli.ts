@@ -1,12 +1,23 @@
 import { execFileSync, spawn } from "node:child_process";
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { onTestFinished } from "vitest";
 
 import { atRepositoryRoot } from "@/test/helpers/repository-root";
 
-export type GateRun = { code: number; lines: readonly string[]; stderr: readonly string[] };
+export type GateRun = {
+  code: number;
+  lines: readonly string[];
+  stderr: readonly string[];
+};
 
 /**
  * Plants `files` (relative path → content) in a fresh temporary git repository with every file committed,
@@ -22,7 +33,13 @@ export const plantTree = (files: Record<string, string>): string => {
   const git = (...args: string[]) =>
     execFileSync(
       "git",
-      ["-c", "user.name=gate-test", "-c", "user.email=gate-test@example.invalid", ...args],
+      [
+        "-c",
+        "user.name=gate-test",
+        "-c",
+        "user.email=gate-test@example.invalid",
+        ...args,
+      ],
       { cwd: tree, stdio: "ignore" },
     );
   git("init", "--quiet");
@@ -37,12 +54,17 @@ export const plantTree = (files: Record<string, string>): string => {
  * A tree planted without this call is a tree where every tool is missing.
  */
 export const linkToolchain = ({ tree }: { tree: string }): void => {
-  symlinkSync(atRepositoryRoot("node_modules"), join(tree, "node_modules"), "dir");
+  symlinkSync(
+    atRepositoryRoot("node_modules"),
+    join(tree, "node_modules"),
+    "dir",
+  );
   mkdirSync(join(tree, ".git", "info"), { recursive: true });
   appendFileSync(join(tree, ".git", "info", "exclude"), "/node_modules\n");
 };
 
-const nonEmptyLines = (text: string) => text.split(/\r?\n/).filter((line) => line.trim() !== "");
+const nonEmptyLines = (text: string) =>
+  text.split(/\r?\n/).filter((line) => line.trim() !== "");
 
 const withoutGithubVariables = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => {
   const kept = { ...env };

@@ -1,14 +1,24 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { isMap, isScalar, isSeq, LineCounter, parseDocument, type YAMLMap } from "yaml";
+import {
+  isMap,
+  isScalar,
+  isSeq,
+  LineCounter,
+  parseDocument,
+  type YAMLMap,
+} from "yaml";
 
 import type { GateContext } from "../gates/types.ts";
 
 export type WorkflowStep = {
   readonly line: number;
   readonly uses: string | null;
-  readonly with: ReadonlyMap<string, { readonly value: string; readonly line: number }>;
+  readonly with: ReadonlyMap<
+    string,
+    { readonly value: string; readonly line: number }
+  >;
 };
 
 export type WorkflowJob = {
@@ -17,10 +27,18 @@ export type WorkflowJob = {
   readonly steps: readonly WorkflowStep[];
 };
 
-export type WorkflowFile = { readonly file: string; readonly jobs: readonly WorkflowJob[] };
+export type WorkflowFile = {
+  readonly file: string;
+  readonly jobs: readonly WorkflowJob[];
+};
 
-export async function readWorkflows(ctx: GateContext): Promise<readonly WorkflowFile[]> {
-  const files = await ctx.files([".github/workflows/*.yml", ".github/workflows/*.yaml"]);
+export async function readWorkflows(
+  ctx: GateContext,
+): Promise<readonly WorkflowFile[]> {
+  const files = await ctx.files([
+    ".github/workflows/*.yml",
+    ".github/workflows/*.yaml",
+  ]);
   return Promise.all(
     files.map(async (file) => {
       const text = await readFile(join(ctx.cwd, file), "utf8");
@@ -33,7 +51,8 @@ function parseJobs(text: string, file: string): readonly WorkflowJob[] {
   const lineCounter = new LineCounter();
   const doc = parseDocument(text, { lineCounter });
   const [parseError] = doc.errors;
-  if (parseError !== undefined) throw new Error(`${file}: ${parseError.message.split("\n")[0]}`);
+  if (parseError !== undefined)
+    throw new Error(`${file}: ${parseError.message.split("\n")[0]}`);
   const lineOf = (node: { range?: readonly number[] | null } | null): number =>
     lineCounter.linePos(node?.range?.[0] ?? 0).line;
 
@@ -70,6 +89,8 @@ function parseJobs(text: string, file: string): readonly WorkflowJob[] {
     const steps = isSeq(stepsNode)
       ? stepsNode.items.flatMap((item) => (isMap(item) ? [toStep(item)] : []))
       : [];
-    return [{ id: String(jobPair.key.value), line: lineOf(jobPair.key), steps }];
+    return [
+      { id: String(jobPair.key.value), line: lineOf(jobPair.key), steps },
+    ];
   });
 }
