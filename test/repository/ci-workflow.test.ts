@@ -328,3 +328,28 @@ test("runs coverage and e2e as checks of their own, keyed coverage and e2e, thro
     },
   });
 });
+
+test("keeps the coverage summary of a push run as the coverage-summary artifact the next pull request reads its floor from, and keeps none from a pull request run", () => {
+  const steps = readWorkflow("ci.yml").jobs?.coverage?.steps ?? [];
+  const coverageRunIndex = steps.findIndex(
+    (step) => (step.run ?? "").trim() === "pnpm test:coverage",
+  );
+  const uploadIndex = steps.findIndex(
+    (step) =>
+      step.uses?.startsWith("actions/upload-artifact@") &&
+      step.with?.name === "coverage-summary",
+  );
+  const upload = steps[uploadIndex];
+
+  expect({
+    uploadsCoverageSummary: uploadIndex !== -1,
+    path: upload?.with?.path,
+    onlyOnPush: /\bgithub\.event_name\s*==\s*'push'/.test(upload?.if ?? ""),
+    afterCoverageRun: coverageRunIndex !== -1 && uploadIndex > coverageRunIndex,
+  }).toEqual({
+    uploadsCoverageSummary: true,
+    path: "coverage/coverage-summary.json",
+    onlyOnPush: true,
+    afterCoverageRun: true,
+  });
+});

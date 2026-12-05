@@ -125,6 +125,12 @@ jobs:
         run: pnpm gate coverage
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: keep the coverage summary
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-summary
+          path: coverage/coverage-summary.json
 
   e2e:
     runs-on: ubuntu-latest

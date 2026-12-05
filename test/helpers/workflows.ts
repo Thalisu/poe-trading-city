@@ -5,6 +5,7 @@ import { atRepositoryRoot } from "@/test/helpers/repository-root";
 
 export type WorkflowStep = {
   id?: string;
+  name?: string;
   if?: string;
   uses?: string;
   run?: string;
@@ -15,7 +16,6 @@ export type WorkflowJob = {
   if?: string;
   "runs-on"?: unknown;
   needs?: string | string[];
-  if?: unknown;
   steps?: WorkflowStep[];
 };
 
