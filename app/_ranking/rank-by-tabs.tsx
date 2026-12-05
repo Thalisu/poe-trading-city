@@ -1,23 +1,50 @@
-import Link from "next/link";
+"use client";
+
+import Link, { useLinkStatus } from "next/link";
+import type { KeyboardEvent } from "react";
 import type { LeagueName } from "@/lib/economy/types";
 import type { LeagueReach } from "@/lib/ranking/contract";
-import { rankingHref, type RankingSearch } from "@/lib/ranking/search";
+import { selectionHref, type RankingSelection } from "@/lib/ranking/selection";
 import { reachLabel } from "./rank-chip";
+
+const STEPS: Readonly<Record<string, (index: number, count: number) => number>> = {
+  ArrowRight: (index, count) => (index + 1) % count,
+  ArrowLeft: (index, count) => (index - 1 + count) % count,
+  Home: () => 0,
+  End: (_index, count) => count - 1,
+};
+
+/** Arrow keys, Home and End move focus across the tabs; Enter or a click ranks the focused League. */
+function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
+  const step = STEPS[event.key];
+  if (step === undefined) return;
+  const tabs = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')];
+  const index = tabs.findIndex((tab) => tab === document.activeElement);
+  if (index === -1 || tabs.length === 0) return;
+  event.preventDefault();
+  tabs[step(index, tabs.length)]?.focus();
+}
+
+/** Marks the clicked tab while its League's ranking loads, so the tables under it can read as stale. */
+function TabPending() {
+  const { pending } = useLinkStatus();
+  return pending ? <span className="tab-pending" aria-hidden="true" /> : null;
+}
 
 /** One tab per selected League, in the order the controls list them; a League ranked short of the Window reads "day {last} of {N}". */
 export function RankByTabs(props: {
-  search: RankingSearch;
+  selection: RankingSelection;
   leagues: readonly LeagueName[];
   reaches: readonly LeagueReach[];
   rankBy: LeagueName;
 }) {
-  const { search, leagues, reaches, rankBy } = props;
+  const { selection, leagues, reaches, rankBy } = props;
   return (
     <div className="tabs-row">
       <span className="tabs-label" id="rank-by-label">
         Rank by
       </span>
-      <div className="tabs" role="tablist" aria-labelledby="rank-by-label">
+      <div className="tabs" role="tablist" aria-labelledby="rank-by-label" onKeyDown={moveFocus}>
         {leagues.map((league) => {
           const capped = reachLabel(reaches.find((entry) => entry.league === league)?.reach);
           const active = league === rankBy;
@@ -28,12 +55,14 @@ export function RankByTabs(props: {
               role="tab"
               aria-selected={active}
               aria-controls="ranking-tables"
+              tabIndex={active ? 0 : -1}
               className="tab"
-              href={rankingHref({ ...search, rankBy: league })}
+              href={selectionHref({ selection, change: { kind: "rank-by", league } })}
               scroll={false}
             >
               <span>{league}</span>
               {capped === null ? null : <span className="tab-reach">{capped}</span>}
+              <TabPending />
             </Link>
           );
         })}

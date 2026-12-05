@@ -1,5 +1,5 @@
 import { readRanking } from "@/lib/ranking/ranking";
-import { checkedLeagues, searchOf } from "@/lib/ranking/search";
+import { checkedLeagues } from "@/lib/ranking/search";
 import { readSelection, type AddressParams } from "@/lib/ranking/selection";
 import { siteReader } from "@/lib/store/site-reader";
 import { ControlsBar } from "./controls-bar";
@@ -11,7 +11,6 @@ export async function RankingScreen(props: { searchParams: Promise<AddressParams
   const reader = siteReader();
   const selection = await readSelection({ reader, params: await props.searchParams });
   const { query } = selection;
-  const search = searchOf(selection);
   const selected = checkedLeagues(selection);
   const answer = await readRanking({ reader, query });
 
@@ -20,7 +19,7 @@ export async function RankingScreen(props: { searchParams: Promise<AddressParams
       <ControlsBar selection={selection} />
       {query.leagues.kind === "some" ? (
         <RankByTabs
-          search={search}
+          selection={selection}
           leagues={selected}
           reaches={answer.kind === "ranked" ? answer.leagues : []}
           rankBy={query.leagues.rankBy}

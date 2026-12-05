@@ -400,6 +400,34 @@ select.select {
   border-bottom-color: var(--rise);
 }
 
+.tab {
+  position: relative;
+}
+
+.tab-pending {
+  position: absolute;
+  inset: auto var(--space-3) -1px;
+  height: 2px;
+  background: var(--rise);
+  transform-origin: left;
+  animation: tab-pending 700ms var(--ease-out) infinite alternate;
+}
+
+@keyframes tab-pending {
+  from {
+    transform: scaleX(0.2);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-pending {
+    animation: none;
+  }
+}
+
 .tab-reach {
   padding: 0 0.35rem;
   border-radius: var(--radius-s);
@@ -794,7 +822,8 @@ select.select {
 }
 
 /* While a control's new ranking loads, the one on screen stays readable but reads as stale. */
-.screen:has(.controls[aria-busy="true"]) :is(.tabs-row, .tables, .empty) {
+.screen:has(.controls[aria-busy="true"]) :is(.tabs-row, .tables, .empty),
+.screen:has(.tab-pending) :is(.tables, .empty) {
   opacity: 0.55;
   transition: opacity 240ms var(--ease-out) 120ms;
 }
