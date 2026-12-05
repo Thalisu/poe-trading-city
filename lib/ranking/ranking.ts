@@ -45,7 +45,12 @@ export async function readRanking(args: {
   }
 }
 
-type LeagueTables = { readonly risers: readonly RankedRow[]; readonly fallers: readonly RankedRow[] };
+type LeagueTables = {
+  readonly risers: readonly RankedRow[];
+  readonly fallers: readonly RankedRow[];
+  /** Items with data in the Window that were left out of both tables for the Volume floor. */
+  readonly underFloor: ReadonlySet<ItemId>;
+};
 
 /** Ranks one League's inputs into risers and fallers; null when no item has a point. */
 function rankLeague(inputs: Extract<RankingInputs, { kind: "read" }>, query: RankingQuery): LeagueTables | null {
@@ -53,13 +58,15 @@ function rankLeague(inputs: Extract<RankingInputs, { kind: "read" }>, query: Ran
     .map((item) => ({ ...item, points: toBaseCurrency({ item: item.points, base: inputs.base }) }))
     .filter(({ points }) => points.length > 0);
   if (converted.length === 0) return null;
-  const rows = converted
-    .map((item) => unrankedRow(inputs.dayZero, item, query.volumeFloor))
-    .filter((row) => query.lowVolume === "shown" || row.mark.kind === "normal");
+  const all = converted.map((item) => unrankedRow(inputs.dayZero, item, query.volumeFloor));
+  const isKept = (row: RankedRow) => query.lowVolume === "shown" || row.mark.kind === "normal";
+  const rows = all.filter(isKept);
+  const underFloor = new Set(all.filter((row) => !isKept(row)).map((row) => row.item.itemId));
   const byChange = rows.toSorted((a, b) => b.change - a.change);
   return {
     risers: ranked(byChange.filter((row) => row.change >= 0)),
     fallers: ranked(byChange.filter((row) => row.change < 0).reverse()),
+    underFloor,
   };
 }
 
@@ -69,6 +76,7 @@ function chipFor(league: LeagueName, tables: LeagueTables | null, itemId: ItemId
       const found = tables[table].find((row) => row.item.itemId === itemId);
       if (found !== undefined) return { kind: "ranked", league, rank: found.rank, table, mark: found.mark };
     }
+    if (tables.underFloor.has(itemId)) return { kind: "under-floor", league };
   }
   return { kind: "not-traded", league };
 }

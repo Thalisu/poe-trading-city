@@ -632,3 +632,91 @@ test("carries on each row one rank chip per other selected League, in their orde
     await store.close();
   }
 });
+
+test("answers a chip for a League where the item trades under the Volume floor, with low volume hidden, as under the floor there, apart from not traded there", async () => {
+  const realm: Realm = "poe2";
+  const type = "Runes";
+  const busy = [10, 10, 10];
+  const thin = [1, 1, 1];
+  const loneRune = { id: "runes-lone", name: "Lone Rune", detailsId: "lone-rune" };
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Dawn")],
+        oldEconomyLeagues: [indexStateLeague(realm, "Ember"), indexStateLeague(realm, "Frost")],
+        buildLeagues: [],
+      },
+      economies: {
+        Dawn: {
+          ...leagueEconomy(realm, REALM_TYPES[realm]),
+          ...typeEconomy(realm, type, {
+            extraItems: [loneRune],
+            dailyRatesByItem: {
+              "runes-first": { rates: [1, 1, 2], volumes: busy },
+              "runes-second": { rates: [1, 1, 0.5], volumes: busy },
+              "runes-lone": { rates: [1, 1, 1.5], volumes: busy },
+            },
+          }),
+        },
+        Ember: {
+          ...leagueEconomy(realm, REALM_TYPES[realm]),
+          ...typeEconomy(realm, type, {
+            extraItems: [loneRune],
+            dailyRatesByItem: {
+              "runes-first": { rates: [1, 1, 0.5], volumes: busy },
+              "runes-second": { rates: [1, 1, 3], volumes: busy },
+              "runes-lone": { rates: [1, 1, 1.5], volumes: thin },
+            },
+          }),
+        },
+        Frost: {
+          ...leagueEconomy(realm, REALM_TYPES[realm]),
+          ...typeEconomy(realm, type, {
+            dailyRatesByItem: {
+              "runes-first": { rates: [1, 1, 1.2], volumes: busy },
+              "runes-second": { rates: [1, 1, 1.5], volumes: busy },
+            },
+          }),
+        },
+      },
+    },
+  };
+
+  const clock = fakeClock();
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
+    const leagues = (await store.leagueStates({ realm })).map(({ league }) => league.name);
+    const [dawn, ember, frost] = ["Dawn", "Ember", "Frost"].map((name) => {
+      const stored = leagues.find((league) => league === name);
+      if (stored === undefined) throw new Error(`expected ${name} to be stored`);
+      return stored;
+    });
+    if (dawn === undefined || ember === undefined || frost === undefined) throw new Error("expected three leagues");
+
+    const answer = await readRanking({
+      reader,
+      query: {
+        realm,
+        base: "divine",
+        type,
+        leagues: { kind: "some", rankBy: dawn, others: [ember, frost] },
+        upTo: leagueDay(2),
+        lowVolume: "hidden",
+        volumeFloor: volume(5),
+      },
+    });
+
+    expect(answer.kind).toBe("ranked");
+    if (answer.kind !== "ranked") return;
+    const lone = [...answer.risers, ...answer.fallers].find(({ item }) => item.itemId === "runes-lone");
+    expect(lone?.chips).toEqual([
+      { kind: "under-floor", league: "Ember" },
+      { kind: "not-traded", league: "Frost" },
+    ]);
+  } finally {
+    await reader.close();
+    await store.close();
+  }
+});
