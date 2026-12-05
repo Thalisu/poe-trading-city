@@ -1,7 +1,11 @@
 // @vitest-environment node
 import { expect, test } from "vitest";
 
-import { readWorkflow, type Workflow } from "@/test/helpers/workflows";
+import {
+  readWorkflow,
+  type Workflow,
+  type WorkflowStep,
+} from "@/test/helpers/workflows";
 
 const conditionTerms = (condition: unknown) =>
   typeof condition === "string"
@@ -395,5 +399,49 @@ test("reviews each new pull request head again, checking out that head commit wi
     ref: "${{ github.event.pull_request.head.sha }}",
     fetchDepth: 0,
     persistCredentials: false,
+  });
+});
+
+test("hands the Claude OAuth token only to the review step and a GitHub token only to the comment step, which runs only when the review succeeded", () => {
+  const workflow = readWorkflow("ci.yml");
+  const job = workflow.jobs?.["ai-review"];
+  const steps = job?.steps ?? [];
+  const isReview = (step: WorkflowStep) =>
+    (step.run ?? "").trim() === "pnpm gate ai-review";
+  const isComment = (step: WorkflowStep) =>
+    (step.run ?? "").trim() === "pnpm gate ai-review-comment";
+  const reviewStep = steps.find(isReview);
+  const commentStep = steps.find(isComment);
+  const places = [
+    { at: "workflow env", text: JSON.stringify(workflow.env ?? {}) },
+    { at: "job env", text: JSON.stringify(job?.env ?? {}) },
+    ...steps.map((step, index) => ({
+      at: isReview(step)
+        ? "review step"
+        : isComment(step)
+          ? "comment step"
+          : `step ${index}`,
+      text: JSON.stringify({ env: step.env, with: step.with, run: step.run }),
+    })),
+  ];
+  const placesMatching = (pattern: RegExp) =>
+    places.filter(({ text }) => pattern.test(text)).map(({ at }) => at);
+
+  expect({
+    reviewEnv: reviewStep?.env,
+    commentEnv: commentStep?.env,
+    oauthTokenAt: placesMatching(/\bsecrets\.CLAUDE_CODE_OAUTH_TOKEN\b/),
+    githubTokenAt: placesMatching(
+      /\bgithub\.token\b|\bsecrets\.GITHUB_TOKEN\b/,
+    ),
+    commentCondition: conditionTerms(commentStep?.if),
+  }).toEqual({
+    reviewEnv: {
+      CLAUDE_CODE_OAUTH_TOKEN: "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}",
+    },
+    commentEnv: { GITHUB_TOKEN: "${{ github.token }}" },
+    oauthTokenAt: ["review step"],
+    githubTokenAt: ["comment step"],
+    commentCondition: ["steps.review.outcome=='success'"],
   });
 });

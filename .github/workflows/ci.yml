@@ -170,8 +170,18 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: install Claude Code
+        run: |
+          set -euo pipefail
+          npm ci --prefix scripts/ci/claude-code --no-audit --no-fund
+          echo "$GITHUB_WORKSPACE/scripts/ci/claude-code/node_modules/.bin" >> "$GITHUB_PATH"
       - name: review
         id: review
         run: pnpm gate ai-review
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       - name: comment
+        if: steps.review.outcome == 'success'
         run: pnpm gate ai-review-comment
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

@@ -10,12 +10,14 @@ export type WorkflowStep = {
   uses?: string;
   run?: string;
   with?: Record<string, unknown>;
+  env?: Record<string, string>;
 };
 
 export type WorkflowJob = {
   if?: string;
   "runs-on"?: unknown;
   needs?: string | string[];
+  env?: Record<string, string>;
   steps?: WorkflowStep[];
 };
 
@@ -25,6 +27,7 @@ export type WorkflowConcurrency =
 export type Workflow = {
   concurrency?: WorkflowConcurrency;
   on?: Record<string, { branches?: string[]; types?: string[] } | null>;
+  env?: Record<string, string>;
   jobs?: Record<string, WorkflowJob>;
 };
 
