@@ -31,6 +31,8 @@ export const GATES: { readonly [K in GateId]: Gate<K> } = {
   typecheck,
   "dead-code": deadCode,
   duplication,
+  "production-source-guard": productionSourceGuard,
+  "mutation-testing": mutationTesting,
 };
 
 export function isGateId(value: string): value is GateId {
