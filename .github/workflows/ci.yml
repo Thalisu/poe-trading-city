@@ -34,6 +34,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - id: install
+        run: pnpm install --frozen-lockfile
       - name: node-version
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm gate node-version
