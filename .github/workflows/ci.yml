@@ -37,6 +37,21 @@ jobs:
       - name: node-version
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm gate node-version
+      - name: format
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm gate format
+      - name: lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm gate lint
+      - name: typecheck
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm gate typecheck
+      - name: dead-code
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm gate dead-code
+      - name: duplication
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm gate duplication
 
   pr-title:
     if: github.event_name == 'pull_request' && github.base_ref == 'development'
