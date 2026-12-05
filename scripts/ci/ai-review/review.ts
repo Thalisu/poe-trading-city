@@ -1,8 +1,8 @@
 import type { ReviewerId } from "./reviewers.ts";
 
-type Severity = "low" | "medium" | "high";
+export type Severity = "low" | "medium" | "high";
 
-type Finding = {
+export type Finding = {
   readonly severity: Severity;
   readonly reviewer: ReviewerId;
   readonly file: string;

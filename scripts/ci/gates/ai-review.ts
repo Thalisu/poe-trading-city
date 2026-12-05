@@ -1,5 +1,7 @@
+import { parseAnswer } from "../ai-review/answer.ts";
 import { askReviewer } from "../ai-review/claude.ts";
 import { readChangedFiles, readPullRequestDiff } from "../ai-review/diff.ts";
+import type { Finding } from "../ai-review/review.ts";
 import { reviewFilePath, writeReview } from "../ai-review/review-file.ts";
 import { reviewersFor } from "../ai-review/reviewers.ts";
 import { readPullRequestCommits } from "../lib/pull-request-event.ts";
@@ -18,14 +20,16 @@ export const gate: Gate<"ai-review"> = {
     const { number, base, head } = await readPullRequestCommits(ctx);
     const diff = await readPullRequestDiff(ctx, { base, head });
     const changed = await readChangedFiles(ctx, { base, head });
+    const findings: Finding[] = [];
     for (const reviewer of reviewersFor(changed)) {
-      await askReviewer(ctx, { reviewer, diff, oauthToken });
+      const stdout = await askReviewer(ctx, { reviewer, diff, oauthToken });
+      findings.push(...parseAnswer({ reviewer: reviewer.id, stdout }));
     }
     await writeReview(reviewPath, {
       pullRequest: number,
       base,
       head,
-      findings: [],
+      findings,
     });
     return { kind: "clean", warnings: [] };
   },

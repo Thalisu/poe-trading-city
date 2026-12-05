@@ -24,18 +24,25 @@ const scratchDir = (prefix: string): string => {
 };
 
 /**
- * Plants a fake `claude` CLI that prints `answer` on stdout and exits 0, and keeps the stdin of every start
- * (one file per start, in start order) so a test can read what each run handed the reviewer.
+ * Plants a fake `claude` CLI that prints `answer` on stdout and `stderr` on stderr, then exits with `exitCode`
+ * (0 by default), and keeps the stdin of every start (one file per start, in start order) so a test can read what
+ * each run handed the reviewer.
  */
-const plantFakeClaude = ({ answer = "{}" }: { answer?: string } = {}) => {
+const plantFakeClaude = ({
+  answer = "{}",
+  stderr = "",
+  exitCode = 0,
+}: { answer?: string; stderr?: string; exitCode?: number } = {}) => {
   const dir = scratchDir("fake-claude-");
   const bin = join(dir, "bin");
   const stdins = join(dir, "stdins");
   const marker = join(dir, "claude-was-started");
   const answerFile = join(dir, "answer");
+  const stderrFile = join(dir, "stderr");
   mkdirSync(bin);
   mkdirSync(stdins);
   writeFileSync(answerFile, `${answer}\n`);
+  writeFileSync(stderrFile, stderr);
   writeFileSync(
     join(bin, "claude"),
     [
@@ -44,6 +51,8 @@ const plantFakeClaude = ({ answer = "{}" }: { answer?: string } = {}) => {
       `n=$(ls '${stdins}' | wc -l)`,
       `cat > '${stdins}/'$(printf '%04d' "$n")`,
       `cat '${answerFile}'`,
+      `cat '${stderrFile}' >&2`,
+      `exit ${exitCode}`,
       "",
     ].join("\n"),
   );
@@ -247,4 +256,120 @@ test("pnpm gate ai-review reviews the diff from the pull request's base to the p
   expect(
     JSON.parse(readFileSync(join(runnerTemp, "ai-review.json"), "utf8")),
   ).toEqual({ pullRequest: 7, base, head, findings: [] });
+}, 60_000);
+
+const reviewerResult = (result: string) =>
+  JSON.stringify({ type: "result", is_error: false, result });
+
+const runReviewOfOneChange = async (claude: { path: string }) => {
+  const tree = plantTree({ "README.md": "fixture\n" });
+  const { base, head } = commitOnTop(tree, {
+    "README.md": "fixture, edited\n",
+  });
+  const runnerTemp = scratchDir("runner-temp-");
+  const run = await runGateCli({
+    id: "ai-review",
+    tree,
+    env: {
+      PATH: claude.path,
+      CLAUDE_CODE_OAUTH_TOKEN: "fixture-oauth-token",
+      GITHUB_EVENT_PATH: plantEventPayload({
+        pull_request: { number: 7, base: { sha: base }, head: { sha: head } },
+      }),
+      RUNNER_TEMP: runnerTemp,
+    },
+  });
+  return { ...run, reviewFile: join(runnerTemp, "ai-review.json") };
+};
+
+test.each([
+  {
+    failure: "the claude CLI exits non-zero",
+    fake: { answer: "", stderr: "claude: authentication failed", exitCode: 1 },
+  },
+  {
+    failure: "the claude CLI prints stdout that is not JSON",
+    fake: { answer: "not json" },
+  },
+  {
+    failure: "the claude CLI reports an error",
+    fake: {
+      answer: JSON.stringify({
+        type: "result",
+        is_error: true,
+        result: "rate limited",
+      }),
+    },
+  },
+  {
+    failure: "the answer is neither a finding nor the no-findings answer",
+    fake: { answer: reviewerResult("Looks fine to me.") },
+  },
+  {
+    failure: "one finding line carries a severity outside low, medium and high",
+    fake: {
+      answer: reviewerResult(
+        "- **low** `README.md:1`: typo\n- **critical** `app/page.tsx:3`: unknown severity",
+      ),
+    },
+  },
+])(
+  "pnpm gate ai-review ends on COULD NOT RUN and hands no review to the comment step when $failure",
+  async ({ fake }) => {
+    vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", undefined);
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+
+    const { code, lines, reviewFile } = await runReviewOfOneChange(
+      plantFakeClaude(fake),
+    );
+
+    expect({
+      code,
+      lastLine: lines.at(-1),
+      reviewHandedOver: existsSync(reviewFile),
+    }).toEqual({
+      code: 2,
+      lastLine: expect.stringMatching(/^AI review gate COULD NOT RUN:/),
+      reviewHandedOver: false,
+    });
+  },
+  60_000,
+);
+
+test("pnpm gate ai-review passes without judging severity and hands the comment step every finding the reviewer answered in the agreed shape", async () => {
+  vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", undefined);
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+
+  const { code, lines, reviewFile } = await runReviewOfOneChange(
+    plantFakeClaude({
+      answer: reviewerResult(
+        "- **medium** `app/page.tsx:12`: reads VERCEL_TOKEN with no environment variable set\n- **low** `README.md:1`: typo",
+      ),
+    }),
+  );
+
+  expect({ code, lastLine: lines.at(-1) }).toEqual({
+    code: 0,
+    lastLine: "AI review gate PASSED",
+  });
+  expect(JSON.parse(readFileSync(reviewFile, "utf8")).findings).toEqual([
+    {
+      severity: "medium",
+      reviewer: "deploy-readiness",
+      file: "app/page.tsx",
+      line: 12,
+      message: "reads VERCEL_TOKEN with no environment variable set",
+    },
+    {
+      severity: "low",
+      reviewer: "deploy-readiness",
+      file: "README.md",
+      line: 1,
+      message: "typo",
+    },
+  ]);
 }, 60_000);
