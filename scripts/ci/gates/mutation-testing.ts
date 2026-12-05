@@ -1,5 +1,6 @@
 import { listChangedFiles, type ChangedFile } from "../lib/pull-request.ts";
-import type { Gate } from "./types.ts";
+import { runStryker, type Mutant, type StrykerReport } from "../lib/stryker.ts";
+import type { Gate, Outcome, Violation } from "./types.ts";
 
 export type MutationTargets =
   | { readonly kind: "none"; readonly changed: number }
@@ -34,6 +35,51 @@ export function selectMutationTargets(changed: readonly ChangedFile[]): Mutation
   return { kind: "some", files: [first, ...rest] };
 }
 
+const SCORE_FLOOR = 80;
+
+function describeMutant(mutant: Mutant): string {
+  const replaced = mutant.replacement === null ? "" : ` (replaced with ${mutant.replacement})`;
+  return mutant.status === "NoCoverage"
+    ? `${mutant.mutator} mutant has no covering test${replaced}`
+    : `${mutant.mutator} mutant survived${replaced}`;
+}
+
+/**
+ * Judges a Stryker report against the score floor of 80.
+ * Score is (Killed + Timeout) over (Killed + Timeout + Survived + NoCoverage);
+ * CompileError, RuntimeError and Ignored mutants are left out. Below the floor
+ * every Survived or NoCoverage mutant becomes a violation at its file and line.
+ */
+export function judgeMutationReport(report: StrykerReport): Outcome {
+  const missed = report.mutants.filter(
+    (mutant) => mutant.status === "Survived" || mutant.status === "NoCoverage",
+  );
+  const caught = report.mutants.filter(
+    (mutant) => mutant.status === "Killed" || mutant.status === "Timeout",
+  ).length;
+  const counted = caught + missed.length;
+  if (counted === 0) {
+    return { kind: "clean", warnings: ["No mutant was generated, so there is no mutation score"] };
+  }
+  const score = (caught / counted) * 100;
+  if (score >= SCORE_FLOOR) {
+    return {
+      kind: "clean",
+      warnings: [`Mutation score ${score.toFixed(2)} meets the floor of ${SCORE_FLOOR}`],
+    };
+  }
+  const [first, ...rest] = missed.map(
+    (mutant): Violation => ({
+      at: { file: mutant.file, line: mutant.line },
+      rule: mutant.status,
+      message: describeMutant(mutant),
+    }),
+  );
+  const warnings = [`Mutation score ${score.toFixed(2)} is below the floor of ${SCORE_FLOOR}`];
+  if (first === undefined) return { kind: "clean", warnings };
+  return { kind: "violations", violations: [first, ...rest], warnings };
+}
+
 export const gate: Gate<"mutation-testing"> = {
   id: "mutation-testing",
   title: "Mutation testing",
@@ -47,6 +93,6 @@ export const gate: Gate<"mutation-testing"> = {
         ],
       };
     }
-    throw new Error("Stryker is not wired yet");
+    return judgeMutationReport(await runStryker({ cwd: ctx.cwd, files: targets.files }));
   },
 };

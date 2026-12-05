@@ -1,10 +1,13 @@
 // @vitest-environment node
+import { symlinkSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test } from "vitest";
 
 import type { ChangedFile } from "@/scripts/ci/lib/pull-request";
 import { startFakeGitHub } from "@/test/helpers/fake-github";
 import { plantTree, runGateCli } from "@/test/helpers/gate-cli";
 import { plantEventPayload } from "@/test/helpers/github-event";
+import { atRepositoryRoot } from "@/test/helpers/repository-root";
 
 test("targets every present .ts source file a Release changes, gate code included, and leaves out tests, .d.ts, .tsx, configuration and removed files", async () => {
   // Imported per test so later subprocess cases in this file still run while the module cannot load.
@@ -68,4 +71,77 @@ test(
     });
   },
   60_000,
+);
+
+const linkRepositoryNodeModules = (tree: string) =>
+  symlinkSync(atRepositoryRoot("node_modules"), join(tree, "node_modules"), "dir");
+
+test(
+  "pnpm gate mutation-testing fails a Release whose mutation score is below 80, annotating each surviving or uncovered mutant at its file and line and naming the score against the floor",
+  async () => {
+    const github = await startFakeGitHub({
+      "GET /repos/o/trading-city/pulls/7": { changed_files: 2 },
+      "GET /repos/o/trading-city/pulls/7/files": [
+        { filename: "src/price.ts", status: "modified" },
+        { filename: "src/price.test.ts", status: "modified" },
+      ],
+    });
+    const eventPath = plantEventPayload({
+      repository: { full_name: "o/trading-city" },
+      pull_request: { number: 7 },
+    });
+    const tree = plantTree({
+      "package.json": JSON.stringify({ type: "module", private: true }),
+      "stryker.config.json": JSON.stringify({
+        testRunner: "vitest",
+        plugins: ["@stryker-mutator/vitest-runner"],
+        coverageAnalysis: "perTest",
+      }),
+      "src/price.ts": [
+        "export function discount(price: number, rate: number): number {",
+        "  if (rate > 0.5) return price;",
+        "  return price - price * rate;",
+        "}",
+        "",
+        "export function label(price: number): string {",
+        '  return price > 100 ? "expensive" : "cheap";',
+        "}",
+        "",
+      ].join("\n"),
+      "src/price.test.ts": [
+        'import { expect, test } from "vitest";',
+        'import { discount } from "./price";',
+        "",
+        'test("a zero rate keeps the price", () => {',
+        "  expect(discount(100, 0)).toBe(100);",
+        "});",
+        "",
+      ].join("\n"),
+    });
+    linkRepositoryNodeModules(tree);
+
+    const { code, lines } = await runGateCli({
+      id: "mutation-testing",
+      tree,
+      env: { ...github.env, GITHUB_EVENT_PATH: eventPath },
+    });
+
+    const annotations = lines.filter((line) => line.startsWith("::error "));
+    expect({
+      code,
+      hasMutantAnnotation: annotations.length > 0,
+      annotationsOutsideTheSource: annotations.filter(
+        (line) => !/^::error file=src\/price\.ts,line=[1-9]\d*[,:]/.test(line),
+      ),
+      scoreLine: lines.find((line) => line.includes("is below the floor of 80")),
+      lastLine: lines.at(-1),
+    }).toEqual({
+      code: 1,
+      hasMutantAnnotation: true,
+      annotationsOutsideTheSource: [],
+      scoreLine: expect.stringMatching(/Mutation score \d+\.\d{2} is below the floor of 80/),
+      lastLine: expect.stringMatching(/^Mutation testing gate FAILED/),
+    });
+  },
+  180_000,
 );
