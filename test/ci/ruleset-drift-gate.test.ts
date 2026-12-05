@@ -158,6 +158,25 @@ test("on a push, passes when GitHub's active rulesets and repository settings ma
   });
 });
 
+test("on a push, passes when GitHub's answer holds the versioned ruleset plus the parameter keys GitHub adds on its own", async () => {
+  const development = readJsonAtRoot(".github/rulesets/development.json");
+  const githubDevelopment = withRuleParameters(
+    withRuleParameters(development, "pull_request", {
+      required_reviewers: [],
+      require_extra_approval_for_unattributed_changes: false,
+    }),
+    "required_status_checks",
+    { do_not_enforce_on_create: false },
+  );
+
+  const run = await runDriftGate({ development, githubDevelopment });
+
+  expect({ code: run.code, lastLine: run.lines.at(-1) }).toEqual({
+    code: 0,
+    lastLine: "Ruleset drift gate PASSED",
+  });
+});
+
 test("on a push, fails naming the ruleset and each rule GitHub holds differently from the versioned file", async () => {
   const development = readJsonAtRoot(".github/rulesets/development.json");
   const githubDevelopment = withRuleParameters(

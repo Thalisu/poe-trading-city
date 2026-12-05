@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { isRecord } from "../lib/json.ts";
 import {
   asArrayOf,
-  asExactObject,
+  asKeyedObject,
   parseBypassActor,
   parseRefCondition,
   parseRule,
@@ -65,7 +65,7 @@ function readLiveRules({
 }
 
 /**
- * Names each place the live ruleset answer departs from the versioned ruleset, ignoring GitHub's read-only keys.
+ * Names each place the live ruleset answer departs from the versioned ruleset, reading only the keys the versioned file sets: GitHub's read-only keys and the rule parameters it adds on its own are ignored.
  * Throws when the answer holds no readable rules array: GitHub holds at most one rule of each type per ruleset.
  */
 export function compareRuleset({
@@ -83,7 +83,7 @@ export function compareRuleset({
       differences.push({ kind: "rule-missing-on-github", ruleType: rule.kind });
       continue;
     }
-    const parsedRule = parseRule(match.raw, "rules");
+    const parsedRule = parseRule(match.raw, "rules", "live");
     if (
       parsedRule.kind === "invalid" ||
       !isDeepStrictEqual(parsedRule.value, rule)
@@ -97,17 +97,24 @@ export function compareRuleset({
     }
   }
   const fields = isRecord(live) ? live : {};
-  const conditions = asExactObject(fields.conditions, "conditions", [
-    "ref_name",
-  ]);
+  const conditions = asKeyedObject(
+    fields.conditions,
+    "conditions",
+    ["ref_name"],
+    "live",
+  );
   const refName =
     conditions.kind === "parsed"
-      ? parseRefCondition(conditions.value.ref_name, "conditions.ref_name")
+      ? parseRefCondition(
+          conditions.value.ref_name,
+          "conditions.ref_name",
+          "live",
+        )
       : conditions;
   const bypassActors = asArrayOf(
     fields.bypass_actors,
     "bypass_actors",
-    parseBypassActor,
+    (item, itemPath) => parseBypassActor(item, itemPath, "live"),
   );
   const bypassActorsState = "bypass_actors" in fields ? "compared" : "hidden";
   const fieldDiffers: Record<RulesetField, boolean> = {

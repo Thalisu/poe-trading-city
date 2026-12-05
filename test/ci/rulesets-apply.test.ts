@@ -9,6 +9,31 @@ import {
   readJsonAtRoot,
 } from "@/test/helpers/repository-root";
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const rulesOf = (ruleset: unknown): Record<string, unknown>[] => {
+  if (!isRecord(ruleset) || !Array.isArray(ruleset.rules)) {
+    throw new Error("the versioned ruleset has no rules array");
+  }
+  return ruleset.rules.filter(isRecord);
+};
+
+const withRuleParameters = (
+  ruleset: unknown,
+  type: string,
+  parameters: Record<string, unknown>,
+): unknown =>
+  Object.assign({}, ruleset, {
+    rules: rulesOf(ruleset).map((rule) =>
+      rule.type === type
+        ? Object.assign({}, rule, {
+            parameters: Object.assign({}, rule.parameters, parameters),
+          })
+        : rule,
+    ),
+  });
+
 test("on a repository with no ruleset, rulesets:apply creates both rulesets and applies the repository settings without asking for confirmation", async () => {
   const development = readJsonAtRoot(".github/rulesets/development.json");
   const production = readJsonAtRoot(".github/rulesets/production.json");
@@ -132,6 +157,68 @@ test("on a repository already carrying the rulesets, rulesets:apply leaves what 
       },
     ],
   );
+});
+
+test("a live development ruleset that matches the versioned file except for the keys GitHub adds on its own is left unchanged and not sent back", async () => {
+  const development = readJsonAtRoot(".github/rulesets/development.json");
+  const production = readJsonAtRoot(".github/rulesets/production.json");
+  const settings = readJsonAtRoot(".github/repository-settings.json");
+  const developmentLive = withRuleParameters(
+    withRuleParameters(development, "pull_request", {
+      required_reviewers: [],
+      require_extra_approval_for_unattributed_changes: false,
+    }),
+    "required_status_checks",
+    { do_not_enforce_on_create: false },
+  );
+  const github = await startFakeGitHub({
+    repository: "acme/trading-city",
+    routes: {
+      "GET /repos/acme/trading-city": {
+        json: Object.assign({}, settings, {
+          full_name: "acme/trading-city",
+          permissions: { admin: true },
+        }),
+      },
+      "GET /repos/acme/trading-city/rulesets": {
+        json: [
+          { id: 11, name: "development", target: "branch" },
+          { id: 12, name: "production", target: "branch" },
+        ],
+      },
+      "GET /repos/acme/trading-city/rulesets/11": {
+        json: asGitHubAnswers({ id: 11, body: developmentLive }),
+      },
+      "GET /repos/acme/trading-city/rulesets/12": {
+        json: asGitHubAnswers({ id: 12, body: production }),
+      },
+      "PUT /repos/acme/trading-city/rulesets/11": {
+        json: asGitHubAnswers({ id: 11, body: development }),
+      },
+      "PUT /repos/acme/trading-city/rulesets/12": {
+        json: asGitHubAnswers({ id: 12, body: production }),
+      },
+      "PATCH /repos/acme/trading-city": {
+        json: { full_name: "acme/trading-city" },
+      },
+    },
+  });
+
+  const run = await runRulesetsApply({
+    tree: atRepositoryRoot(""),
+    env: github.env,
+  });
+
+  expect(
+    run.lines.filter((line) => line.startsWith("ruleset development:")),
+  ).toEqual(["ruleset development: unchanged"]);
+  expect(
+    github.requests.filter(
+      (request) =>
+        request.method !== "GET" &&
+        request.pathname === "/repos/acme/trading-city/rulesets/11",
+    ),
+  ).toEqual([]);
 });
 
 test.each([

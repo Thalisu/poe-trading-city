@@ -84,23 +84,40 @@ function asObject(
     : invalid(`${path === "" ? subject : path} must be an object`);
 }
 
-export function asExactObject(
+/**
+ * `"versioned"` rejects a key GitHub's request body does not take. `"live"` reads GitHub's answers, which carry read-only keys and any rule parameter GitHub adds later, so it reads only the keys the versioned file sets and ignores the rest.
+ */
+export type KeyMode = "versioned" | "live";
+
+export function asKeyedObject(
   value: unknown,
   path: string,
   keys: readonly string[],
+  mode: KeyMode,
   subject?: string,
 ): Parsed<Record<string, unknown>> {
   const object = asObject(value, path, subject);
   if (object.kind === "invalid") return object;
-  for (const key of Object.keys(object.value)) {
-    if (!keys.includes(key)) {
-      return invalid(`${join(path, key)} is not a key GitHub takes`);
+  if (mode === "versioned") {
+    for (const key of Object.keys(object.value)) {
+      if (!keys.includes(key)) {
+        return invalid(`${join(path, key)} is not a key GitHub takes`);
+      }
     }
   }
   for (const key of keys) {
     if (!(key in object.value)) return invalid(`${join(path, key)} is missing`);
   }
   return object;
+}
+
+export function asExactObject(
+  value: unknown,
+  path: string,
+  keys: readonly string[],
+  subject?: string,
+): Parsed<Record<string, unknown>> {
+  return asKeyedObject(value, path, keys, "versioned", subject);
 }
 
 function asString(value: unknown, path: string): Parsed<string> {
@@ -150,8 +167,9 @@ export function asArrayOf<T>(
 export function parseRefCondition(
   value: unknown,
   path: string,
+  mode: KeyMode,
 ): Parsed<RefCondition> {
-  const object = asExactObject(value, path, ["include", "exclude"]);
+  const object = asKeyedObject(value, path, ["include", "exclude"], mode);
   if (object.kind === "invalid") return object;
   const include = asArrayOf(
     object.value.include,
@@ -171,12 +189,14 @@ export function parseRefCondition(
 export function parseBypassActor(
   value: unknown,
   path: string,
+  mode: KeyMode,
 ): Parsed<BypassActor> {
-  const object = asExactObject(value, path, [
-    "actor_id",
-    "actor_type",
-    "bypass_mode",
-  ]);
+  const object = asKeyedObject(
+    value,
+    path,
+    ["actor_id", "actor_type", "bypass_mode"],
+    mode,
+  );
   if (object.kind === "invalid") return object;
   const rawId = object.value.actor_id;
   const actorId =
@@ -201,15 +221,24 @@ export function parseBypassActor(
   });
 }
 
-function parsePullRequestRule(value: unknown, path: string): Parsed<Rule> {
-  const object = asExactObject(value, path, [
-    "required_approving_review_count",
-    "dismiss_stale_reviews_on_push",
-    "require_code_owner_review",
-    "require_last_push_approval",
-    "required_review_thread_resolution",
-    "allowed_merge_methods",
-  ]);
+function parsePullRequestRule(
+  value: unknown,
+  path: string,
+  mode: KeyMode,
+): Parsed<Rule> {
+  const object = asKeyedObject(
+    value,
+    path,
+    [
+      "required_approving_review_count",
+      "dismiss_stale_reviews_on_push",
+      "require_code_owner_review",
+      "require_last_push_approval",
+      "required_review_thread_resolution",
+      "allowed_merge_methods",
+    ],
+    mode,
+  );
   if (object.kind === "invalid") return object;
   const at = (key: string) => join(path, key);
   const count = asInteger(
@@ -254,11 +283,17 @@ function parsePullRequestRule(value: unknown, path: string): Parsed<Rule> {
   });
 }
 
-function parseStatusChecksRule(value: unknown, path: string): Parsed<Rule> {
-  const object = asExactObject(value, path, [
-    "strict_required_status_checks_policy",
-    "required_status_checks",
-  ]);
+function parseStatusChecksRule(
+  value: unknown,
+  path: string,
+  mode: KeyMode,
+): Parsed<Rule> {
+  const object = asKeyedObject(
+    value,
+    path,
+    ["strict_required_status_checks_policy", "required_status_checks"],
+    mode,
+  );
   if (object.kind === "invalid") return object;
   const strict = asBoolean(
     object.value.strict_required_status_checks_policy,
@@ -269,7 +304,7 @@ function parseStatusChecksRule(value: unknown, path: string): Parsed<Rule> {
     object.value.required_status_checks,
     join(path, "required_status_checks"),
     (item, itemPath): Parsed<string> => {
-      const check = asExactObject(item, itemPath, ["context"]);
+      const check = asKeyedObject(item, itemPath, ["context"], mode);
       if (check.kind === "invalid") return check;
       return asString(check.value.context, join(itemPath, "context"));
     },
@@ -282,7 +317,11 @@ function parseStatusChecksRule(value: unknown, path: string): Parsed<Rule> {
   });
 }
 
-export function parseRule(value: unknown, path: string): Parsed<Rule> {
+export function parseRule(
+  value: unknown,
+  path: string,
+  mode: KeyMode,
+): Parsed<Rule> {
   const head = asObject(value, path);
   if (head.kind === "invalid") return head;
   const type = asOneOf(head.value.type, join(path, "type"), RULE_TYPES);
@@ -290,22 +329,27 @@ export function parseRule(value: unknown, path: string): Parsed<Rule> {
   switch (type.value) {
     case "deletion":
     case "non_fast_forward": {
-      const bare = asExactObject(value, path, ["type"]);
+      const bare = asKeyedObject(value, path, ["type"], mode);
       return bare.kind === "invalid" ? bare : parsed({ kind: type.value });
     }
     case "pull_request": {
-      const rule = asExactObject(value, path, ["type", "parameters"]);
+      const rule = asKeyedObject(value, path, ["type", "parameters"], mode);
       return rule.kind === "invalid"
         ? rule
-        : parsePullRequestRule(rule.value.parameters, join(path, "parameters"));
+        : parsePullRequestRule(
+            rule.value.parameters,
+            join(path, "parameters"),
+            mode,
+          );
     }
     case "required_status_checks": {
-      const rule = asExactObject(value, path, ["type", "parameters"]);
+      const rule = asKeyedObject(value, path, ["type", "parameters"], mode);
       return rule.kind === "invalid"
         ? rule
         : parseStatusChecksRule(
             rule.value.parameters,
             join(path, "parameters"),
+            mode,
           );
     }
     default: {
@@ -349,15 +393,18 @@ export function parseVersionedRuleset({
   const refName = parseRefCondition(
     conditions.value.ref_name,
     "conditions.ref_name",
+    "versioned",
   );
   if (refName.kind === "invalid") return refName;
   const bypassActors = asArrayOf(
     root.value.bypass_actors,
     "bypass_actors",
-    parseBypassActor,
+    (item, itemPath) => parseBypassActor(item, itemPath, "versioned"),
   );
   if (bypassActors.kind === "invalid") return bypassActors;
-  const rules = asArrayOf(root.value.rules, "rules", parseRule);
+  const rules = asArrayOf(root.value.rules, "rules", (item, itemPath) =>
+    parseRule(item, itemPath, "versioned"),
+  );
   if (rules.kind === "invalid") return rules;
   return parsed({
     name: name.value,
