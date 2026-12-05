@@ -1,7 +1,12 @@
 import type { PoeNinjaScenario, Realm } from "@/test/factories/poe-ninja";
 import type { FakeClock } from "@/test/mocks/clock";
 
-export type ServedRequest = { url: string; startedAt: number };
+export type ServedRequest = {
+  url: string;
+  startedAt: number;
+  /** How many earlier requests had not answered yet when this one started; 0 means it did not overlap any. */
+  inFlightAtStart: number;
+};
 
 export type FakePoeNinja = {
   fetch: (input: URL, init?: RequestInit) => Promise<Response>;
@@ -26,11 +31,22 @@ function notFound(): Response {
  */
 export function fakePoeNinjaFetch(args: { scenario: PoeNinjaScenario; clock: FakeClock }): FakePoeNinja {
   const requests: ServedRequest[] = [];
+  let inFlight = 0;
 
   const fetch = async (input: URL): Promise<Response> => {
     const url = new URL(input.toString());
-    requests.push({ url: url.toString(), startedAt: args.clock.now() });
+    requests.push({ url: url.toString(), startedAt: args.clock.now(), inFlightAtStart: inFlight });
+    inFlight += 1;
+    try {
+      // Answers on a later macrotask, like a real response, so a request started concurrently shows as in flight.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      return answer(url);
+    } finally {
+      inFlight -= 1;
+    }
+  };
 
+  const answer = (url: URL): Response => {
     if (url.origin !== "https://poe.ninja") return notFound();
     const match = /^\/(poe1|poe2)\/api\/(.+)$/.exec(url.pathname);
     if (!match) return notFound();

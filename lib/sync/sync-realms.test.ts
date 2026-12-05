@@ -338,3 +338,32 @@ test("stores a PoE 1 league's Exalted Orb history, every pair and day, as an ord
   expect(new Set(expected.map(({ pair }) => pair))).toEqual(new Set(["chaos", "divine"]));
   expect([...stored].sort(byKey)).toEqual(expected.sort(byKey));
 });
+
+test("sends poe.ninja one request at a time, each starting at least one second after the previous one started", async () => {
+  const realm: Realm = "poe1";
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Covens")],
+        oldEconomyLeagues: [],
+        buildLeagues: [],
+      },
+      economies: { Covens: leagueEconomy(realm, REALM_TYPES[realm]) },
+    },
+  };
+  const clock = fakeClock();
+  const poeNinja = fakePoeNinjaFetch({ scenario, clock });
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+
+  try {
+    await syncRealms({ realms: [realm], fetch: poeNinja.fetch, clock, store });
+  } finally {
+    await store.close();
+  }
+
+  const { requests } = poeNinja;
+  expect(requests.length).toBeGreaterThan(2);
+  expect(requests.filter(({ inFlightAtStart }) => inFlightAtStart > 0)).toEqual([]);
+  const gaps = requests.slice(1).map(({ url, startedAt }, index) => ({ url, gap: startedAt - requests[index].startedAt }));
+  expect(gaps.filter(({ gap }) => gap < 1000)).toEqual([]);
+});

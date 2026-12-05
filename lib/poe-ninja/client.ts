@@ -37,8 +37,28 @@ export type PoeNinjaClient = {
   details(args: { realm: Realm; league: LeagueName; type: EconomyType; detailsId: DetailsId }): Promise<ItemDetails>;
 };
 
+export const REQUEST_INTERVAL_MS = 1000;
+
+/**
+ * Every request of one client goes through a single serial queue: a request starts once the previous
+ * one has answered and at least `REQUEST_INTERVAL_MS` after the previous one started.
+ */
 export function createPoeNinjaClient(deps: { fetch: Fetch; clock: Clock }): PoeNinjaClient {
-  async function read<Output>(url: URL, schema: z.ZodType<Output>): Promise<Output> {
+  let queueTail: Promise<unknown> = Promise.resolve();
+  let lastStartedAt: number | undefined;
+
+  function read<Output>(url: URL, schema: z.ZodType<Output>): Promise<Output> {
+    const result = queueTail.then(() => paced(url, schema));
+    queueTail = result.catch(() => undefined);
+    return result;
+  }
+
+  async function paced<Output>(url: URL, schema: z.ZodType<Output>): Promise<Output> {
+    if (lastStartedAt !== undefined) {
+      const remaining = lastStartedAt + REQUEST_INTERVAL_MS - deps.clock.now();
+      if (remaining > 0) await deps.clock.sleep(remaining);
+    }
+    lastStartedAt = deps.clock.now();
     const response = await deps.fetch(url);
     if (!response.ok) throw new PoeNinjaError({ kind: "http", url: url.toString(), status: response.status });
     const parsed = schema.safeParse(await response.json());
