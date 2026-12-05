@@ -353,3 +353,26 @@ test("keeps the coverage summary of a push run as the coverage-summary artifact 
     afterCoverageRun: true,
   });
 });
+
+test("runs ai-review only on pull requests into development, once every other job of that pull request is green", () => {
+  const workflow = readWorkflow("ci.yml");
+  const { "ai-review": job, ...otherJobs } = workflow.jobs ?? {};
+  const jobsItWaitsFor = jobsRunningOnPullRequestInto(
+    { ...workflow, jobs: otherJobs },
+    "development",
+  ).sort();
+
+  expect({
+    condition: conditionTerms(job?.if),
+    statusFunctions:
+      (job?.if ?? "").match(/\b(always|cancelled|failure|success)\s*\(/g) ?? [],
+    needs: [job?.needs ?? []].flat().sort(),
+  }).toEqual({
+    condition: [
+      "github.base_ref=='development'",
+      "github.event_name=='pull_request'",
+    ],
+    statusFunctions: [],
+    needs: jobsItWaitsFor,
+  });
+});
