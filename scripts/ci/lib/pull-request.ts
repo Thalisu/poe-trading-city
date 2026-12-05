@@ -5,6 +5,10 @@ import { readPullRequestIdentity } from "./pull-request-event.ts";
 
 export type BranchRef = { readonly repository: string; readonly ref: string };
 
+export type ChangedFile =
+  | { readonly kind: "present"; readonly path: string }
+  | { readonly kind: "removed"; readonly path: string };
+
 export type PullRequestBranches = { readonly head: BranchRef; readonly base: BranchRef };
 
 function parseBranchRef(side: unknown, name: "head" | "base", path: string): BranchRef {
