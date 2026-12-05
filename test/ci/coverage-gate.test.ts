@@ -2,7 +2,7 @@
 import { strToU8, zipSync } from "fflate";
 import { expect, test } from "vitest";
 
-import { startFakeGitHub } from "@/test/helpers/fake-github";
+import { type FakeGitHubResponse, startFakeGitHub } from "@/test/helpers/fake-github";
 import { plantTree, runGateCli } from "@/test/helpers/gate-cli";
 
 const coverageMetric = (total: number, covered: number) => ({
@@ -44,7 +44,10 @@ type WorkflowRunFixture = {
 
 const startFakeGitHubWithRuns = (
   runs: readonly WorkflowRunFixture[],
-  options: { branch?: string } = {},
+  {
+    answers = {},
+    ...options
+  }: { branch?: string; answers?: Record<string, FakeGitHubResponse> } = {},
 ) =>
   startFakeGitHub({
     repository: "acme/trading-city",
@@ -87,7 +90,7 @@ const startFakeGitHubWithRuns = (
           bytes: zipSync({ "coverage-summary.json": strToU8(run.artifact.summary) }),
         };
       }
-      return routes;
+      return { ...routes, ...answers };
     },
   });
 
@@ -308,6 +311,89 @@ test(
       failed: true,
       verdict: expect.stringMatching(/^Coverage gate FAILED/),
       namedMetrics: ["lines"],
+    });
+  },
+  60_000,
+);
+
+const unreadableAnswers: readonly {
+  answer: string;
+  path: string;
+  response: FakeGitHubResponse;
+  status?: string;
+}[] = [
+  {
+    answer: "a 500 on the runs listing",
+    path: "/repos/acme/trading-city/actions/workflows/ci.yml/runs",
+    response: { status: 500, json: { message: "Server Error" } },
+    status: "500",
+  },
+  {
+    answer: "a 403 with GitHub's JSON message on the runs listing",
+    path: "/repos/acme/trading-city/actions/workflows/ci.yml/runs",
+    response: {
+      status: 403,
+      json: {
+        message: "Resource not accessible by integration",
+        documentation_url: "https://docs.github.com/rest",
+      },
+    },
+    status: "403",
+  },
+  {
+    answer: "a 200 whose body is not JSON on the runs listing",
+    path: "/repos/acme/trading-city/actions/workflows/ci.yml/runs",
+    response: { bytes: strToU8("<html>Bad gateway</html>"), contentType: "text/html" },
+  },
+  {
+    answer: "a 500 on the green run's artifacts listing",
+    path: "/repos/acme/trading-city/actions/runs/4242/artifacts",
+    response: { status: 500, json: { message: "Server Error" } },
+    status: "500",
+  },
+  {
+    answer: "a 500 on the green run's archive download",
+    path: "/repos/acme/trading-city/actions/artifacts/104242/zip",
+    response: { status: 500, json: { message: "Server Error" } },
+    status: "500",
+  },
+];
+
+test.each(unreadableAnswers)(
+  "ends on COULD NOT RUN naming the request on $answer, never passing",
+  async ({ path, response, status }) => {
+    const github = await startFakeGitHubWithRuns(
+      [
+        {
+          id: 4242,
+          event: "push",
+          headBranch: "development",
+          conclusion: "success",
+          artifact: { summary: coverageSummary() },
+        },
+      ],
+      { answers: { [`GET ${path}`]: response } },
+    );
+    const tree = plantTree({ "coverage/coverage-summary.json": coverageSummary() });
+
+    const { code, lines } = await runGateCli({ id: "coverage", tree, env: github.env });
+
+    const requestPath = path.replace("/repos/acme/trading-city", "").replaceAll(".", "\\.");
+    const statusLookahead = status === undefined ? "" : `(?=.*\\b${status}\\b)`;
+    expect({
+      failed: code !== 0,
+      verdict: lines.at(-1),
+      passingLines: lines.filter(
+        (line) =>
+          line.includes("Coverage gate PASSED") ||
+          line.includes("no green run on the base branch to ratchet against"),
+      ),
+    }).toEqual({
+      failed: true,
+      verdict: expect.stringMatching(
+        new RegExp(`^Coverage gate COULD NOT RUN: (?=.*${requestPath})${statusLookahead}`),
+      ),
+      passingLines: [],
     });
   },
   60_000,
