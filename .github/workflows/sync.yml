@@ -9,6 +9,10 @@ on:
     - cron: "7,37 * * * *" # every 30 minutes, off the top of the hour, when GitHub drops and delays schedule events most
   workflow_dispatch:
 
+concurrency:
+  group: sync
+  cancel-in-progress: false
+
 permissions: {}
 
 jobs:

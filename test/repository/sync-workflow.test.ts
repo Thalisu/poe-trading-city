@@ -23,3 +23,12 @@ test("runs every 30 minutes and on demand, on the production branch's code, with
     syncDatabaseUrl: "${{ secrets.SYNC_DATABASE_URL }}",
   });
 });
+
+test("never overlaps two sync runs nor cancels one in progress, on any ref", () => {
+  const workflow = readWorkflow("sync.yml");
+
+  expect(workflow.concurrency).toEqual({
+    group: "sync",
+    "cancel-in-progress": false,
+  });
+});
