@@ -75,9 +75,7 @@ test("gives every pull request a Node version verdict from its own static-gates 
   expect({
     exists: job !== undefined,
     runsOn: job?.["runs-on"],
-    checksOut: steps.some((step) =>
-      step.uses?.startsWith("actions/checkout@"),
-    ),
+    checksOut: steps.some((step) => step.uses?.startsWith("actions/checkout@")),
     setsUpPnpm: steps.some((step) =>
       step.uses?.startsWith("pnpm/action-setup@"),
     ),
@@ -167,4 +165,20 @@ test("never skips a job on a title edit, so a newer run cancelling the old one c
       job.if !== undefined && readsActivityType(job.if) ? [id] : [],
     ),
   ).toEqual([]);
+});
+
+test("gives every pull request a verdict per static gate from its own static-gates step, running format, lint, typecheck, dead-code and duplication after node-version", () => {
+  const steps = readWorkflow("ci.yml").jobs?.["static-gates"]?.steps ?? [];
+  const gateRuns = steps
+    .map((step) => (step.run ?? "").trim())
+    .filter((run) => /\bpnpm gate\b/.test(run));
+
+  expect(gateRuns).toEqual([
+    "pnpm gate node-version",
+    "pnpm gate format",
+    "pnpm gate lint",
+    "pnpm gate typecheck",
+    "pnpm gate dead-code",
+    "pnpm gate duplication",
+  ]);
 });
