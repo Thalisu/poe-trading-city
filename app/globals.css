@@ -715,3 +715,7 @@ select.select {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.chip[title] {
+  cursor: help;
+}
