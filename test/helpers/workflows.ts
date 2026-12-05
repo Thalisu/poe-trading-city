@@ -12,8 +12,12 @@ export type WorkflowStep = {
   env?: Record<string, unknown>;
 };
 
+export type WorkflowPermissions = Record<string, string> | string;
+
 export type WorkflowJob = {
   if?: string;
+  needs?: string | string[];
+  permissions?: WorkflowPermissions;
   "runs-on"?: unknown;
   steps?: WorkflowStep[];
 };
@@ -36,6 +40,7 @@ export type WorkflowTriggers = {
 
 export type Workflow = {
   concurrency?: WorkflowConcurrency;
+  permissions?: WorkflowPermissions;
   on?: WorkflowTriggers;
   jobs?: Record<string, WorkflowJob>;
 };

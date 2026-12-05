@@ -16,6 +16,15 @@ concurrency:
 permissions: {}
 
 jobs:
+  keep-enabled:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Re-enable this workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method PUT "repos/${{ github.repository }}/actions/workflows/sync.yml/enable"
   sync:
     runs-on: ubuntu-latest
     timeout-minutes: 60

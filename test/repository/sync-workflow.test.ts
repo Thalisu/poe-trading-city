@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { expect, test } from "vitest";
 
-import { readWorkflow } from "@/test/helpers/workflows";
+import { readWorkflow, type WorkflowStep } from "@/test/helpers/workflows";
 
 test("runs every 30 minutes and on demand, on the production branch's code, with the write role's URL from SYNC_DATABASE_URL", () => {
   const workflow = readWorkflow("sync.yml");
@@ -30,5 +30,50 @@ test("never overlaps two sync runs nor cancels one in progress, on any ref", () 
   expect(workflow.concurrency).toEqual({
     group: "sync",
     "cancel-in-progress": false,
+  });
+});
+
+const jobToken = /\$\{\{\s*(?:github\.token|secrets\.GITHUB_TOKEN)\s*\}\}/;
+
+const callsEnableWithJobToken = (step: WorkflowStep): boolean => {
+  const run = step.run ?? "";
+  const env = Object.values(step.env ?? {}).map(String);
+  return (
+    /(?:--method|--request|-X)[\s=]+PUT\b/.test(run) &&
+    /repos\/(?:\$\{\{\s*github\.repository\s*\}\}|\$\{?GITHUB_REPOSITORY\}?)\/actions\/workflows\/sync\.yml\/enable\b/.test(
+      run,
+    ) &&
+    [run, ...env].some((text) => jobToken.test(text))
+  );
+};
+
+test("re-enables its own schedule through the GitHub API on every run, from an independent job that alone holds actions write", () => {
+  const workflow = readWorkflow("sync.yml");
+  const jobs = workflow.jobs ?? {};
+  const keepEnabled = jobs["keep-enabled"];
+
+  expect({
+    topLevelPermissions: workflow.permissions,
+    keepEnabledNeeds: keepEnabled?.needs,
+    keepEnabledPermissions: keepEnabled?.permissions,
+    keepEnabledCallsEnable: (keepEnabled?.steps ?? []).some(
+      callsEnableWithJobToken,
+    ),
+    syncPermissions: jobs.sync?.permissions,
+    jobsWithActionsWrite: Object.entries(jobs)
+      .filter(
+        ([, job]) =>
+          job.permissions === "write-all" ||
+          (typeof job.permissions === "object" &&
+            job.permissions.actions === "write"),
+      )
+      .map(([name]) => name),
+  }).toEqual({
+    topLevelPermissions: {},
+    keepEnabledNeeds: undefined,
+    keepEnabledPermissions: { actions: "write" },
+    keepEnabledCallsEnable: true,
+    syncPermissions: { contents: "read" },
+    jobsWithActionsWrite: ["keep-enabled"],
   });
 });
