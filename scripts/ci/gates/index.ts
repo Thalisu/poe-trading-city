@@ -4,6 +4,7 @@ import { gate as format } from "./format.ts";
 import { gate as lint } from "./lint.ts";
 import { gate as nodeVersion } from "./node-version.ts";
 import { gate as prTitle } from "./pr-title.ts";
+import { gate as typecheck } from "./typecheck.ts";
 import type { Gate } from "./types.ts";
 
 export const GATE_IDS = ["node-version", "pr-title"] as const;
