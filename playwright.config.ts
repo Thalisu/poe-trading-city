@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { localSupabaseDatabaseUrl } from "./test/helpers/local-database";
 
 const baseURL = "http://localhost:3000";
 
@@ -18,5 +19,7 @@ export default defineConfig({
     command: "npm run dev",
     port: 3000,
     reuseExistingServer: !process.env.CI,
+    // The flows seed the local database, so the server must read that one whatever DATABASE_URL the shell holds.
+    env: { DATABASE_URL: localSupabaseDatabaseUrl },
   },
 });

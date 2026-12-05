@@ -1,0 +1,34 @@
+import { localDatabase } from "@/test/helpers/local-database";
+import type { LeagueSeed } from "../data/league";
+
+/** Writes the League and its items to the local database the `next dev` under test reads. */
+export async function insertLeague(seed: LeagueSeed): Promise<void> {
+  const items = seed.items.map(({ itemId, listed, historySynced }) => ({
+    realm: seed.realm,
+    league: seed.name,
+    item_id: itemId,
+    details_id: itemId,
+    type: "Currency",
+    name: itemId,
+    listed,
+    history_synced_at: historySynced ? new Date() : null,
+  }));
+  await localDatabase().begin(async (tx) => {
+    await tx`insert into leagues (realm, name, standing) values (${seed.realm}, ${seed.name}, ${seed.standing})`;
+    if (items.length > 0) {
+      await tx`
+        insert into items ${tx(items, "realm", "league", "item_id", "details_id", "type", "name", "listed", "history_synced_at")}
+      `;
+    }
+  });
+}
+
+/** Removes the League and every row that references it. */
+export async function deleteLeague({ realm, name }: Pick<LeagueSeed, "realm" | "name">): Promise<void> {
+  await localDatabase().begin(async (tx) => {
+    await tx`delete from item_history where realm = ${realm} and league = ${name}`;
+    await tx`delete from type_cursors where realm = ${realm} and league = ${name}`;
+    await tx`delete from items where realm = ${realm} and league = ${name}`;
+    await tx`delete from leagues where realm = ${realm} and name = ${name}`;
+  });
+}
