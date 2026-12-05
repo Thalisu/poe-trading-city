@@ -91,12 +91,26 @@ const commitOnTop = (
   return { base, head: git("rev-parse", "HEAD") };
 };
 
-const pullRequestEvent = () =>
+/**
+ * Plants a pull request event payload into `o/trading-city`, opened by a non-Dependabot user, whose head lives in
+ * `headRepo`: the same repository by default, another repository's `{ full_name }` for a fork, or `null` for a fork
+ * deleted after the pull request was opened.
+ */
+const pullRequestEvent = ({
+  headRepo = { full_name: "o/trading-city" },
+}: { headRepo?: { full_name: string } | null } = {}) =>
   plantEventPayload({
     pull_request: {
       number: 7,
-      base: { sha: "1111111111111111111111111111111111111111" },
-      head: { sha: "2222222222222222222222222222222222222222" },
+      user: { login: "an-outside-contributor" },
+      base: {
+        sha: "1111111111111111111111111111111111111111",
+        repo: { full_name: "o/trading-city" },
+      },
+      head: {
+        sha: "2222222222222222222222222222222222222222",
+        repo: headRepo,
+      },
     },
   });
 
@@ -140,6 +154,43 @@ test.each([
 );
 
 test.each([
+  {
+    fork: "a head repository other than the base repository",
+    headRepo: { full_name: "someone/trading-city" },
+  },
+  { fork: "a deleted head repository", headRepo: null },
+])(
+  "pnpm gate ai-review ends green on a single SKIPPED line naming the fork, with no token and no reviewer asked, on a pull request from $fork",
+  async ({ headRepo }) => {
+    vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", undefined);
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    const claude = plantFakeClaude();
+    const tree = plantTree({ "README.md": "fixture\n" });
+
+    const { code, lines } = await runGateCli({
+      id: "ai-review",
+      tree,
+      env: {
+        PATH: claude.path,
+        GITHUB_EVENT_PATH: pullRequestEvent({ headRepo }),
+        RUNNER_TEMP: scratchDir("runner-temp-"),
+      },
+    });
+
+    expect({ code, lines, reviewerAsked: claude.wasStarted() }).toEqual({
+      code: 0,
+      lines: [
+        "AI review gate SKIPPED: skipped for a fork pull request; push the branch to the repository to get it reviewed",
+      ],
+      reviewerAsked: false,
+    });
+  },
+  60_000,
+);
+
+test.each([
   { touched: "README.md", content: "fixture, edited\n" },
   {
     touched: "app/page.tsx",
@@ -172,7 +223,12 @@ test.each([
         PATH: claude.path,
         CLAUDE_CODE_OAUTH_TOKEN: "fixture-oauth-token",
         GITHUB_EVENT_PATH: plantEventPayload({
-          pull_request: { number: 7, base: { sha: base }, head: { sha: head } },
+          pull_request: {
+            number: 7,
+            user: { login: "a-maintainer" },
+            base: { sha: base, repo: { full_name: "o/trading-city" } },
+            head: { sha: head, repo: { full_name: "o/trading-city" } },
+          },
         }),
         RUNNER_TEMP: scratchDir("runner-temp-"),
       },
@@ -225,7 +281,12 @@ test("pnpm gate ai-review reviews the diff from the pull request's base to the p
       PATH: claude.path,
       CLAUDE_CODE_OAUTH_TOKEN: "fixture-oauth-token",
       GITHUB_EVENT_PATH: plantEventPayload({
-        pull_request: { number: 7, base: { sha: base }, head: { sha: head } },
+        pull_request: {
+          number: 7,
+          user: { login: "a-maintainer" },
+          base: { sha: base, repo: { full_name: "o/trading-city" } },
+          head: { sha: head, repo: { full_name: "o/trading-city" } },
+        },
       }),
       RUNNER_TEMP: runnerTemp,
     },
@@ -266,7 +327,12 @@ const runReviewOfOneChange = async (claude: { path: string }) => {
       PATH: claude.path,
       CLAUDE_CODE_OAUTH_TOKEN: "fixture-oauth-token",
       GITHUB_EVENT_PATH: plantEventPayload({
-        pull_request: { number: 7, base: { sha: base }, head: { sha: head } },
+        pull_request: {
+          number: 7,
+          user: { login: "a-maintainer" },
+          base: { sha: base, repo: { full_name: "o/trading-city" } },
+          head: { sha: head, repo: { full_name: "o/trading-city" } },
+        },
       }),
       RUNNER_TEMP: runnerTemp,
     },

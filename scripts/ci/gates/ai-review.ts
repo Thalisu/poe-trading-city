@@ -4,14 +4,30 @@ import { readChangedFiles, readPullRequestDiff } from "../ai-review/diff.ts";
 import type { Finding } from "../ai-review/review.ts";
 import { reviewFilePath, writeReview } from "../ai-review/review-file.ts";
 import { reviewersFor } from "../ai-review/reviewers.ts";
-import { readPullRequestCommits } from "../lib/pull-request-event.ts";
+import {
+  readPullRequestCommits,
+  readPullRequestOrigin,
+  type PullRequestOrigin,
+} from "../lib/pull-request-event.ts";
 import type { Gate } from "./types.ts";
+
+const SKIP_REASONS: {
+  readonly [
+    K in Exclude<PullRequestOrigin, { kind: "repository" }>["kind"]
+  ]: string;
+} = {
+  fork: "skipped for a fork pull request; push the branch to the repository to get it reviewed",
+};
 
 export const gate: Gate<"ai-review"> = {
   id: "ai-review",
   title: "AI review",
   requires: [],
   async check(ctx) {
+    const origin = await readPullRequestOrigin(ctx);
+    if (origin.kind !== "repository") {
+      return { kind: "skipped", reason: SKIP_REASONS[origin.kind] };
+    }
     const oauthToken = ctx.env.CLAUDE_CODE_OAUTH_TOKEN;
     if (!oauthToken) {
       return { kind: "cannot-run", cause: "CLAUDE_CODE_OAUTH_TOKEN is empty" };

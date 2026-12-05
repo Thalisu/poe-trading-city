@@ -85,6 +85,41 @@ export async function readPullRequestIdentity(
   return { repository, number };
 }
 
+export type PullRequestOrigin =
+  { readonly kind: "repository" } | { readonly kind: "fork" };
+
+/** Tells whether the pull request's head lives in the base repository or in a fork, from the event payload at `GITHUB_EVENT_PATH`; throws an Error naming what is missing. */
+export async function readPullRequestOrigin(
+  ctx: Pick<GateContext, "env">,
+): Promise<PullRequestOrigin> {
+  const { path, payload } = await readEventPayload(ctx);
+  const pullRequest =
+    isRecord(payload) && isRecord(payload.pull_request)
+      ? payload.pull_request
+      : undefined;
+  const baseRepo = isRecord(pullRequest?.base)
+    ? pullRequest.base.repo
+    : undefined;
+  const baseName = isRecord(baseRepo) ? baseRepo.full_name : undefined;
+  if (typeof baseName !== "string" || baseName === "") {
+    throw new Error(
+      `the event payload at ${path} has no pull_request.base.repo.full_name`,
+    );
+  }
+  const headRepo = isRecord(pullRequest?.head)
+    ? pullRequest.head.repo
+    : undefined;
+  if (headRepo === null) return { kind: "fork" };
+  if (!isRecord(headRepo)) {
+    throw new Error(
+      `the event payload at ${path} has no pull_request.head.repo`,
+    );
+  }
+  return headRepo.full_name === baseName
+    ? { kind: "repository" }
+    : { kind: "fork" };
+}
+
 export type PullRequestCommits = {
   readonly number: number;
   readonly base: string;

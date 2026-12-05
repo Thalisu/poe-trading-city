@@ -57,6 +57,7 @@ export async function runGate(gate: Gate, ctx: GateContext): Promise<Outcome> {
 export function exitCodeOf(outcome: Outcome): ExitCode {
   switch (outcome.kind) {
     case "clean":
+    case "skipped":
       return 0;
     case "violations":
     case "rejected":

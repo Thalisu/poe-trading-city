@@ -22,7 +22,14 @@ export type Outcome =
       readonly kind: "rejected";
       /** One line, printed after "<title> gate FAILED: ". */
       readonly reason: string;
+    }
+  | {
+      readonly kind: "skipped";
+      /** One line, printed after "<title> gate SKIPPED: ". Exit code 0. */
+      readonly reason: string;
     };
+
+export type SkippedOutcome = Extract<Outcome, { kind: "skipped" }>;
 
 export interface ToolRun {
   readonly code: number;

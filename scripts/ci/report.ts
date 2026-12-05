@@ -32,6 +32,8 @@ export function report(
       ].join("\n");
     case "rejected":
       return `${gate.title} gate FAILED: ${outcome.reason}`;
+    case "skipped":
+      return `${gate.title} gate SKIPPED: ${outcome.reason}`;
     case "cannot-run":
       return `${gate.title} gate COULD NOT RUN: ${outcome.cause}`;
     case "rejected":
