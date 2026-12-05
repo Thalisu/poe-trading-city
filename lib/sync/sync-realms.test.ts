@@ -4,6 +4,7 @@ import { REALM_TYPES } from "@/lib/economy/realms";
 import { syncRealms } from "@/lib/sync/sync-realms";
 import { connectStore } from "@/lib/store/league-store";
 import {
+  currencyEconomy,
   indexStateLeague,
   leagueEconomy,
   type PoeNinjaScenario,
@@ -300,4 +301,40 @@ test("within each league, every Currency request, overview and details, reaches 
       expect(leagueRequests, `${realm}/${league}`).toEqual([...currency, ...others]);
     }
   }
+});
+
+test("stores a PoE 1 league's Exalted Orb history, every pair and day, as an ordinary Currency item outside the Core pair", async () => {
+  const realm: Realm = "poe1";
+  const economy = {
+    ...leagueEconomy(realm, REALM_TYPES[realm]),
+    ...currencyEconomy(realm, { extraItems: [{ id: "exalted", name: "Exalted Orb", detailsId: "exalted-orb" }] }),
+  };
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Covens")],
+        oldEconomyLeagues: [],
+        buildLeagues: [],
+      },
+      economies: { Covens: economy },
+    },
+  };
+  const clock = fakeClock();
+  const poeNinja = fakePoeNinjaFetch({ scenario, clock });
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+
+  try {
+    await syncRealms({ realms: [realm], fetch: poeNinja.fetch, clock, store });
+  } finally {
+    await store.close();
+  }
+
+  const stored = await localDatabase()<HistoryRow[]>`
+    select item_id as "itemId", pair, day::text as day, rate, volume
+    from item_history
+    where realm = ${realm} and league = 'Covens' and item_id = 'exalted'
+  `;
+  const expected = servedHistory(economy, ["Currency"]).filter(({ itemId }) => itemId === "exalted");
+  expect(new Set(expected.map(({ pair }) => pair))).toEqual(new Set(["chaos", "divine"]));
+  expect([...stored].sort(byKey)).toEqual(expected.sort(byKey));
 });

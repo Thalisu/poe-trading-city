@@ -141,20 +141,25 @@ function itemDetails(item: ExchangeItem, core: ExchangeCore, firstDay: string, d
  * A league's `Currency` economy as poe.ninja serves it: the realm's core items plus Orb of Alchemy,
  * each with details whose history runs daily from `firstDay` for `days` days, newest first.
  * `firstDayByItem` moves the history start of the items it names (by item id), e.g. a late item.
+ * `extraItems` adds ordinary Currency items after Orb of Alchemy, each a line with details of its own rate,
+ * e.g. PoE 1's Exalted Orb, which is not part of that realm's Core pair.
  */
 export function currencyEconomy(
   realm: Realm,
-  options: EconomyOptions = {},
+  options: EconomyOptions & { extraItems?: { id: string; name: string; detailsId: string }[] } = {},
 ): Record<string, TypeEconomy> {
   const firstDay = options.firstDay ?? "2026-11-20";
   const days = options.days ?? 3;
   const core = exchangeCore(realm);
   const alch = exchangeItem("alch", "Orb of Alchemy", "orb-of-alchemy");
-  const allItems = [...core.items, alch];
+  const extras = (options.extraItems ?? []).map(({ id, name, detailsId }) => exchangeItem(id, name, detailsId));
   const details: Record<string, ExchangeDetails> = {};
-  for (const item of allItems) {
+  for (const item of [...core.items, alch]) {
     details[item.detailsId] = itemDetails(item, core, options.firstDayByItem?.[item.id] ?? firstDay, days, 0.0009211);
   }
+  extras.forEach((item, index) => {
+    details[item.detailsId] = itemDetails(item, core, options.firstDayByItem?.[item.id] ?? firstDay, days, 0.003 * (index + 1));
+  });
   return {
     Currency: {
       overview: {
@@ -168,8 +173,16 @@ export function currencyEconomy(
             maxVolumeRate: 1086,
             sparkline: { totalChange: -8.2, data: [0, -1.5, -3, -4.1, -6, -7.3, -8.2] },
           },
+          ...extras.map((item, index) => ({
+            id: item.id,
+            primaryValue: 0.003 * (index + 1),
+            volumePrimaryValue: 1,
+            maxVolumeCurrency: core.primary,
+            maxVolumeRate: 1 / (0.003 * (index + 1)),
+            sparkline: { totalChange: 0, data: [0, 0, 0] },
+          })),
         ],
-        items: [alch],
+        items: [alch, ...extras],
       },
       details,
     },
