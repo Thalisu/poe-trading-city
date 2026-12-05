@@ -1,8 +1,20 @@
 import { randomUUID } from "node:crypto";
-import type { LeagueStanding, LeagueStart, Realm } from "@/lib/economy/types";
+import type { IsoDay, ItemId, LeagueStanding, LeagueStart, Realm } from "@/lib/economy/types";
 
 /** One day of an item's history against the League's Core primary; `day` counts days from Day 0. */
 export type HistoryDay = { readonly day: number; readonly rate: number; readonly volume: number };
+
+/** The Core pair the flows seed: history stored against Divine, so the Divine Base currency reads it as is. */
+export const corePair = { primary: "divine" as ItemId, secondary: "chaos" as ItemId };
+
+/** One history day per rate, from Day 0 on, each traded at `volume`. */
+export const daily = (rates: readonly number[], volume = 100): HistoryDay[] => rates.map((rate, day) => ({ day, rate, volume }));
+
+/** A League start under `corePair` whose Day 0 is `dayZero`. */
+export const known = (dayZero: string) => ({ kind: "known" as const, corePair, dayZero: dayZero as IsoDay });
+
+/** The first item gains over days 0..3 and the second loses, so both the Risers and the Fallers table hold a row. */
+export const oneRiserOneFaller = [daily([1, 1.2, 1.5, 2]), daily([1, 0.9, 0.7, 0.5])];
 
 export type ItemSeed = {
   readonly itemId: string;
@@ -28,6 +40,7 @@ export type LeagueSeed = {
  * remove each other's rows; `listed` items are listed, the first `synced` of them have their history captured.
  * `dataChangedAt` defaults to null, a League with no history stored; `start` defaults to a Core pair not read yet.
  * `histories[i]` is the i-th listed item's history, stored only under a known `start`; items past its end have none.
+ * `itemPrefix` names the items `{itemPrefix}-{index}`, `item-{index}` by default.
  */
 export function leagueWithItems(args: {
   realm: Realm;
@@ -37,13 +50,14 @@ export function leagueWithItems(args: {
   dataChangedAt?: Date;
   start?: LeagueStart;
   histories?: readonly (readonly HistoryDay[])[];
+  itemPrefix?: string;
 }): LeagueSeed {
   return {
     realm: args.realm,
     name: `E2E ${randomUUID()}`,
     standing: args.standing ?? "current",
     items: Array.from({ length: args.listed }, (_, index) => ({
-      itemId: `item-${index}`,
+      itemId: `${args.itemPrefix ?? "item"}-${index}`,
       listed: true,
       historySynced: index < args.synced,
       history: args.histories?.[index] ?? [],

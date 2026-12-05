@@ -1,16 +1,6 @@
-import type { IsoDay, ItemId } from "@/lib/economy/types";
-import { leagueWithItems, type HistoryDay } from "./data/league";
+import { daily, known, leagueWithItems, oneRiserOneFaller } from "./data/league";
 import { expect, test } from "./fixtures/league-store";
 import { RankingPage } from "./pages/ranking.page";
-
-const corePair = { primary: "divine" as ItemId, secondary: "chaos" as ItemId };
-
-const daily = (rates: readonly number[], volume = 100): HistoryDay[] => rates.map((rate, day) => ({ day, rate, volume }));
-
-const known = (dayZero: string) => ({ kind: "known" as const, corePair, dayZero: dayZero as IsoDay });
-
-/** item-0 gains over days 0..3 and item-1 loses, so both tables hold a row. */
-const histories = [daily([1, 1.2, 1.5, 2]), daily([1, 0.9, 0.7, 0.5])];
 
 test("a fresh visit opens on PoE 1 in Divine for Currency, the current and previous leagues up to day 3 without low volume, ranked by the current league in Risers beside Fallers, nothing selected", async ({
   page,
@@ -18,10 +8,10 @@ test("a fresh visit opens on PoE 1 in Divine for Currency, the current and previ
 }) => {
   // Day 0s past any League a real sync stored in poe1, so these are the Realm's newest current and ended ones.
   const current = await seedLeague(
-    leagueWithItems({ realm: "poe1", standing: "current", listed: 2, synced: 2, start: known("2100-03-01"), histories }),
+    leagueWithItems({ realm: "poe1", standing: "current", listed: 2, synced: 2, start: known("2100-03-01"), histories: oneRiserOneFaller }),
   );
   const previous = await seedLeague(
-    leagueWithItems({ realm: "poe1", standing: "ended", listed: 2, synced: 2, start: known("2099-12-01"), histories }),
+    leagueWithItems({ realm: "poe1", standing: "ended", listed: 2, synced: 2, start: known("2099-12-01"), histories: oneRiserOneFaller }),
   );
   const older = await seedLeague(leagueWithItems({ realm: "poe1", standing: "ended", listed: 0, synced: 0, start: known("2099-09-01") }));
   const ranking = new RankingPage(page);
@@ -244,7 +234,7 @@ test("a League with fewer League days than Up to day reads day {last} of {N} on 
     }),
   );
   const full = await seedLeague(
-    leagueWithItems({ realm: "poe1", standing: "ended", listed: 2, synced: 2, start: known("2097-06-01"), histories }),
+    leagueWithItems({ realm: "poe1", standing: "ended", listed: 2, synced: 2, start: known("2097-06-01"), histories: oneRiserOneFaller }),
   );
   const ranking = new RankingPage(page);
 
@@ -265,7 +255,7 @@ test("unchecking every selected League replaces the Risers and Fallers tables wi
 }) => {
   // Day 0 in the future yet older than the other scenarios', so the first one's default selection holds while all run in parallel.
   const league = await seedLeague(
-    leagueWithItems({ realm: "poe1", standing: "current", listed: 2, synced: 2, start: known("2097-03-01"), histories }),
+    leagueWithItems({ realm: "poe1", standing: "current", listed: 2, synced: 2, start: known("2097-03-01"), histories: oneRiserOneFaller }),
   );
   const ranking = new RankingPage(page);
 
@@ -287,7 +277,7 @@ test("a type with no items synced for the Rank by League replaces the Risers and
   // Day 0 in the future yet older than the other scenarios', so the first one's default selection holds while all run in parallel.
   // Every seeded item is a Currency item, so the League holds no Divination Card synced.
   const league = await seedLeague(
-    leagueWithItems({ realm: "poe1", standing: "current", listed: 2, synced: 2, start: known("2096-12-01"), histories }),
+    leagueWithItems({ realm: "poe1", standing: "current", listed: 2, synced: 2, start: known("2096-12-01"), histories: oneRiserOneFaller }),
   );
   const ranking = new RankingPage(page);
 
@@ -309,7 +299,7 @@ test("switching the Base currency to Exalted while the Rank by League holds no E
   // Day 0 in the future yet older than the other scenarios', so the first one's default selection holds while all run in parallel.
   // Only item-0 and item-1 are stored, so no Exalted Orb history is synced in this League.
   const league = await seedLeague(
-    leagueWithItems({ realm: "poe1", standing: "current", listed: 2, synced: 2, start: known("2096-09-01"), histories }),
+    leagueWithItems({ realm: "poe1", standing: "current", listed: 2, synced: 2, start: known("2096-09-01"), histories: oneRiserOneFaller }),
   );
   const ranking = new RankingPage(page);
 

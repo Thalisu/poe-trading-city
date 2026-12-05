@@ -1,5 +1,4 @@
 import { systemClock } from "@/lib/clock";
-import type { IsoDay, ItemId } from "@/lib/economy/types";
 import { connectReader } from "@/lib/store/league-store";
 import {
   dataVersionSchema,
@@ -12,7 +11,7 @@ import {
 import { readSyncStatus } from "@/lib/sync-status/sync-status";
 import { localSupabaseDatabaseUrl } from "@/test/helpers/local-database";
 import { changeLeagueData, leagueDataChanges, realmLeagueNames, withRealmEmptied } from "./backend/leagues";
-import { leagueWithItems } from "./data/league";
+import { corePair, known, leagueWithItems } from "./data/league";
 import { expect, test } from "./fixtures/league-store";
 
 // The flows here share the local database's Realms; running them in order keeps one flow's seed out of another's answer.
@@ -101,7 +100,6 @@ test("a poll answers a league whose Core pair is not read yet and a league still
   request,
   seedLeague,
 }) => {
-  const corePair = { primary: "divine" as ItemId, secondary: "chaos" as ItemId };
   const coreUnread = await seedLeague(leagueWithItems({ realm: "poe2", listed: 3, synced: 0, start: { kind: "unread" } }));
   const dayZeroAwaited = await seedLeague(
     leagueWithItems({ realm: "poe2", listed: 3, synced: 0, start: { kind: "awaiting-day-zero", corePair } }),
@@ -111,7 +109,7 @@ test("a poll answers a league whose Core pair is not read yet and a league still
       realm: "poe2",
       listed: 3,
       synced: 3,
-      start: { kind: "known", corePair, dayZero: "2026-11-14" as IsoDay },
+      start: known("2026-11-14"),
     }),
   );
 
