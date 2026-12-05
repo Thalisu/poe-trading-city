@@ -346,3 +346,23 @@ test("on a pull request, fails naming only the rule changed by hand on GitHub, n
     ],
   });
 });
+
+test("on a push, passes and warns the bypass actors were not compared when GitHub answers a ruleset without bypass_actors", async () => {
+  const development = readJsonAtRoot(".github/rulesets/development.json");
+  if (!isRecord(development)) {
+    throw new Error("the versioned ruleset is not an object");
+  }
+  const githubDevelopment = Object.fromEntries(
+    Object.entries(development).filter(([key]) => key !== "bypass_actors"),
+  );
+
+  const run = await runDriftGate({ development, githubDevelopment });
+
+  expect({ code: run.code, lastLines: run.lines.slice(-2) }).toEqual({
+    code: 0,
+    lastLines: [
+      "GitHub returned no bypass_actors to this token for ruleset development; their bypass actors were not compared",
+      "Ruleset drift gate PASSED",
+    ],
+  });
+});

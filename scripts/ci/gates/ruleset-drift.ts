@@ -81,19 +81,25 @@ function describe({
   }
 }
 
+type Drifts = {
+  readonly drifts: readonly Drift[];
+  readonly hiddenBypassActors: readonly string[];
+};
+
 function driftsOf({
   live,
   rules,
 }: {
   live: LiveRules;
   rules: VersionedRules;
-}): readonly Drift[] {
+}): Drifts {
   const { rulesets, settings } = rules;
   const { matched, missingOnGithub, unversioned } = matchRulesets({
     versioned: rulesets,
     listed: live.rulesets,
   });
   const drifts: Drift[] = [];
+  const hiddenBypassActors: string[] = [];
   for (const file of rulesets) {
     const { ruleset } = file;
     if (missingOnGithub.includes(file)) {
@@ -106,10 +112,12 @@ function driftsOf({
     }
     const pair = matched.find(({ versioned }) => versioned === file);
     if (pair === undefined) continue;
-    const { differences } = compareRuleset({
+    const { differences, bypassActors } = compareRuleset({
       versioned: ruleset,
       live: pair.live.answer,
     });
+    if (bypassActors === "hidden" && !hiddenBypassActors.includes(ruleset.name))
+      hiddenBypassActors.push(ruleset.name);
     for (const difference of differences)
       drifts.push({
         kind: "ruleset-differs",
@@ -125,7 +133,14 @@ function driftsOf({
     live: live.repository,
   }))
     drifts.push({ kind: "setting-differs", path: settings.path, key });
-  return drifts;
+  return { drifts, hiddenBypassActors };
+}
+
+function hiddenWarnings(names: readonly string[]): readonly string[] {
+  if (names.length === 0) return [];
+  return [
+    `GitHub returned no bypass_actors to this token for ruleset ${names.join(", ")}; their bypass actors were not compared`,
+  ];
 }
 
 function violationOf({
@@ -174,6 +189,7 @@ function violationOf({
  * Passes when GitHub yields no drift against one side as a whole: the base's files first, then the head's, or the plain checkout on a push.
  * When no side matches, names the drifts of the side with fewer of them: on a pull request with a versioned base, the base's side only when it has strictly fewer than the head's; otherwise the checkout's.
  * Every drift message on a pull request names the side it is counted against.
+ * Every outcome also warns, last, of each matched ruleset whose answer carried no bypass_actors for this token, since those bypass actors were not compared.
  */
 export function judgeDrift({
   live,
@@ -182,55 +198,68 @@ export function judgeDrift({
   live: LiveRules;
   sides: Sides;
 }): Outcome {
-  const checkoutDrifts = driftsOf({ live, rules: sides.checkout });
+  const checkoutSide = driftsOf({ live, rules: sides.checkout });
   if (sides.kind === "checkout") {
     return outcomeOf({
-      drifts: checkoutDrifts,
+      ...checkoutSide,
       against: "the checked-out files",
       warnings: [],
     });
   }
   const headSide = "the head's files";
   if (sides.base.kind !== "versioned") {
-    if (checkoutDrifts.length === 0)
-      return { kind: "clean", warnings: ["GitHub matches the head's files"] };
-    return outcomeOf({
-      drifts: checkoutDrifts,
-      against: headSide,
-      warnings: [],
-    });
+    if (checkoutSide.drifts.length === 0)
+      return outcomeOf({
+        ...checkoutSide,
+        against: headSide,
+        warnings: ["GitHub matches the head's files"],
+      });
+    return outcomeOf({ ...checkoutSide, against: headSide, warnings: [] });
   }
   const { ref, rules } = sides.base;
-  const baseSide = `the base's files (${ref})`;
-  const baseDrifts = driftsOf({ live, rules });
-  if (baseDrifts.length === 0)
-    return { kind: "clean", warnings: [`GitHub matches ${baseSide}`] };
-  if (checkoutDrifts.length === 0)
-    return { kind: "clean", warnings: ["GitHub matches the head's files"] };
-  const useBase = baseDrifts.length < checkoutDrifts.length;
+  const baseSideName = `the base's files (${ref})`;
+  const baseSide = driftsOf({ live, rules });
+  if (baseSide.drifts.length === 0)
+    return outcomeOf({
+      ...baseSide,
+      against: baseSideName,
+      warnings: [`GitHub matches ${baseSideName}`],
+    });
+  if (checkoutSide.drifts.length === 0)
+    return outcomeOf({
+      ...checkoutSide,
+      against: headSide,
+      warnings: ["GitHub matches the head's files"],
+    });
+  const useBase = baseSide.drifts.length < checkoutSide.drifts.length;
   return outcomeOf({
-    drifts: useBase ? baseDrifts : checkoutDrifts,
-    against: useBase ? baseSide : headSide,
+    ...(useBase ? baseSide : checkoutSide),
+    against: useBase ? baseSideName : headSide,
     warnings: [
-      `GitHub differs from ${baseSide} in ${baseDrifts.length} place(s) and from the head's files in ${checkoutDrifts.length} place(s); naming the differences from ${useBase ? baseSide : headSide}`,
+      `GitHub differs from ${baseSideName} in ${baseSide.drifts.length} place(s) and from the head's files in ${checkoutSide.drifts.length} place(s); naming the differences from ${useBase ? baseSideName : headSide}`,
     ],
   });
 }
 
 function outcomeOf({
   drifts,
+  hiddenBypassActors,
   against,
   warnings,
-}: {
-  drifts: readonly Drift[];
+}: Drifts & {
   against: string;
   warnings: readonly string[];
 }): Outcome {
+  const allWarnings = [...warnings, ...hiddenWarnings(hiddenBypassActors)];
   const [first, ...rest] = drifts.map((drift) =>
     violationOf({ drift, against }),
   );
-  if (first === undefined) return { kind: "clean", warnings: [] };
-  return { kind: "violations", violations: [first, ...rest], warnings };
+  if (first === undefined) return { kind: "clean", warnings: allWarnings };
+  return {
+    kind: "violations",
+    violations: [first, ...rest],
+    warnings: allWarnings,
+  };
 }
 
 export const gate: Gate<"ruleset-drift"> = {

@@ -33,8 +33,12 @@ export type RulesetDifference =
   | { readonly kind: "rule-differs"; readonly ruleType: string }
   | { readonly kind: "field-differs"; readonly field: RulesetField };
 
+/**
+ * `bypassActors` is `"hidden"` when GitHub's answer omitted the `bypass_actors` key, as it does for a token without write access to the ruleset: that field was then not compared.
+ */
 export type RulesetComparison = {
   readonly differences: readonly RulesetDifference[];
+  readonly bypassActors: "compared" | "hidden";
 };
 
 type LiveRule = { readonly type: string; readonly raw: unknown };
@@ -105,6 +109,7 @@ export function compareRuleset({
     "bypass_actors",
     parseBypassActor,
   );
+  const bypassActorsState = "bypass_actors" in fields ? "compared" : "hidden";
   const fieldDiffers: Record<RulesetField, boolean> = {
     target: fields.target !== versioned.target,
     enforcement: fields.enforcement !== versioned.enforcement,
@@ -112,13 +117,14 @@ export function compareRuleset({
       refName.kind === "invalid" ||
       !isDeepStrictEqual(refName.value, versioned.conditions.refName),
     bypass_actors:
-      bypassActors.kind === "invalid" ||
-      !isDeepStrictEqual(bypassActors.value, versioned.bypassActors),
+      bypassActorsState === "compared" &&
+      (bypassActors.kind === "invalid" ||
+        !isDeepStrictEqual(bypassActors.value, versioned.bypassActors)),
   };
   for (const field of FIELDS) {
     if (fieldDiffers[field]) differences.push({ kind: "field-differs", field });
   }
-  return { differences };
+  return { differences, bypassActors: bypassActorsState };
 }
 
 /** True when the live ruleset answer, minus GitHub's read-only keys, holds the versioned ruleset. Throws where compareRuleset does. */
