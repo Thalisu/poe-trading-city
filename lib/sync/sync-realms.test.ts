@@ -257,3 +257,47 @@ test("running the same sync twice stores each history row of a league, item, pai
   const servedItemIds = [...new Set(expected.map(({ itemId }) => itemId))].sort();
   expect(items.map(({ itemId }) => itemId).sort()).toEqual(servedItemIds);
 });
+
+test("within each league, every Currency request, overview and details, reaches poe.ninja before any request of another type", async () => {
+  const leaguesByRealm: Record<Realm, string[]> = {
+    poe1: ["Covens", "Hardcore Covens"],
+    poe2: ["Runes of Aldur", "HC Runes of Aldur"],
+  };
+  const scenario: PoeNinjaScenario = {};
+  for (const realm of ["poe1", "poe2"] as const) {
+    const currencyLast = [...REALM_TYPES[realm].filter((type) => type !== "Currency"), "Currency"];
+    scenario[realm] = {
+      indexState: {
+        economyLeagues: leaguesByRealm[realm].map((name) =>
+          indexStateLeague(realm, name, { hardcore: name.startsWith("H") }),
+        ),
+        oldEconomyLeagues: [],
+        buildLeagues: [],
+      },
+      economies: Object.fromEntries(leaguesByRealm[realm].map((name) => [name, leagueEconomy(realm, currencyLast)])),
+    };
+  }
+  const clock = fakeClock();
+  const poeNinja = fakePoeNinjaFetch({ scenario, clock });
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+
+  try {
+    await syncRealms({ realms: ["poe1", "poe2"], fetch: poeNinja.fetch, clock, store });
+  } finally {
+    await store.close();
+  }
+
+  for (const realm of ["poe1", "poe2"] as const) {
+    for (const league of leaguesByRealm[realm]) {
+      const leagueRequests = poeNinja.requests
+        .map(({ url }) => new URL(url))
+        .filter((url) => url.pathname.startsWith(`/${realm}/`) && url.searchParams.get("league") === league)
+        .map((url) => ({ type: url.searchParams.get("type"), route: url.pathname.split("/").pop() }));
+      const currency = leagueRequests.filter(({ type }) => type === "Currency");
+      const others = leagueRequests.filter(({ type }) => type !== "Currency");
+      expect(new Set(currency.map(({ route }) => route))).toEqual(new Set(["overview", "details"]));
+      expect(others.length).toBeGreaterThan(0);
+      expect(leagueRequests, `${realm}/${league}`).toEqual([...currency, ...others]);
+    }
+  }
+});
