@@ -189,3 +189,41 @@ test("Show low volume adds the items under the volume floor at their rank, each 
 
   await expect(riserNames).toHaveText([/item-0/, /item-2/]);
 });
+
+test("a late item's row reads from day {its first day} and its sparkline starts there, while an item trading from day 0 carries no such tag", async ({
+  page,
+  seedLeague,
+}) => {
+  // Day 0 in the future yet older than the other scenarios', so the first one's default selection holds while all run in parallel.
+  // item-1 has no history for days 0 and 1: it starts trading on League day 2.
+  const league = await seedLeague(
+    leagueWithItems({
+      realm: "poe1",
+      standing: "current",
+      listed: 2,
+      synced: 2,
+      start: known("2097-12-01"),
+      histories: [daily([1, 1.2, 1.4, 1.6]), daily([1, 1, 1, 1.5]).slice(2)],
+    }),
+  );
+  const ranking = new RankingPage(page);
+
+  await ranking.goto({ leagues: [league.name], rankBy: league.name });
+
+  const late = ranking.row("Risers", "item-1");
+  await expect(late.getByText("from day 2", { exact: true })).toBeVisible();
+  const lateSparkline = late.getByRole("img", { name: "item-1 rate, day 2 to 3", exact: true });
+  await expect(lateSparkline).toBeVisible();
+
+  // The Window runs day 0 to 3 across the sparkline's width, so a line that starts at day 2 begins past its middle.
+  const window = await lateSparkline.boundingBox();
+  const drawn = await lateSparkline.locator("path").boundingBox();
+  expect(window, "the late item's sparkline has no box").not.toBeNull();
+  expect(drawn, "the late item's sparkline draws no line").not.toBeNull();
+  if (window === null || drawn === null) return;
+  expect(drawn.x - window.x, "the late item's line starts at day 2, not at day 0").toBeGreaterThan(window.width / 2);
+
+  const onTime = ranking.row("Risers", "item-0");
+  await expect(onTime.getByRole("img", { name: "item-0 rate, day 0 to 3", exact: true })).toBeVisible();
+  await expect(onTime.getByText(/from day/)).toHaveCount(0);
+});
