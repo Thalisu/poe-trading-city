@@ -1,5 +1,5 @@
 import type { LeagueName } from "@/lib/economy/types";
-import type { RankedRow, Table } from "@/lib/ranking/contract";
+import type { LeagueReach, RankedRow, Table } from "@/lib/ranking/contract";
 import { formatChange, formatVolume } from "./format";
 import { ItemIcon } from "./item-icon";
 import { RankChip } from "./rank-chip";
@@ -12,8 +12,10 @@ export function RankingTable(props: {
   rows: readonly RankedRow[];
   upTo: number;
   others: readonly LeagueName[];
+  reaches: readonly LeagueReach[];
 }) {
-  const { table, rows, upTo, others } = props;
+  const { table, rows, upTo, others, reaches } = props;
+  const reachOf = (league: LeagueName) => reaches.find((entry) => entry.league === league)?.reach;
   const titleId = `${table}-title`;
   return (
     <section className={`ranking ranking-${table}`} aria-labelledby={titleId}>
@@ -76,7 +78,7 @@ export function RankingTable(props: {
                 </td>
                 {row.chips.map((chip) => (
                   <td key={chip.league} className="col-chip">
-                    <RankChip chip={chip} />
+                    <RankChip chip={chip} reach={reachOf(chip.league)} />
                   </td>
                 ))}
               </tr>

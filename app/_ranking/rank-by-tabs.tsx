@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { LeagueName } from "@/lib/economy/types";
 import type { LeagueReach } from "@/lib/ranking/contract";
 import { rankingHref, type RankingSearch } from "@/lib/ranking/search";
+import { reachLabel } from "./rank-chip";
 
 export function RankByTabs(props: { search: RankingSearch; leagues: readonly LeagueReach[]; rankBy: LeagueName }) {
   const { search, leagues, rankBy } = props;
@@ -11,7 +12,8 @@ export function RankByTabs(props: { search: RankingSearch; leagues: readonly Lea
         Rank by
       </span>
       <div className="tabs" role="tablist" aria-labelledby="rank-by-label">
-        {leagues.map(({ league }) => {
+        {leagues.map(({ league, reach }) => {
+          const capped = reachLabel(reach);
           const active = league === rankBy;
           return (
             <Link
@@ -25,6 +27,7 @@ export function RankByTabs(props: { search: RankingSearch; leagues: readonly Lea
               scroll={false}
             >
               <span>{league}</span>
+              {capped === null ? null : <span className="tab-reach">{capped}</span>}
             </Link>
           );
         })}

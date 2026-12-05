@@ -21,8 +21,8 @@ export async function RankingScreen(props: { searchParams: Promise<SearchParams>
         <>
           <RankByTabs search={search} leagues={answer.leagues} rankBy={query.leagues.rankBy} />
           <div className="tables" id="ranking-tables" role="tabpanel" aria-labelledby="rank-by-active">
-            <RankingTable table="risers" rows={answer.risers} upTo={query.upTo} others={query.leagues.others} />
-            <RankingTable table="fallers" rows={answer.fallers} upTo={query.upTo} others={query.leagues.others} />
+            <RankingTable table="risers" rows={answer.risers} upTo={query.upTo} others={query.leagues.others} reaches={answer.leagues} />
+            <RankingTable table="fallers" rows={answer.fallers} upTo={query.upTo} others={query.leagues.others} reaches={answer.leagues} />
           </div>
         </>
       ) : null}
