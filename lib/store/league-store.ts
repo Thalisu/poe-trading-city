@@ -23,12 +23,20 @@ export function connectStore(args: { databaseUrl: string }): LeagueStore {
   const sql = postgres(args.databaseUrl, { onnotice: () => {} });
   return {
     async recordListing({ realm, leagues }) {
-      if (leagues.length === 0) return;
       const rows = leagues.map(({ name, standing }) => ({ realm, name, standing }));
-      await sql`
-        insert into leagues ${sql(rows, "realm", "name", "standing")}
-        on conflict (realm, name) do update set standing = excluded.standing
-      `;
+      const names = leagues.map(({ name }) => name);
+      await sql.begin(async (tx) => {
+        if (rows.length > 0) {
+          await tx`
+            insert into leagues ${tx(rows, "realm", "name", "standing")}
+            on conflict (realm, name) do update set standing = excluded.standing
+          `;
+        }
+        await tx`
+          update leagues set standing = 'ended'
+          where realm = ${realm} and name <> all(${names}::text[])
+        `;
+      });
     },
     async recordDayZero({ league, corePair, dayZero }) {
       await sql`

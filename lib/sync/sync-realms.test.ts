@@ -367,3 +367,59 @@ test("sends poe.ninja one request at a time, each starting at least one second a
   const gaps = requests.slice(1).map(({ url, startedAt }, index) => ({ url, gap: startedAt - requests[index].startedAt }));
   expect(gaps.filter(({ gap }) => gap < 1000)).toEqual([]);
 });
+
+test("a PoE 2 league poe.ninja stops listing stays stored with its Day 0 and every history row, and now reads as ended", async () => {
+  const realm: Realm = "poe2";
+  const types = REALM_TYPES[realm];
+  const league = "Runes of Aldur";
+  const economy = leagueEconomy(realm, types, { firstDay: "2026-11-14" });
+  const runs: PoeNinjaScenario[] = [
+    {
+      [realm]: {
+        indexState: {
+          economyLeagues: [indexStateLeague(realm, league), indexStateLeague(realm, "Standard")],
+          oldEconomyLeagues: [],
+          buildLeagues: [indexStateLeague(realm, league)],
+        },
+        economies: { [league]: economy, Standard: leagueEconomy(realm, types) },
+      },
+    },
+    {
+      [realm]: {
+        indexState: {
+          economyLeagues: [indexStateLeague(realm, "Standard")],
+          oldEconomyLeagues: [],
+          buildLeagues: [],
+        },
+        economies: { Standard: leagueEconomy(realm, types) },
+      },
+    },
+  ];
+
+  for (const scenario of runs) {
+    const clock = fakeClock();
+    const poeNinja = fakePoeNinjaFetch({ scenario, clock });
+    const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+    try {
+      await syncRealms({ realms: [realm], fetch: poeNinja.fetch, clock, store });
+    } finally {
+      await store.close();
+    }
+  }
+
+  const database = localDatabase();
+  const leagues = await database<{ name: string; dayZero: string | null; standing: string }[]>`
+    select name, day_zero::text as "dayZero", standing
+    from leagues
+    where realm = ${realm}
+  `;
+  expect(leagues).toEqual([{ name: league, dayZero: "2026-11-14", standing: "ended" }]);
+  const stored = await database<HistoryRow[]>`
+    select item_id as "itemId", pair, day::text as day, rate, volume
+    from item_history
+    where realm = ${realm} and league = ${league}
+  `;
+  const expected = servedHistory(economy, types);
+  expect(expected.length).toBeGreaterThan(0);
+  expect([...stored].sort(byKey)).toEqual(expected.sort(byKey));
+});
