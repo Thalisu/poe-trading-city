@@ -115,6 +115,7 @@ export type Verdict =
 
 export type ComparisonAnswer =
   | { readonly kind: "nothing-selected" }
+  | { readonly kind: "base-unsynced"; readonly league: LeagueName; readonly base: BaseCurrency }
   | { readonly kind: "not-ranked"; readonly league: LeagueName }
   | {
       readonly kind: "compared";

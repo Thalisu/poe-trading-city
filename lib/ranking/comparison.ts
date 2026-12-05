@@ -37,6 +37,10 @@ export async function readComparison(args: {
           }),
         ),
       );
+      const rankByInputs = inputs[0];
+      if (rankByInputs?.kind === "read" && rankByInputs.base.kind === "unsynced") {
+        return { kind: "base-unsynced", league: leagues.rankBy, base: query.base };
+      }
       const [first, ...rest] = names.map((league, index) => compareLeague(league, inputs[index], item, query));
       if (first === undefined) throw new RangeError("A selection holds at least one League");
       const all = [first, ...rest];

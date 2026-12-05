@@ -586,3 +586,48 @@ test("reads the verdict as only the \"Rank by\" League selected when no other Le
     await store.close();
   }
 });
+
+test("answers that the Exalted Orb history is not synced for the \"Rank by\" League in place of the comparison when Exalted is the Base currency and that PoE 1 League has not synced it", async () => {
+  const realm: Realm = "poe1";
+  const type = "Fossil";
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Dawn")],
+        oldEconomyLeagues: [],
+        buildLeagues: [],
+      },
+      economies: { Dawn: leagueEconomy(realm, REALM_TYPES[realm]) },
+    },
+  };
+
+  const clock = fakeClock();
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
+    const dawn = (await store.leagueStates({ realm })).map(({ league }) => league.name).find((name) => name === "Dawn");
+    if (dawn === undefined) throw new Error("expected Dawn to be stored");
+
+    const queryIn = (base: "divine" | "exalted"): RankingQuery => ({
+      realm,
+      base,
+      type,
+      leagues: { kind: "some", rankBy: dawn, others: [] },
+      upTo: leagueDay(2),
+      lowVolume: "shown",
+      volumeFloor: volume(0),
+    });
+    const ranking = await readRanking({ reader, query: queryIn("divine") });
+    if (ranking.kind !== "ranked") throw new Error(`expected a ranking in Divine, got ${ranking.kind}`);
+    const picked = [...ranking.risers, ...ranking.fallers].find(({ item }) => item.itemId === "fossil-first");
+    if (picked === undefined) throw new Error("expected fossil-first to be ranked in Divine");
+
+    const answer = await readComparison({ reader, query: queryIn("exalted"), item: picked.item.itemId });
+
+    expect(answer).toEqual({ kind: "base-unsynced", league: "Dawn", base: "exalted" });
+  } finally {
+    await reader.close();
+    await store.close();
+  }
+});
