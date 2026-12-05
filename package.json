@@ -14,7 +14,8 @@
     "lint": "eslint",
     "test": "vitest run --passWithNoTests",
     "test:watch": "vitest",
-    "test:e2e": "playwright test --pass-with-no-tests"
+    "test:e2e": "playwright test --pass-with-no-tests",
+    "gate": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ci/gate.ts"
   },
   "dependencies": {
     "next": "16.5.0",
