@@ -1,0 +1,121 @@
+// @vitest-environment node
+import net from "node:net";
+import { afterAll, beforeEach, expect, test } from "vitest";
+import { REALM_TYPES } from "@/lib/economy/realms";
+import { connectStore } from "@/lib/store/league-store";
+import { syncRealms } from "@/lib/sync/sync-realms";
+import { indexStateLeague, leagueEconomy, type PoeNinjaScenario } from "@/test/factories/poe-ninja";
+import { fakeClock } from "@/test/mocks/clock";
+import { fakePoeNinjaFetch } from "@/test/mocks/poe-ninja";
+import { closeLocalDatabase, emptyLeagueTables, localSupabaseDatabaseUrl } from "@/test/helpers/local-database";
+
+beforeEach(async () => {
+  await emptyLeagueTables();
+});
+
+afterAll(async () => {
+  await closeLocalDatabase();
+});
+
+const SSL_REQUEST_CODE = 80877103;
+const GSSENC_REQUEST_CODE = 80877104;
+
+type PostgresRelay = {
+  databaseUrl: string;
+  parsedStatementNames: string[];
+  close(): Promise<void>;
+};
+
+/**
+ * A TCP relay in front of the local database that records the statement name of every frontend Parse message;
+ * an unnamed statement, the only kind a transaction-mode pooler can serve, has an empty name.
+ */
+async function postgresRelay(): Promise<PostgresRelay> {
+  const upstream = new URL(localSupabaseDatabaseUrl);
+  const parsedStatementNames: string[] = [];
+  const sockets = new Set<net.Socket>();
+
+  const server = net.createServer((client) => {
+    const database = net.connect({ host: upstream.hostname, port: Number(upstream.port) });
+    sockets.add(client);
+    sockets.add(database);
+    let pending = Buffer.alloc(0);
+    let untyped = true;
+
+    client.on("data", (chunk) => {
+      database.write(chunk);
+      pending = Buffer.concat([pending, chunk]);
+      for (;;) {
+        if (untyped) {
+          if (pending.length < 8) return;
+          const length = pending.readInt32BE(0);
+          if (pending.length < length) return;
+          const code = pending.readInt32BE(4);
+          untyped = code === SSL_REQUEST_CODE || code === GSSENC_REQUEST_CODE;
+          pending = pending.subarray(length);
+          continue;
+        }
+        if (pending.length < 5) return;
+        const length = pending.readInt32BE(1);
+        if (pending.length < 1 + length) return;
+        if (String.fromCharCode(pending[0]) === "P") {
+          const body = pending.subarray(5, 1 + length);
+          parsedStatementNames.push(body.subarray(0, body.indexOf(0)).toString("utf8"));
+        }
+        pending = pending.subarray(1 + length);
+      }
+    });
+    database.on("data", (chunk) => client.write(chunk));
+    client.on("close", () => database.destroy());
+    database.on("close", () => client.destroy());
+    client.on("error", () => database.destroy());
+    database.on("error", () => client.destroy());
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("The relay is not listening on a TCP port");
+  const relayed = new URL(localSupabaseDatabaseUrl);
+  relayed.port = String(address.port);
+
+  return {
+    databaseUrl: relayed.toString(),
+    parsedStatementNames,
+    async close() {
+      for (const socket of sockets) socket.destroy();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    },
+  };
+}
+
+test("the store runs every query as an unnamed statement, so a transaction-mode connection pooler can serve it, and still reads back what it wrote", async () => {
+  const scenario: PoeNinjaScenario = {
+    poe1: {
+      indexState: {
+        economyLeagues: [indexStateLeague("poe1", "Covens")],
+        oldEconomyLeagues: [],
+        buildLeagues: [],
+      },
+      economies: { Covens: leagueEconomy("poe1", REALM_TYPES.poe1) },
+    },
+  };
+  const clock = fakeClock();
+  const poeNinja = fakePoeNinjaFetch({ scenario, clock });
+  const relay = await postgresRelay();
+  const store = connectStore({ databaseUrl: relay.databaseUrl });
+
+  try {
+    await syncRealms({ realms: ["poe1"], fetch: poeNinja.fetch, clock, store });
+    const progress = await store.leagueProgress({ realm: "poe1" });
+
+    expect(progress.map(({ league }) => `${league.realm}/${league.name}`)).toEqual(["poe1/Covens"]);
+    expect(progress[0].items.found).toBeGreaterThan(0);
+    expect(progress[0].items.synced).toBe(progress[0].items.found);
+  } finally {
+    await store.close();
+    await relay.close();
+  }
+
+  expect(relay.parsedStatementNames.length).toBeGreaterThan(0);
+  expect(relay.parsedStatementNames.filter((name) => name !== "")).toEqual([]);
+});

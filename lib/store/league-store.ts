@@ -88,7 +88,11 @@ function passOf(startedAt: Date | null, completedAt: Date | null): LeaguePass {
 }
 
 export function connectStore(args: { databaseUrl: string }): LeagueStore {
-  const sql = postgres(args.databaseUrl, { onnotice: () => {} });
+  // Supavisor transaction mode (6543) shares server connections, so named prepared statements are not found.
+  const sql = postgres(args.databaseUrl, {
+    onnotice: () => {},
+    prepare: false,
+  });
   return {
     async listingEtag({ realm }) {
       const [row] = await sql<{ etag: Etag | null }[]>`
