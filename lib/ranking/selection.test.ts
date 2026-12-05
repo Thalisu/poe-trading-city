@@ -266,3 +266,74 @@ test('reopens the same Realm, Base currency, type, Leagues, "Rank by" League and
     await store.close();
   }
 });
+
+test("resets the Leagues on a Realm switch to that Realm's current League plus its previous ended one, ranked by the current one, and keeps the type when the Realm offers it", async () => {
+  const realmLeagues = {
+    poe1: { current: ["Covens"], ended: ["Affliction", "Mirage"] },
+    poe2: { current: ["HC Runes of Aldur", "Runes of Aldur"], ended: ["Dawn of the Hunt", "Rise of the Abyssal"] },
+  } as const;
+  const firstDays: Record<Realm, Record<string, string>> = {
+    poe1: { Covens: "2026-11-20", Mirage: "2026-06-01", Affliction: "2026-01-10" },
+    poe2: {
+      "Runes of Aldur": "2026-11-20",
+      "HC Runes of Aldur": "2026-11-20",
+      "Rise of the Abyssal": "2026-06-01",
+      "Dawn of the Hunt": "2026-01-10",
+    },
+  };
+  const realms: readonly Realm[] = ["poe1", "poe2"];
+  const scenario: PoeNinjaScenario = Object.fromEntries(
+    realms.map((realm) => [
+      realm,
+      {
+        indexState: {
+          economyLeagues: realmLeagues[realm].current.map((name) => indexStateLeague(realm, name)),
+          oldEconomyLeagues: realmLeagues[realm].ended.map((name) => indexStateLeague(realm, name)),
+          buildLeagues: [],
+        },
+        economies: Object.fromEntries(
+          Object.entries(firstDays[realm]).map(([name, firstDay]) => [
+            name,
+            leagueEconomy(realm, REALM_TYPES[realm], { firstDay }),
+          ]),
+        ),
+      },
+    ]),
+  );
+
+  const clock = fakeClock();
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await syncRealms({ realms: [...realms], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
+    for (const realm of realms) {
+      const reports = await store.leagueReports({ realm });
+      for (const [name, firstDay] of Object.entries(firstDays[realm])) {
+        const stored = reports.find(({ league }) => league.name === name);
+        if (stored === undefined) throw new Error(`expected ${name} to be stored in ${realm}`);
+        expect(stored.start).toMatchObject({ kind: "known", dayZero: firstDay });
+      }
+    }
+
+    const reopen = async (selection: RankingSelection, change: SelectionChange): Promise<RankingSelection> =>
+      readSelection({ reader, params: addressParams(selectionHref({ selection, change })) });
+
+    let selection = await readSelection({ reader, params: {} });
+    const unselected = [...selection.leagues.current, ...selection.leagues.ended].find(({ checked }) => !checked);
+    if (unselected === undefined) throw new Error("expected a PoE 1 League left out of the default selection");
+    selection = await reopen(selection, { kind: "check", league: unselected.name });
+    selection = await reopen(selection, { kind: "rank-by", league: unselected.name });
+    expect(selection.query).toMatchObject({ realm: "poe1", type: "Currency", leagues: { rankBy: unselected.name } });
+
+    const switched = await reopen(selection, { kind: "realm", realm: "poe2" });
+
+    expect({ realm: switched.query.realm, type: switched.query.type, leagues: switched.query.leagues }).toEqual({
+      realm: "poe2",
+      type: "Currency",
+      leagues: { kind: "some", rankBy: "Runes of Aldur", others: ["Rise of the Abyssal"] },
+    });
+  } finally {
+    await reader.close();
+    await store.close();
+  }
+});

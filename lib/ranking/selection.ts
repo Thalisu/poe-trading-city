@@ -169,7 +169,10 @@ export async function readSelection({
   };
 }
 
-/** The address of the selection after one change. readSelection on it, with the store unchanged, reopens that selection. */
+/**
+ * The address of the selection after one change. readSelection on it, with the store unchanged, reopens that selection.
+ * A Realm switch omits the Leagues and "Rank by", so they read as the new Realm's defaults.
+ */
 export function selectionHref({ selection, change }: { selection: RankingSelection; change: SelectionChange }): string {
   const { query } = selection;
   const current: readonly LeagueName[] =
@@ -178,9 +181,11 @@ export function selectionHref({ selection, change }: { selection: RankingSelecti
   let { realm, base, type, upTo, lowVolume } = query;
   let names = current;
   let rankBy = currentRankBy;
+  let writesLeagues = true;
   switch (change.kind) {
     case "realm":
       realm = change.realm;
+      writesLeagues = false;
       break;
     case "base":
       base = change.base;
@@ -212,9 +217,11 @@ export function selectionHref({ selection, change }: { selection: RankingSelecti
     }
   }
   const search = new URLSearchParams({ realm, base, type });
-  if (names.length === 0) search.append("league", "");
-  for (const name of names) search.append("league", name);
-  if (rankBy !== undefined) search.set("rankBy", rankBy);
+  if (writesLeagues) {
+    if (names.length === 0) search.append("league", "");
+    for (const name of names) search.append("league", name);
+    if (rankBy !== undefined) search.set("rankBy", rankBy);
+  }
   search.set("upTo", String(upTo));
   search.set("lowVolume", lowVolume);
   return `?${search}`;
