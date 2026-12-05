@@ -54,6 +54,11 @@ export class RankingPage {
     return this.rankByTabs.getByRole("tab", { selected: true });
   }
 
+  /** The "Rank by" tab of `league`; matched on the name it starts with, since a League ranked short of the Window adds its reach to the tab. */
+  rankByTab(league: string): Locator {
+    return this.rankByTabs.getByRole("tab", { name: league });
+  }
+
   table(title: RankingTableTitle): Locator {
     return this.page.getByRole("region", { name: title, exact: true });
   }

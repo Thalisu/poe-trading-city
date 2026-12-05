@@ -227,3 +227,34 @@ test("a late item's row reads from day {its first day} and its sparkline starts 
   await expect(onTime.getByRole("img", { name: "item-0 rate, day 0 to 3", exact: true })).toBeVisible();
   await expect(onTime.getByText(/from day/)).toHaveCount(0);
 });
+
+test("a League with fewer League days than Up to day reads day {last} of {N} on its Rank by tab and on the rank chips pointing to it, a League reaching day N carries no such text", async ({
+  page,
+  seedLeague,
+}) => {
+  // Day 0s in the future yet older than the other scenarios', so the first one's default selection holds while all run in parallel.
+  const young = await seedLeague(
+    leagueWithItems({
+      realm: "poe1",
+      standing: "current",
+      listed: 2,
+      synced: 2,
+      start: known("2097-09-01"),
+      histories: [daily([1, 1.2]), daily([1, 0.9])],
+    }),
+  );
+  const full = await seedLeague(
+    leagueWithItems({ realm: "poe1", standing: "ended", listed: 2, synced: 2, start: known("2097-06-01"), histories }),
+  );
+  const ranking = new RankingPage(page);
+
+  await ranking.goto({ leagues: [young.name, full.name], rankBy: full.name });
+
+  await expect(ranking.rankByTab(young.name).getByText("day 1 of 3", { exact: true })).toBeVisible();
+  await expect(ranking.rankByTab(full.name)).toHaveText(full.name);
+
+  // item-0 is the only riser in the young League over its days 0 and 1, so it ranks first there.
+  const chip = await ranking.cell("Risers", "item-0", young.name);
+  await expect(chip.getByText("day 1 of 3", { exact: true })).toBeVisible();
+  await expect(chip).toHaveText(/^▲1\s*day 1 of 3$/);
+});
