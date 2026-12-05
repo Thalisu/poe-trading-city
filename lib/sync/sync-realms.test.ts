@@ -12,7 +12,7 @@ import {
   type TypeEconomy,
 } from "@/test/factories/poe-ninja";
 import { fakeClock } from "@/test/mocks/clock";
-import { fakePoeNinjaFetch } from "@/test/mocks/poe-ninja";
+import { fakePoeNinjaFetch, type Interruption } from "@/test/mocks/poe-ninja";
 import {
   closeLocalDatabase,
   emptyLeagueTables,
@@ -422,4 +422,60 @@ test("a PoE 2 league poe.ninja stops listing stays stored with its Day 0 and eve
   const expected = servedHistory(economy, types);
   expect(expected.length).toBeGreaterThan(0);
   expect([...stored].sort(byKey)).toEqual(expected.sort(byKey));
+});
+
+test("a request poe.ninja answers 429 or 5xx is retried after waits that start at two seconds and at least double each time, and the retried answer is stored", async () => {
+  const realm: Realm = "poe1";
+  const economy = leagueEconomy(realm, REALM_TYPES[realm]);
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Covens")],
+        oldEconomyLeagues: [],
+        buildLeagues: [],
+      },
+      economies: { Covens: economy },
+    },
+  };
+  const rateLimitedPath = `/${realm}/api/economy/exchange/current/overview`;
+  const unavailableDetailsId = economy.Currency.overview.items[0].detailsId;
+  const interruptions: Interruption[] = [
+    {
+      matches: (url) => url.pathname === rateLimitedPath && url.searchParams.get("type") === "Currency",
+      status: 429,
+      times: 3,
+    },
+    {
+      matches: (url) => url.pathname.endsWith("/details") && url.searchParams.get("id") === unavailableDetailsId,
+      status: 503,
+      times: 2,
+    },
+  ];
+  const clock = fakeClock();
+  const poeNinja = fakePoeNinjaFetch({ scenario, clock, interruptions });
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+
+  try {
+    await syncRealms({ realms: [realm], fetch: poeNinja.fetch, clock, store });
+  } finally {
+    await store.close();
+  }
+
+  const stored = await localDatabase()<HistoryRow[]>`
+    select item_id as "itemId", pair, day::text as day, rate, volume
+    from item_history
+    where realm = ${realm} and league = 'Covens'
+  `;
+  const expected = servedHistory(economy, REALM_TYPES[realm]);
+  expect(expected.length).toBeGreaterThan(0);
+  expect([...stored].sort(byKey)).toEqual(expected.sort(byKey));
+
+  for (const { matches, status, times } of interruptions) {
+    const attempts = poeNinja.requests.filter(({ url }) => matches(new URL(url)));
+    expect(attempts, `attempts of the URL answered ${status}`).toHaveLength(times + 1);
+    const waits = attempts.slice(1).map(({ startedAt }, index) => startedAt - attempts[index].startedAt);
+    expect(waits[0], `first wait after ${status}`).toBeGreaterThanOrEqual(2000);
+    const shortWaits = waits.slice(1).filter((wait, index) => wait < 2 * waits[index]);
+    expect(shortWaits, `waits after ${status}: ${waits.join(", ")}`).toEqual([]);
+  }
 });

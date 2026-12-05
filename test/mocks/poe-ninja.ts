@@ -21,6 +21,14 @@ function json(body: unknown): Response {
   });
 }
 
+/** Makes every URL `matches` accepts answer `status` (with `headers`) for its first `times` requests, then answer normally. */
+export type Interruption = {
+  matches: (url: URL) => boolean;
+  status: number;
+  headers?: Record<string, string>;
+  times: number;
+};
+
 function notFound(): Response {
   return new Response("Not Found", { status: 404 });
 }
@@ -29,9 +37,14 @@ function notFound(): Response {
  * Stands in for poe.ninja's HTTP API, answering from `scenario` by URL.
  * Any URL the scenario does not cover answers 404 so a stray request shows.
  */
-export function fakePoeNinjaFetch(args: { scenario: PoeNinjaScenario; clock: FakeClock }): FakePoeNinja {
+export function fakePoeNinjaFetch(args: {
+  scenario: PoeNinjaScenario;
+  clock: FakeClock;
+  interruptions?: readonly Interruption[];
+}): FakePoeNinja {
   const requests: ServedRequest[] = [];
   let inFlight = 0;
+  const pending = (args.interruptions ?? []).map((interruption) => ({ ...interruption, left: interruption.times }));
 
   const fetch = async (input: URL): Promise<Response> => {
     const url = new URL(input.toString());
@@ -47,6 +60,11 @@ export function fakePoeNinjaFetch(args: { scenario: PoeNinjaScenario; clock: Fak
   };
 
   const answer = (url: URL): Response => {
+    const interruption = pending.find(({ matches, left }) => left > 0 && matches(url));
+    if (interruption) {
+      interruption.left -= 1;
+      return new Response(null, { status: interruption.status, headers: interruption.headers });
+    }
     if (url.origin !== "https://poe.ninja") return notFound();
     const match = /^\/(poe1|poe2)\/api\/(.+)$/.exec(url.pathname);
     if (!match) return notFound();
