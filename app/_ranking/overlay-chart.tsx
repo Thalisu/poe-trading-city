@@ -117,13 +117,13 @@ export function OverlayChart(props: { leagues: readonly LeagueComparison[]; upTo
           </span>
         ))}
       </div>
-      <CoverageLanes leagues={leagues} upTo={upTo} />
+      <CoverageLanes leagues={leagues} upTo={upTo} scale={scale} base={base} />
     </figure>
   );
 }
 
-function CoverageLanes(props: { leagues: readonly LeagueComparison[]; upTo: number }) {
-  const { leagues, upTo } = props;
+function CoverageLanes(props: { leagues: readonly LeagueComparison[]; upTo: number; scale: ChartScale; base: BaseCurrency }) {
+  const { leagues, upTo, scale, base } = props;
   const x = (day: number) => `${(upTo === 0 ? 0 : day / upTo) * 100}%`;
   return (
     <ul className="lanes" aria-label="Coverage by League">
@@ -148,8 +148,24 @@ function CoverageLanes(props: { leagues: readonly LeagueComparison[]; upTo: numb
                 })
               : null}
           </span>
+          <LaneValue league={league} scale={scale} base={base} />
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Where the League's line ends, in the chart's scale: its Index, or its real rate in the Base currency. */
+function LaneValue(props: { league: LeagueComparison; scale: ChartScale; base: BaseCurrency }) {
+  const { league, scale, base } = props;
+  if (league.kind !== "traded") return <span className="lane-value" />;
+  const last = valueOf(league, scale).at(-1);
+  if (last === undefined) return <span className="lane-value" />;
+  const text = scale === "index" ? String(Math.round(last.value)) : formatRate(last.value);
+  const label = scale === "index" ? `Index ${text} on day ${last.day}` : `${text} ${BASE_LABELS[base]} on day ${last.day}`;
+  return (
+    <span className="lane-value num" title={label}>
+      {text}
+    </span>
   );
 }
