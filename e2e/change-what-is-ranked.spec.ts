@@ -210,3 +210,39 @@ test('the Leagues picker groups its Leagues under "Current" and "Ended", and che
   await expect(ranking.columnHeader("Risers", ended.name)).toHaveCount(0);
   await expect(ranking.columnHeader("Fallers", ended.name)).toHaveCount(0);
 });
+
+test('setting "Up to day" to 7 recomputes every Change from Day 0 to League day 7 and re-ranks the Risers and the Fallers by it', async ({
+  page,
+  seedLeague,
+}) => {
+  // A Day 0 older than every League the other flows seed, so it never takes over their fresh-visit default.
+  const league = await seedLeague(
+    leagueWithItems({
+      realm: "poe1",
+      standing: "current",
+      listed: 3,
+      synced: 3,
+      start: known("2094-12-01"),
+      // Eight League days, so the stepper reaches day 7. item-0 leads the Risers at day 3 yet falls by day 7;
+      // item-1 trails it at day 3 and leads at day 7; item-2 falls hardest at day 3 and recovers part of it by day 7.
+      histories: [daily([1, 1.5, 2, 3, 2.5, 2, 1.5, 0.5]), daily([1, 1.1, 1.2, 1.5, 2, 3, 3.5, 4]), daily([1, 0.8, 0.6, 0.4, 0.5, 0.6, 0.7, 0.8])],
+    }),
+  );
+  const ranking = new RankingPage(page);
+
+  await ranking.goto({ leagues: [league.name], rankBy: league.name });
+
+  await expect(ranking.rowHeaders("Risers")).toHaveText([/item-0/, /item-1/]);
+  await expect(ranking.rowHeaders("Fallers")).toHaveText([/item-2/]);
+
+  await ranking.upToDay.fill("7");
+
+  await expect(ranking.columnHeader("Risers", "Day 0–7")).toBeVisible();
+  await expect(ranking.columnHeader("Fallers", "Day 0–7")).toBeVisible();
+  // Full lists of rows, so item-0 has left the Risers for the Fallers rather than showing in both.
+  await expect(ranking.rowHeaders("Risers")).toHaveText([/item-1/]);
+  await expect(ranking.rowHeaders("Fallers")).toHaveText([/item-0/, /item-2/]);
+  await expect(await ranking.cell("Risers", "item-1", "Change")).toHaveText("+300%");
+  await expect(await ranking.cell("Fallers", "item-0", "Change")).toHaveText("-50%");
+  await expect(await ranking.cell("Fallers", "item-2", "Change")).toHaveText("-20%");
+});
