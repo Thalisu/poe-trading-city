@@ -26,34 +26,42 @@ export function readGithubTarget(env: GateContext["env"]): GithubTarget {
 }
 
 /**
- * GETs `<apiUrl>/repos/<repository><path>` with the query and returns the parsed JSON body.
+ * Sends `method` (GET by default) to `<apiUrl>/repos/<repository><path>` with the optional query
+ * and JSON body, and returns the parsed JSON body of the answer.
  * Throws naming the request when the status is not 2xx or the body is not JSON.
  */
 export async function githubJson(request: {
   target: GithubTarget;
   path: string;
-  query: Readonly<Record<string, string>>;
+  query?: Readonly<Record<string, string>>;
+  method?: "GET" | "POST" | "PATCH";
+  body?: unknown;
 }): Promise<unknown> {
-  const { target, path, query } = request;
+  const { target, path, query = {}, method = "GET", body } = request;
   const url = new URL(`${target.apiUrl}/repos/${target.repository}${path}`);
   for (const [name, value] of Object.entries(query))
     url.searchParams.set(name, value);
   const response = await fetch(url, {
+    method,
     headers: {
       Authorization: `Bearer ${target.token}`,
       Accept: "application/vnd.github+json",
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
     },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   const text = await response.text();
   if (!response.ok) {
     throw new Error(
-      `GitHub API GET ${path} answered ${response.status}${githubMessage(text)}`,
+      `GitHub API ${method} ${path} answered ${response.status}${githubMessage(text)}`,
     );
   }
   try {
     return JSON.parse(text);
   } catch {
-    throw new Error(`GitHub API GET ${path} answered a body that is not JSON`);
+    throw new Error(
+      `GitHub API ${method} ${path} answered a body that is not JSON`,
+    );
   }
 }
 

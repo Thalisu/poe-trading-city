@@ -20,8 +20,17 @@ export type FakeGitHubOptions = {
     | ((url: string) => Record<string, FakeGitHubResponse>);
 };
 
+/** A request the server received, its body parsed as JSON when it is JSON and kept as text otherwise. */
+export type FakeGitHubRequest = {
+  method: string;
+  pathname: string;
+  body: unknown;
+};
+
 export type FakeGitHub = {
   url: string;
+  /** Every request received so far, in arrival order, including those answered 401 or 404. */
+  requests: readonly FakeGitHubRequest[];
   /** The `GITHUB_*` variables a gate reads, pointing at this server; hand them to `runGateCli({ env })`. */
   env: {
     GITHUB_API_URL: string;
@@ -29,6 +38,15 @@ export type FakeGitHub = {
     GITHUB_REPOSITORY: string;
     GITHUB_WORKFLOW_REF: string;
   };
+};
+
+const parseBody = (text: string): unknown => {
+  if (text === "") return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
 };
 
 const isOptions = (
@@ -44,12 +62,12 @@ const asResponses = (
 
 /**
  * Starts a fake GitHub REST API on 127.0.0.1 and closes it when the current test finishes. Routes are keyed
- * `"GET <pathname>"` (the query string is ignored); any other request answers 404, and a request without
+ * `"<METHOD> <pathname>"` (the query string is ignored; the shorthand form takes `GET` routes only); any other request answers 404, and a request without
  * `Authorization: Bearer <env.GITHUB_TOKEN>` answers 401, as the real API does for a private repository.
  * Pass the routes alone as JSON bodies answered 200, or `{ routes }` with a status or raw bytes per answer. The
  * workflow the gate runs in is `.github/workflows/<workflowFile>` of `repository`, on `refs/heads/<branch>`. Pass
  * `routes` as a function of the server's URL when an answer must link back to the server (an artifact's
- * `archive_download_url`).
+ * `archive_download_url`). Every request received is kept in `requests`, so a test can read what a gate sent.
  */
 export async function startFakeGitHub(
   input: FakeGitHubRoutes | FakeGitHubOptions,
@@ -64,13 +82,21 @@ export async function startFakeGitHub(
     : { routes: asResponses(input) };
   const token = "fake-github-token";
   let routes: Record<string, FakeGitHubResponse> = {};
-  const server = createServer((request, response) => {
+  const requests: FakeGitHubRequest[] = [];
+  const server = createServer(async (request, response) => {
+    const pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
+    let text = "";
+    for await (const chunk of request) text += chunk;
+    requests.push({
+      method: request.method ?? "GET",
+      pathname,
+      body: parseBody(text),
+    });
     if (request.headers.authorization !== `Bearer ${token}`) {
       response.writeHead(401, { "content-type": "application/json" });
       response.end(JSON.stringify({ message: "Requires authentication" }));
       return;
     }
-    const pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
     const route = routes[`${request.method} ${pathname}`];
     if (route === undefined) {
       response.writeHead(404, { "content-type": "application/json" });
@@ -107,6 +133,7 @@ export async function startFakeGitHub(
       : routesOrBuilder;
   return {
     url,
+    requests,
     env: {
       GITHUB_API_URL: url,
       GITHUB_TOKEN: token,

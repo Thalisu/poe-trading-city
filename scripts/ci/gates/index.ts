@@ -1,4 +1,5 @@
 import { gate as aiReview } from "./ai-review.ts";
+import { gate as aiReviewComment } from "./ai-review-comment.ts";
 import { gate as deadCode } from "./dead-code.ts";
 import { gate as duplication } from "./duplication.ts";
 import { gate as format } from "./format.ts";
@@ -25,6 +26,7 @@ const GATE_IDS = [
   "coverage",
   "e2e",
   "ai-review",
+  "ai-review-comment",
 ] as const;
 
 export type GateId = (typeof GATE_IDS)[number];
@@ -42,6 +44,7 @@ export const GATES: { readonly [K in GateId]: Gate<K> } = {
   coverage: coverageGate,
   e2e: e2eGate,
   "ai-review": aiReview,
+  "ai-review-comment": aiReviewComment,
 };
 
 export function isGateId(value: string): value is GateId {

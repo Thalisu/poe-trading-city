@@ -4,24 +4,16 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
-  rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import { plantTree, runGateCli } from "@/test/helpers/gate-cli";
 import { plantEventPayload } from "@/test/helpers/github-event";
-
-const scratchDir = (prefix: string): string => {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
-  return dir;
-};
+import { scratchDir } from "@/test/helpers/scratch-dir";
 
 /**
  * Plants a fake `claude` CLI that prints `answer` on stdout and `stderr` on stderr, then exits with `exitCode`
