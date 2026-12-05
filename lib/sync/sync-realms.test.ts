@@ -3,7 +3,7 @@ import { afterAll, beforeEach, expect, test } from "vitest";
 import { REALM_TYPES } from "@/lib/economy/realms";
 import { PoeNinjaError } from "@/lib/poe-ninja/client";
 import { syncRealms } from "@/lib/sync/sync-realms";
-import { connectStore } from "@/lib/store/league-store";
+import { connectStore, type LeagueProgress } from "@/lib/store/league-store";
 import {
   currencyEconomy,
   indexStateLeague,
@@ -591,6 +591,15 @@ test("a request whose answer was stored before sends If-None-Match with its ETag
   expect(second.stored).toEqual(first.stored);
 });
 
+function detailsItemId(economy: Record<string, TypeEconomy>, url: string): string {
+  const { searchParams } = new URL(url);
+  return economy[searchParams.get("type") ?? ""].details[searchParams.get("id") ?? ""].item.id;
+}
+
+function detailsUrls(requests: readonly { url: string }[]): string[] {
+  return requests.map(({ url }) => url).filter((url) => new URL(url).pathname.endsWith("/details"));
+}
+
 test("a run cut short is resumed by the next run, which requests none of the items the cut run already stored and stores the rest", async () => {
   const realm: Realm = "poe1";
   const types = REALM_TYPES[realm];
@@ -615,12 +624,7 @@ test("a run cut short is resumed by the next run, which requests none of the ite
     status: 404,
     times: 1,
   };
-  const itemOf = (url: string) => {
-    const { searchParams } = new URL(url);
-    return economy[searchParams.get("type") ?? ""].details[searchParams.get("id") ?? ""].item.id;
-  };
-  const detailsUrls = (requests: { url: string }[]) =>
-    requests.map(({ url }) => url).filter((url) => new URL(url).pathname.endsWith("/details"));
+  const itemOf = (url: string) => detailsItemId(economy, url);
   const storedItemIds = async () =>
     new Set(
       (
@@ -666,6 +670,119 @@ test("a run cut short is resumed by the next run, which requests none of the ite
     where realm = ${realm} and league = 'Covens'
   `;
   expect([...stored].sort(byKey)).toEqual(servedHistory(economy, types).sort(byKey));
+});
+
+test("answers per league how many listed items have their history stored out of the items found and when that history last changed: at the last item a cut run stored, every item once resumed, and unchanged through a refresh answered 304", async () => {
+  const realm: Realm = "poe1";
+  const types = REALM_TYPES[realm];
+  const economy = leagueEconomy(realm, types);
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Covens")],
+        oldEconomyLeagues: [],
+        buildLeagues: [],
+      },
+      economies: { Covens: economy },
+    },
+  };
+  const cutType = types[2];
+  const cutDetailsId = economy[cutType].overview.items[1].detailsId;
+  const cut: Interruption = {
+    matches: (url) =>
+      url.pathname.endsWith("/details") &&
+      url.searchParams.get("type") === cutType &&
+      url.searchParams.get("id") === cutDetailsId,
+    status: 404,
+    times: 1,
+  };
+  const listedIn = (requests: readonly { url: string }[]) =>
+    new Set(
+      requests
+        .map(({ url }) => new URL(url))
+        .filter(({ pathname }) => pathname.endsWith("/overview"))
+        .flatMap(({ searchParams }) => {
+          const { overview } = economy[searchParams.get("type") ?? ""];
+          return [...overview.items, ...overview.core.items].map(({ id }) => id);
+        }),
+    );
+  const lastUpdatedAt = (progress: readonly LeagueProgress[]) => {
+    const [{ lastUpdated }] = progress;
+    return lastUpdated.kind === "at" ? lastUpdated.at.getTime() : Number.NaN;
+  };
+  const covens = { realm, name: "Covens" };
+
+  const clock = fakeClock();
+  const poeNinja = fakePoeNinjaFetch({ scenario, clock, interruptions: [cut], etags: true });
+  const run = async (fetch: typeof poeNinja.fetch) => {
+    const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+    try {
+      await syncRealms({ realms: [realm], fetch, clock, store });
+    } finally {
+      await store.close();
+    }
+  };
+  const reader = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    const firstRunStart = clock.now();
+    await expect(run(poeNinja.fetch)).rejects.toThrow(PoeNinjaError);
+    const firstRun = [...poeNinja.requests];
+    const cutRequest = firstRun.find(({ url }) => cut.matches(new URL(url)));
+    const storedBeforeCut = new Set(
+      detailsUrls(firstRun.filter((request) => request !== cutRequest)).map((url) => detailsItemId(economy, url)),
+    );
+    const listedBeforeCut = listedIn(firstRun);
+    expect(storedBeforeCut.size).toBeGreaterThan(0);
+    expect(storedBeforeCut.size).toBeLessThan(listedBeforeCut.size);
+
+    const afterCut = await reader.leagueProgress({ realm });
+    expect(afterCut).toEqual([
+      {
+        league: covens,
+        standing: "current",
+        items: { synced: storedBeforeCut.size, found: listedBeforeCut.size },
+        lastUpdated: { kind: "at", at: expect.any(Date) },
+      },
+    ]);
+    expect(lastUpdatedAt(afterCut)).toBeGreaterThanOrEqual(firstRunStart);
+    expect(lastUpdatedAt(afterCut)).toBeLessThanOrEqual(cutRequest?.startedAt ?? Number.NaN);
+
+    await run(poeNinja.fetch);
+    const servedItemIds = new Set(servedHistory(economy, types).map(({ itemId }) => itemId));
+    const resumed = await reader.leagueProgress({ realm });
+    expect(resumed).toEqual([
+      {
+        league: covens,
+        standing: "current",
+        items: { synced: servedItemIds.size, found: servedItemIds.size },
+        lastUpdated: { kind: "at", at: expect.any(Date) },
+      },
+    ]);
+    expect(lastUpdatedAt(resumed)).toBeGreaterThan(lastUpdatedAt(afterCut));
+    expect(lastUpdatedAt(resumed)).toBeLessThanOrEqual(clock.now());
+
+    const refreshStart = poeNinja.requests.length;
+    let duringRefresh: readonly LeagueProgress[] | undefined;
+    const observingFetch: typeof poeNinja.fetch = async (input, init) => {
+      const url = new URL(input.toString());
+      if (duringRefresh === undefined && url.pathname.endsWith("/overview") && url.searchParams.get("type") === types[1]) {
+        duringRefresh = await reader.leagueProgress({ realm });
+      }
+      return poeNinja.fetch(input, init);
+    };
+    await run(observingFetch);
+    const refreshRequests = poeNinja.requests.slice(refreshStart);
+    expect(refreshRequests.length).toBeGreaterThan(0);
+    expect(refreshRequests.map(({ url, ifNoneMatch }) => ({ url, ifNoneMatch }))).toEqual(
+      refreshRequests.map(({ url }) => ({ url, ifNoneMatch: etagFor(url) })),
+    );
+    expect(clock.now()).toBeGreaterThan(lastUpdatedAt(resumed));
+
+    expect(duringRefresh).toEqual(resumed);
+    expect(await reader.leagueProgress({ realm })).toEqual(resumed);
+  } finally {
+    await reader.close();
+  }
 });
 
 test("a run cut short after the Currency overview and before the Core pair item still stores the league's Day 0 on the next run", async () => {

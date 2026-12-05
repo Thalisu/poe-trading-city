@@ -16,6 +16,7 @@ alter table items add column history_synced_at timestamptz null;
 
 alter table leagues add column pass_started_at timestamptz null;
 alter table leagues add column pass_completed_at timestamptz null;
+alter table leagues add column data_changed_at timestamptz null;
 alter table leagues add constraint leagues_pass_completed_after_started
   check (pass_completed_at is null or pass_started_at is not null);
 

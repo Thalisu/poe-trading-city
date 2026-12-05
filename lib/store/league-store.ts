@@ -28,6 +28,13 @@ export type LeagueSyncState = {
   readonly start: LeagueStart;
 };
 
+export type LeagueProgress = {
+  readonly league: LeagueRef;
+  readonly standing: LeagueStanding;
+  readonly items: { readonly synced: number; readonly found: number };
+  readonly lastUpdated: { readonly kind: "never" } | { readonly kind: "at"; readonly at: Date };
+};
+
 export type TypeCursor =
   | { readonly kind: "unread"; readonly overviewEtag: Etag | null }
   | { readonly kind: "items"; readonly pending: readonly PendingItem[] }
@@ -43,6 +50,11 @@ export type LeagueStore = {
   listingEtag(args: { realm: Realm }): Promise<Etag | null>;
   recordListing(args: { realm: Realm; leagues: readonly ListedLeague[]; etag: Etag | null }): Promise<void>;
   leagueStates(args: { realm: Realm }): Promise<readonly LeagueSyncState[]>;
+  /**
+   * Per League of the Realm, the listed items with history captured out of the listed items found,
+   * and when its data last changed.
+   */
+  leagueProgress(args: { realm: Realm }): Promise<readonly LeagueProgress[]>;
   recordDayZero(args: { league: LeagueRef; corePair: CorePair; dayZero: IsoDay }): Promise<void>;
   beginPass(args: { league: LeagueRef; at: Date }): Promise<void>;
   typeCursor(args: { league: LeagueRef; type: EconomyType }): Promise<TypeCursor>;
@@ -58,6 +70,9 @@ export type LeagueStore = {
   completePass(args: { league: LeagueRef; at: Date }): Promise<void>;
   close(): Promise<void>;
 };
+
+/** The narrowed view a progress reader, such as a route handler, takes. */
+export type LeagueProgressReader = Pick<LeagueStore, "leagueProgress" | "close">;
 
 function startOf(corePrimary: ItemId | null, coreSecondary: ItemId | null, dayZero: IsoDay | null): LeagueStart {
   if (corePrimary === null || coreSecondary === null) return { kind: "unread" };
@@ -122,6 +137,32 @@ export function connectStore(args: { databaseUrl: string }): LeagueStore {
         standing,
         pass: passOf(startedAt, completedAt),
         start: startOf(corePrimary, coreSecondary, dayZero),
+      }));
+    },
+    async leagueProgress({ realm }) {
+      const rows = await sql<
+        {
+          name: LeagueName;
+          standing: LeagueStanding;
+          synced: number;
+          found: number;
+          changedAt: Date | null;
+        }[]
+      >`
+        select l.name, l.standing, l.data_changed_at as "changedAt",
+          count(i.item_id) filter (where i.history_synced_at is not null)::int as synced,
+          count(i.item_id)::int as found
+        from leagues l
+        left join items i on i.realm = l.realm and i.league = l.name and i.listed
+        where l.realm = ${realm}
+        group by l.realm, l.name
+        order by l.name
+      `;
+      return rows.map(({ name, standing, synced, found, changedAt }) => ({
+        league: { realm, name },
+        standing,
+        items: { synced, found },
+        lastUpdated: changedAt === null ? { kind: "never" } : { kind: "at", at: changedAt },
       }));
     },
     async recordDayZero({ league, corePair, dayZero }) {
@@ -194,7 +235,7 @@ export function connectStore(args: { databaseUrl: string }): LeagueStore {
           await tx`
             insert into items ${tx(rows, "realm", "league", "item_id", "details_id", "type", "name", "listed")}
             on conflict (realm, league, item_id) do update
-            set details_id = excluded.details_id, type = excluded.type, name = excluded.name, listed = true
+            set details_id = excluded.details_id, name = excluded.name, listed = true
           `;
         }
         await tx`
@@ -224,7 +265,7 @@ export function connectStore(args: { databaseUrl: string }): LeagueStore {
         if (answer.kind === "fresh") {
           const points = answer.value.pairs.flatMap(({ pair, points }) => points.map((point) => ({ pair, ...point })));
           if (points.length > 0) {
-            await tx`
+            const changed = await tx`
               insert into item_history (realm, league, item_id, pair, day, rate, volume)
               select ${league.realm}, ${league.name}, ${itemId}, pair, day, rate, volume
               from unnest(
@@ -235,7 +276,15 @@ export function connectStore(args: { databaseUrl: string }): LeagueStore {
               ) as t(pair, day, rate, volume)
               on conflict (realm, league, item_id, pair, day) do update
               set rate = excluded.rate, volume = excluded.volume
+              where (item_history.rate, item_history.volume) is distinct from (excluded.rate, excluded.volume)
+              returning 1
             `;
+            if (changed.length > 0) {
+              await tx`
+                update leagues set data_changed_at = ${at}
+                where realm = ${league.realm} and name = ${league.name}
+              `;
+            }
           }
           await tx`
             update items set details_etag = ${answer.etag}, history_synced_at = ${at}
