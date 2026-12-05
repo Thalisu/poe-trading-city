@@ -6,10 +6,11 @@ export type FakeGitHubRoutes = Record<`GET /${string}`, unknown> & {
   routes?: never;
 };
 
-/** A canned answer: a JSON body, or raw bytes (an artifact zip) served as `application/octet-stream` by default. */
-export type FakeGitHubResponse =
-  | { status?: number; json: unknown }
-  | { status?: number; bytes: Uint8Array; contentType?: string };
+/** A canned answer: a JSON body, or raw bytes (an artifact zip) served as `application/octet-stream` by default, with optional response `headers` (a paging `Link`). */
+export type FakeGitHubResponse = {
+  status?: number;
+  headers?: Record<string, string>;
+} & ({ json: unknown } | { bytes: Uint8Array; contentType?: string });
 
 export type FakeGitHubOptions = {
   repository?: string;
@@ -62,7 +63,8 @@ const asResponses = (
 
 /**
  * Starts a fake GitHub REST API on 127.0.0.1 and closes it when the current test finishes. Routes are keyed
- * `"<METHOD> <pathname>"` (the query string is ignored; the shorthand form takes `GET` routes only); any other request answers 404, and a request without
+ * `"<METHOD> <pathname>"`, matching any query string, or `"<METHOD> <pathname>?<query>"`, matching that exact query string and
+ * taking precedence (a later page of a paged list); the shorthand form takes `GET` routes only. Any other request answers 404, and a request without
  * `Authorization: Bearer <env.GITHUB_TOKEN>` answers 401, as the real API does for a private repository.
  * Pass the routes alone as JSON bodies answered 200, or `{ routes }` with a status or raw bytes per answer. The
  * workflow the gate runs in is `.github/workflows/<workflowFile>` of `repository`, on `refs/heads/<branch>`. Pass
@@ -84,7 +86,10 @@ export async function startFakeGitHub(
   let routes: Record<string, FakeGitHubResponse> = {};
   const requests: FakeGitHubRequest[] = [];
   const server = createServer(async (request, response) => {
-    const pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
+    const { pathname, search } = new URL(
+      request.url ?? "/",
+      "http://127.0.0.1",
+    );
     let text = "";
     for await (const chunk of request) text += chunk;
     requests.push({
@@ -97,7 +102,9 @@ export async function startFakeGitHub(
       response.end(JSON.stringify({ message: "Requires authentication" }));
       return;
     }
-    const route = routes[`${request.method} ${pathname}`];
+    const route =
+      routes[`${request.method} ${pathname}${search}`] ??
+      routes[`${request.method} ${pathname}`];
     if (route === undefined) {
       response.writeHead(404, { "content-type": "application/json" });
       response.end(JSON.stringify({ message: "Not Found" }));
@@ -105,12 +112,14 @@ export async function startFakeGitHub(
     }
     if ("json" in route) {
       response.writeHead(route.status ?? 200, {
+        ...route.headers,
         "content-type": "application/json",
       });
       response.end(JSON.stringify(route.json));
       return;
     }
     response.writeHead(route.status ?? 200, {
+      ...route.headers,
       "content-type": route.contentType ?? "application/octet-stream",
     });
     response.end(route.bytes);

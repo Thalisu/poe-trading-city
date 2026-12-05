@@ -24,6 +24,14 @@ const findingOnOneLine = ({
     "m",
   );
 
+const commentBody = (sent: unknown): string =>
+  typeof sent === "object" &&
+  sent !== null &&
+  "body" in sent &&
+  typeof sent.body === "string"
+    ? sent.body
+    : "";
+
 test("pnpm gate ai-review-comment posts one comment on the pull request listing every finding with its severity, reviewer, file and line, and the head commit it reviewed", async () => {
   const head = "c0ffee5a1b2c3d4e5f60718293a4b5c6d7e8f901";
   const findings = [
@@ -84,14 +92,97 @@ test("pnpm gate ai-review-comment posts one comment on the pull request listing 
       body: { body: expect.any(String) },
     },
   ]);
-  const comment = posted[0]?.body;
-  const text =
-    typeof comment === "object" &&
-    comment !== null &&
-    "body" in comment &&
-    typeof comment.body === "string"
-      ? comment.body
-      : "";
+  const text = commentBody(posted[0]?.body);
+  expect(text).toContain(head.slice(0, 7));
+  for (const finding of findings)
+    expect(text).toMatch(findingOnOneLine(finding));
+}, 60_000);
+
+test("pnpm gate ai-review-comment on a new head updates the existing review comment in place with the new head's findings, even when it sits on a later page of the comment list, and posts no second comment", async () => {
+  const olderHead = "0123456789abcdef0123456789abcdef01234567";
+  const head = "feedfacecafebeef0011223344556677889900aa";
+  const findings = [
+    {
+      severity: "low",
+      reviewer: "deploy-readiness",
+      file: "app/layout.tsx",
+      line: 3571,
+      message: "reads SUPABASE_URL with no environment variable set",
+    },
+  ];
+  const runnerTemp = scratchDir("runner-temp-");
+  writeFileSync(
+    join(runnerTemp, "ai-review.json"),
+    JSON.stringify({
+      pullRequest: 7,
+      base: "1111111111111111111111111111111111111111",
+      head,
+      findings,
+    }),
+  );
+  const comments = "/repos/acme/trading-city/issues/7/comments";
+  const secondPage = "?per_page=100&page=2";
+  const reviewCommentId = 9003;
+  const github = await startFakeGitHub({
+    routes: (url) => ({
+      [`GET ${comments}`]: {
+        headers: { link: `<${url}${comments}${secondPage}>; rel="next"` },
+        json: [
+          {
+            id: 9001,
+            user: { login: "a-maintainer" },
+            body: "Why does the bot write `<!-- ai-review -->` in its comment?",
+          },
+          {
+            id: 9002,
+            user: { login: "github-actions[bot]" },
+            body: "Preview deployed.",
+          },
+        ],
+      },
+      [`GET ${comments}${secondPage}`]: {
+        json: [
+          {
+            id: reviewCommentId,
+            user: { login: "github-actions[bot]" },
+            body: `<!-- ai-review -->\n## AI review\n\nReviewed head: \`${olderHead}\`\n\nNo findings.\n`,
+          },
+        ],
+      },
+      [`PATCH /repos/acme/trading-city/issues/comments/${reviewCommentId}`]: {
+        json: { id: reviewCommentId },
+      },
+      [`POST ${comments}`]: { status: 201, json: { id: 9004 } },
+    }),
+  });
+
+  await runGateCli({
+    id: "ai-review-comment",
+    tree: plantTree({ "README.md": "fixture\n" }),
+    env: {
+      ...github.env,
+      GITHUB_EVENT_PATH: plantEventPayload({
+        pull_request: {
+          number: 7,
+          base: { sha: "1111111111111111111111111111111111111111" },
+          head: { sha: head },
+        },
+      }),
+      RUNNER_TEMP: runnerTemp,
+    },
+  });
+
+  const written = github.requests.filter(
+    (request) => request.method === "POST" || request.method === "PATCH",
+  );
+  expect(written).toEqual([
+    {
+      method: "PATCH",
+      pathname: `/repos/acme/trading-city/issues/comments/${reviewCommentId}`,
+      body: { body: expect.any(String) },
+    },
+  ]);
+  const text = commentBody(written[0]?.body);
   expect(text).toContain(head.slice(0, 7));
   for (const finding of findings)
     expect(text).toMatch(findingOnOneLine(finding));

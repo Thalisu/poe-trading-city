@@ -25,22 +25,16 @@ export function readGithubTarget(env: GateContext["env"]): GithubTarget {
   };
 }
 
-/**
- * Sends `method` (GET by default) to `<apiUrl>/repos/<repository><path>` with the optional query
- * and JSON body, and returns the parsed JSON body of the answer.
- * Throws naming the request when the status is not 2xx or the body is not JSON.
- */
-export async function githubJson(request: {
+type GithubAnswer = { readonly json: unknown; readonly link: string | null };
+
+async function sendGithub(request: {
   target: GithubTarget;
+  url: URL;
   path: string;
-  query?: Readonly<Record<string, string>>;
-  method?: "GET" | "POST" | "PATCH";
+  method: "GET" | "POST" | "PATCH";
   body?: unknown;
-}): Promise<unknown> {
-  const { target, path, query = {}, method = "GET", body } = request;
-  const url = new URL(`${target.apiUrl}/repos/${target.repository}${path}`);
-  for (const [name, value] of Object.entries(query))
-    url.searchParams.set(name, value);
+}): Promise<GithubAnswer> {
+  const { target, url, path, method, body } = request;
   const response = await fetch(url, {
     method,
     headers: {
@@ -57,12 +51,90 @@ export async function githubJson(request: {
     );
   }
   try {
-    return JSON.parse(text);
+    return { json: JSON.parse(text), link: response.headers.get("link") };
   } catch {
     throw new Error(
       `GitHub API ${method} ${path} answered a body that is not JSON`,
     );
   }
+}
+
+function repositoryUrl(
+  target: GithubTarget,
+  path: string,
+  query: Readonly<Record<string, string>>,
+): URL {
+  const url = new URL(`${target.apiUrl}/repos/${target.repository}${path}`);
+  for (const [name, value] of Object.entries(query))
+    url.searchParams.set(name, value);
+  return url;
+}
+
+/**
+ * Sends `method` (GET by default) to `<apiUrl>/repos/<repository><path>` with the optional query
+ * and JSON body, and returns the parsed JSON body of the answer.
+ * Throws naming the request when the status is not 2xx or the body is not JSON.
+ */
+export async function githubJson(request: {
+  target: GithubTarget;
+  path: string;
+  query?: Readonly<Record<string, string>>;
+  method?: "GET" | "POST" | "PATCH";
+  body?: unknown;
+}): Promise<unknown> {
+  const { target, path, query = {}, method = "GET", body } = request;
+  const { json } = await sendGithub({
+    target,
+    url: repositoryUrl(target, path, query),
+    path,
+    method,
+    body,
+  });
+  return json;
+}
+
+function nextPageUrl(link: string | null): URL | null {
+  if (link === null) return null;
+  for (const part of link.split(",")) {
+    const match = /^\s*<([^>]*)>\s*;(.*)$/.exec(part);
+    if (
+      match?.[1] !== undefined &&
+      /;?\s*rel="?next"?\s*(;|$)/.test(`;${match[2] ?? ""}`)
+    )
+      return new URL(match[1]);
+  }
+  return null;
+}
+
+/**
+ * GETs `<apiUrl>/repos/<repository><path>` and follows the `Link` header's `rel="next"` URL until
+ * there is none, returning the items of every page in order.
+ * Throws naming the request when a status is not 2xx, a body is not JSON or a body is not a list.
+ */
+export async function githubJsonPages(request: {
+  target: GithubTarget;
+  path: string;
+  query?: Readonly<Record<string, string>>;
+}): Promise<readonly unknown[]> {
+  const { target, path, query = {} } = request;
+  const items: unknown[] = [];
+  let url: URL | null = repositoryUrl(target, path, query);
+  while (url !== null) {
+    const { json, link }: GithubAnswer = await sendGithub({
+      target,
+      url,
+      path,
+      method: "GET",
+    });
+    if (!Array.isArray(json))
+      throw new Error(
+        `GitHub API GET ${path} answered a body that is not a list`,
+      );
+    const page: readonly unknown[] = json;
+    items.push(...page);
+    url = nextPageUrl(link);
+  }
+  return items;
 }
 
 function githubMessage(text: string): string {
