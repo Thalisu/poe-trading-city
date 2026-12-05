@@ -80,9 +80,11 @@ function compareLeague(
   query: RankingQuery,
 ): { name: string | undefined; comparison: LeagueComparison } {
   if (inputs === undefined || inputs.kind === "unstarted") throw new Error(`League ${league} has not started`);
+  const { base } = inputs;
+  if (base.kind === "unsynced") return { name: undefined, comparison: { kind: "base-unsynced", league } };
   const reach = reachOf(leagueDayOf(inputs.dayZero, inputs.lastDay), query.upTo);
   const history = inputs.items.find((candidate) => candidate.itemId === item);
-  const points = history === undefined ? [] : toBaseCurrency({ item: history.points, base: inputs.base });
+  const points = history === undefined ? [] : toBaseCurrency({ item: history.points, base });
   const rateByDay = new Map(points.map((point) => [leagueDayOf(inputs.dayZero, point.day), point.rate]));
   const firstPoint = points[0];
   if (history === undefined || firstPoint === undefined) {

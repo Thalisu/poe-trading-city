@@ -7,7 +7,14 @@ import type { LeagueComparison, RankingQuery } from "@/lib/ranking/contract";
 import { readRanking } from "@/lib/ranking/ranking";
 import { syncRealms } from "@/lib/sync/sync-realms";
 import { connectReader, connectStore } from "@/lib/store/league-store";
-import { indexStateLeague, leagueEconomy, typeEconomy, type PoeNinjaScenario, type Realm } from "@/test/factories/poe-ninja";
+import {
+  currencyEconomy,
+  indexStateLeague,
+  leagueEconomy,
+  typeEconomy,
+  type PoeNinjaScenario,
+  type Realm,
+} from "@/test/factories/poe-ninja";
 import { fakeClock } from "@/test/mocks/clock";
 import { fakePoeNinjaFetch } from "@/test/mocks/poe-ninja";
 import { closeLocalDatabase, emptyLeagueTables, localSupabaseDatabaseUrl } from "@/test/helpers/local-database";
@@ -626,6 +633,70 @@ test("answers that the Exalted Orb history is not synced for the \"Rank by\" Lea
     const answer = await readComparison({ reader, query: queryIn("exalted"), item: picked.item.itemId });
 
     expect(answer).toEqual({ kind: "base-unsynced", league: "Dawn", base: "exalted" });
+  } finally {
+    await reader.close();
+    await store.close();
+  }
+});
+
+test("answers that the Exalted Orb history is not synced for another selected PoE 1 League as that League's entry, while the \"Rank by\" League is compared, when Exalted is the Base currency and that other League has not synced it", async () => {
+  const realm: Realm = "poe1";
+  const type = "Fossil";
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Dawn")],
+        oldEconomyLeagues: [indexStateLeague(realm, "Ember")],
+        buildLeagues: [],
+      },
+      economies: {
+        Dawn: {
+          ...leagueEconomy(realm, REALM_TYPES[realm]),
+          ...currencyEconomy(realm, { extraItems: [{ id: "exalted", name: "Exalted Orb", detailsId: "exalted-orb" }] }),
+        },
+        Ember: leagueEconomy(realm, REALM_TYPES[realm]),
+      },
+    },
+  };
+
+  const clock = fakeClock();
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
+    const stored = (await store.leagueStates({ realm })).map(({ league }) => league.name);
+    const dawn = stored.find((name) => name === "Dawn");
+    const ember = stored.find((name) => name === "Ember");
+    if (dawn === undefined || ember === undefined) throw new Error("expected Dawn and Ember to be stored");
+
+    const query: RankingQuery = {
+      realm,
+      base: "exalted",
+      type,
+      leagues: { kind: "some", rankBy: dawn, others: [ember] },
+      upTo: leagueDay(2),
+      lowVolume: "shown",
+      volumeFloor: volume(0),
+    };
+    const ranking = await readRanking({ reader, query });
+    if (ranking.kind !== "ranked") throw new Error(`expected a ranking in Exalted, got ${ranking.kind}`);
+    const picked = [...ranking.risers, ...ranking.fallers].find(({ item }) => item.itemId === "fossil-first");
+    if (picked === undefined) throw new Error("expected fossil-first to be ranked in Exalted");
+
+    const answer = await readComparison({ reader, query, item: picked.item.itemId });
+
+    expect({
+      kind: answer.kind,
+      leagues: answer.kind === "compared" ? answer.leagues.map(({ kind, league }) => ({ kind, league })) : undefined,
+      ember: answer.kind === "compared" ? answer.leagues[1] : undefined,
+    }).toEqual({
+      kind: "compared",
+      leagues: [
+        { kind: "traded", league: "Dawn" },
+        { kind: "base-unsynced", league: "Ember" },
+      ],
+      ember: { kind: "base-unsynced", league: "Ember" },
+    });
   } finally {
     await reader.close();
     await store.close();

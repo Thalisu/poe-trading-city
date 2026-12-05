@@ -24,10 +24,12 @@ export type LeagueTables = {
   readonly underFloor: ReadonlySet<ItemId>;
 };
 
-/** Ranks one League's inputs into risers and fallers; null when no item has a point. */
+/** Ranks one League's inputs into risers and fallers; null when no item has a point or the Base currency is unsynced. */
 export function rankLeague(inputs: Extract<RankingInputs, { kind: "read" }>, query: RankingQuery): LeagueTables | null {
+  const { base } = inputs;
+  if (base.kind === "unsynced") return null;
   const converted = inputs.items
-    .map((item) => ({ ...item, points: toBaseCurrency({ item: item.points, base: inputs.base }) }))
+    .map((item) => ({ ...item, points: toBaseCurrency({ item: item.points, base }) }))
     .filter(({ points }) => points.length > 0);
   if (converted.length === 0) return null;
   const all = converted.map((item) => unrankedRow(inputs.dayZero, item, query.volumeFloor));
