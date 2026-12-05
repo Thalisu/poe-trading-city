@@ -1,5 +1,6 @@
 import { composeComment, saveReviewComment } from "../ai-review/comment.ts";
 import { readReview, reviewFilePath } from "../ai-review/review-file.ts";
+import { judgeReview } from "../ai-review/verdict.ts";
 import type { Gate } from "./types.ts";
 
 export const gate: Gate<"ai-review-comment"> = {
@@ -12,6 +13,6 @@ export const gate: Gate<"ai-review-comment"> = {
       pullRequest: review.pullRequest,
       body: composeComment(review),
     });
-    return { kind: "clean", warnings: [] };
+    return judgeReview(review);
   },
 };

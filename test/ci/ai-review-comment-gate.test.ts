@@ -187,3 +187,83 @@ test("pnpm gate ai-review-comment on a new head updates the existing review comm
   for (const finding of findings)
     expect(text).toMatch(findingOnOneLine(finding));
 }, 60_000);
+
+test.each(["medium", "high"])(
+  "pnpm gate ai-review-comment goes red on a %s finding, after saving the review comment that lists it",
+  async (severity) => {
+    const head = "abad1deaabad1deaabad1deaabad1deaabad1dea";
+    const blocking = {
+      severity,
+      reviewer: "deploy-readiness",
+      file: "app/api/orders/route.ts",
+      line: 6143,
+      message: "writes to a table the migrations never create",
+    };
+    const minor = {
+      severity: "low",
+      reviewer: "deploy-readiness",
+      file: "app/page.tsx",
+      line: 2719,
+      message: "reads NEXT_PUBLIC_SITE_URL with no environment variable set",
+    };
+    const runnerTemp = scratchDir("runner-temp-");
+    writeFileSync(
+      join(runnerTemp, "ai-review.json"),
+      JSON.stringify({
+        pullRequest: 7,
+        base: "1111111111111111111111111111111111111111",
+        head,
+        findings: [blocking, minor],
+      }),
+    );
+    const comments = "/repos/acme/trading-city/issues/7/comments";
+    const github = await startFakeGitHub({
+      routes: {
+        [`GET ${comments}`]: { json: [] },
+        [`POST ${comments}`]: { status: 201, json: { id: 1 } },
+      },
+    });
+
+    const { code, lines } = await runGateCli({
+      id: "ai-review-comment",
+      tree: plantTree({ "README.md": "fixture\n" }),
+      env: {
+        ...github.env,
+        GITHUB_EVENT_PATH: plantEventPayload({
+          pull_request: {
+            number: 7,
+            base: { sha: "1111111111111111111111111111111111111111" },
+            head: { sha: head },
+          },
+        }),
+        RUNNER_TEMP: runnerTemp,
+      },
+    });
+
+    expect({ code, lastLine: lines.at(-1) }).toEqual({
+      code: 1,
+      lastLine: expect.stringMatching(/^AI review gate FAILED/),
+    });
+    const posted = github.requests.filter(
+      (request) => request.method === "POST",
+    );
+    expect(posted).toEqual([
+      {
+        method: "POST",
+        pathname: comments,
+        body: { body: expect.any(String) },
+      },
+    ]);
+    const text = commentBody(posted[0]?.body);
+    for (const finding of [blocking, minor])
+      expect(text).toMatch(findingOnOneLine(finding));
+    expect(lines.filter((line) => line.startsWith("::error "))).toEqual([
+      expect.stringMatching(
+        new RegExp(
+          `^::error file=${blocking.file.replaceAll(".", "\\.")},line=${blocking.line},`,
+        ),
+      ),
+    ]);
+  },
+  60_000,
+);
