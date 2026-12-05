@@ -3,14 +3,18 @@ import { REALM_TYPES, type EconomyType } from "@/lib/economy/realms";
 import type {
   CorePair,
   DetailsId,
+  HistoryPoint,
   IsoDay,
   ItemId,
   LeagueStart,
   LeagueName,
   LeagueRef,
+  LeagueDay,
   LeagueStanding,
   ListedLeague,
+  Rate,
   Realm,
+  Volume,
 } from "@/lib/economy/types";
 import type { Conditional, Etag } from "@/lib/poe-ninja/client";
 import type { ItemDetails, Overview } from "@/lib/poe-ninja/schemas";
@@ -45,6 +49,24 @@ export type TypeCursor =
 
 export type PendingItem = { readonly itemId: ItemId; readonly detailsId: DetailsId; readonly etag: Etag | null };
 
+/** One item of the type with history in the League, its points against the Pivot currency only. */
+export type PivotHistory = {
+  readonly itemId: ItemId;
+  readonly name: string;
+  /** Days from Day 0 through Day 0 + throughDay, ascending. */
+  readonly points: readonly HistoryPoint[];
+};
+
+export type RankingInputs =
+  | { readonly kind: "unstarted" }
+  | {
+      readonly kind: "read";
+      readonly dayZero: IsoDay;
+      readonly pivot: ItemId;
+      /** The type's items with at least one point; empty when none are synced. */
+      readonly items: readonly PivotHistory[];
+    };
+
 /**
  * Every `record*` method that takes an answer stores the answer's rows and its etag in one transaction,
  * so a stored etag always stands for rows that are stored; an `unchanged` answer writes nothing.
@@ -60,6 +82,8 @@ export type LeagueStore = {
   leagueProgress(args: { realm: Realm }): Promise<readonly LeagueProgress[]>;
   /** Per League of the Realm, ordered by name: its progress and its start, read in one statement. */
   leagueReports(args: { realm: Realm }): Promise<readonly LeagueReport[]>;
+  /** For one League, in one statement: Day 0, the Pivot currency and the type's items with their points against the Pivot from Day 0 through Day 0 + throughDay. */
+  rankingInputs(args: { league: LeagueRef; type: EconomyType; throughDay: LeagueDay }): Promise<RankingInputs>;
   recordDayZero(args: { league: LeagueRef; corePair: CorePair; dayZero: IsoDay }): Promise<void>;
   beginPass(args: { league: LeagueRef; at: Date }): Promise<void>;
   typeCursor(args: { league: LeagueRef; type: EconomyType }): Promise<TypeCursor>;
@@ -79,8 +103,8 @@ export type LeagueStore = {
 /** The narrowed view a progress reader, such as a route handler, takes. */
 export type LeagueProgressReader = Pick<LeagueStore, "leagueProgress" | "close">;
 
-/** The narrowed view the site takes: it reads League reports and never writes. */
-export type LeagueReader = Pick<LeagueStore, "leagueReports" | "close">;
+/** The narrowed view the site takes: it reads League reports and ranking inputs and never writes. */
+export type LeagueReader = Pick<LeagueStore, "leagueReports" | "rankingInputs" | "close">;
 
 function startOf(corePrimary: ItemId | null, coreSecondary: ItemId | null, dayZero: IsoDay | null): LeagueStart {
   if (corePrimary === null || coreSecondary === null) return { kind: "unread" };
@@ -128,6 +152,42 @@ async function queryLeagueReports(sql: postgres.Sql, realm: Realm): Promise<read
   }));
 }
 
+async function queryRankingInputs(
+  sql: postgres.Sql,
+  { league, type, throughDay }: { league: LeagueRef; type: EconomyType; throughDay: LeagueDay },
+): Promise<RankingInputs> {
+  const rows = await sql<
+    {
+      pivot: ItemId | null;
+      dayZero: IsoDay | null;
+      itemId: ItemId | null;
+      name: string | null;
+      day: IsoDay | null;
+      rate: Rate | null;
+      volume: Volume | null;
+    }[]
+  >`
+    select l.core_primary as pivot, to_char(l.day_zero, 'YYYY-MM-DD') as "dayZero",
+      i.item_id as "itemId", i.name, to_char(h.day, 'YYYY-MM-DD') as day, h.rate, h.volume
+    from leagues l
+    left join items i on i.realm = l.realm and i.league = l.name and i.type = ${type}
+    left join item_history h on h.realm = i.realm and h.league = i.league and h.item_id = i.item_id
+      and h.pair = l.core_primary and h.day between l.day_zero and l.day_zero + ${throughDay}::int
+    where l.realm = ${league.realm} and l.name = ${league.name}
+    order by i.item_id, h.day
+  `;
+  const first = rows[0];
+  if (first === undefined || first.pivot === null || first.dayZero === null) return { kind: "unstarted" };
+  const items = new Map<ItemId, { itemId: ItemId; name: string; points: HistoryPoint[] }>();
+  for (const { itemId, name, day, rate, volume } of rows) {
+    if (itemId === null || name === null || day === null || rate === null || volume === null) continue;
+    const item = items.get(itemId) ?? { itemId, name, points: [] };
+    item.points.push({ day, rate, volume });
+    items.set(itemId, item);
+  }
+  return { kind: "read", dayZero: first.dayZero, pivot: first.pivot, items: [...items.values()] };
+}
+
 /**
  * Opens a read-only view of the store for the site. `prepare: false` because the site connects
  * through Supabase's transaction-mode pooler, which does not support prepared statements.
@@ -136,6 +196,7 @@ export function connectReader(args: { databaseUrl: string }): LeagueReader {
   const sql = postgres(args.databaseUrl, { prepare: false, onnotice: () => {} });
   return {
     leagueReports: ({ realm }) => queryLeagueReports(sql, realm),
+    rankingInputs: (args) => queryRankingInputs(sql, args),
     close: () => sql.end(),
   };
 }
@@ -223,6 +284,7 @@ export function connectStore(args: { databaseUrl: string }): LeagueStore {
       }));
     },
     leagueReports: ({ realm }) => queryLeagueReports(sql, realm),
+    rankingInputs: (args) => queryRankingInputs(sql, args),
     async recordDayZero({ league, corePair, dayZero }) {
       await sql`
         update leagues
