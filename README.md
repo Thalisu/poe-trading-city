@@ -19,3 +19,23 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+
+## One-time setup
+
+Do this once when you set the repository up.
+
+1. Add the `CLAUDE_CODE_OAUTH_TOKEN` repository Actions secret. Make the token with `claude setup-token`. If you leave it empty, the next feature pull request shows "AI review gate COULD NOT RUN" and names the secret.
+2. Apply the versioned rulesets (`.github/rulesets/`) and the repository settings (`.github/repository-settings.json`):
+
+   ```bash
+   GITHUB_TOKEN=<admin token> GITHUB_REPOSITORY=<owner>/<repo> pnpm rulesets:apply
+   ```
+
+   It prints one line per ruleset and one for the settings (created, updated or unchanged), and it asks no confirmation. It stops and names the cause when the token is missing or lacks admin rights. It also names any active ruleset that has no versioned file, so you can version or delete it by hand. Re-run it after a merged rule change.
+
+3. In Vercel's project settings, set the production branch to `production`, so `development` deploys previews only.
+4. After the first apply, check by hand:
+   - A pull request from a feature branch into `production` is refused by the source guard.
+   - `development` offers squash merge only.
+   - `production` offers merge commit only.
+   - A direct push to `production` from another account is refused.
