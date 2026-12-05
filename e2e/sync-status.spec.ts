@@ -1,10 +1,12 @@
 import { systemClock } from "@/lib/clock";
+import type { IsoDay, ItemId } from "@/lib/economy/types";
 import { connectReader } from "@/lib/store/league-store";
 import {
   dataVersionSchema,
   syncStatusAnswerSchema,
   syncStatusPath,
   type DataAge,
+  type HistoryStart,
   type LeagueItems,
 } from "@/lib/sync-status/contract";
 import { readSyncStatus } from "@/lib/sync-status/sync-status";
@@ -93,6 +95,36 @@ test("a poll answers newer data as available for the version the page read befor
   } finally {
     await reader.close();
   }
+});
+
+test("a poll answers a league whose Core pair is not read yet and a league still awaiting its Day 0 as waiting for day zero, and a league with a Day 0 as started", async ({
+  request,
+  seedLeague,
+}) => {
+  const corePair = { primary: "divine" as ItemId, secondary: "chaos" as ItemId };
+  const coreUnread = await seedLeague(leagueWithItems({ realm: "poe2", listed: 3, synced: 0, start: { kind: "unread" } }));
+  const dayZeroAwaited = await seedLeague(
+    leagueWithItems({ realm: "poe2", listed: 3, synced: 0, start: { kind: "awaiting-day-zero", corePair } }),
+  );
+  const started = await seedLeague(
+    leagueWithItems({
+      realm: "poe2",
+      listed: 3,
+      synced: 3,
+      start: { kind: "known", corePair, dayZero: "2026-11-14" as IsoDay },
+    }),
+  );
+
+  const response = await request.get(syncStatusPath({ realm: "poe2", shown: dataVersionSchema.parse("version-the-page-shows") }));
+
+  expect(response.status()).toBe(200);
+  const { leagues } = syncStatusAnswerSchema.parse(await response.json());
+  const historyByLeague = new Map<string, HistoryStart>(
+    leagues.kind === "some" ? leagues.leagues.map(({ league, history }) => [league, history]) : [],
+  );
+  expect(historyByLeague.get(coreUnread.name)).toEqual({ kind: "waiting-for-day-zero" });
+  expect(historyByLeague.get(dayZeroAwaited.name)).toEqual({ kind: "waiting-for-day-zero" });
+  expect(historyByLeague.get(started.name)).toEqual({ kind: "started" });
 });
 
 test("a poll for a Realm with no League stored answers that there are no leagues yet", async ({ request }) => {

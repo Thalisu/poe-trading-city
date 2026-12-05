@@ -13,10 +13,15 @@ export async function insertLeague(seed: LeagueSeed): Promise<void> {
     listed,
     history_synced_at: historySynced ? new Date() : null,
   }));
+  const corePair = seed.start.kind === "unread" ? null : seed.start.corePair;
+  const dayZero = seed.start.kind === "known" ? seed.start.dayZero : null;
   await localDatabase().begin(async (tx) => {
     await tx`
-      insert into leagues (realm, name, standing, data_changed_at)
-      values (${seed.realm}, ${seed.name}, ${seed.standing}, ${seed.dataChangedAt})
+      insert into leagues (realm, name, standing, data_changed_at, core_primary, core_secondary, day_zero)
+      values (
+        ${seed.realm}, ${seed.name}, ${seed.standing}, ${seed.dataChangedAt},
+        ${corePair?.primary ?? null}, ${corePair?.secondary ?? null}, ${dayZero}
+      )
     `;
     if (items.length > 0) {
       await tx`
