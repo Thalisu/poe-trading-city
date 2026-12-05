@@ -409,3 +409,29 @@ test('bounds "Up to day" from League day 1 to the last League day of the longest
     await store.close();
   }
 });
+
+test('moves "Rank by" to the first League still selected, in listing order, when the "Rank by" League is unchecked', async () => {
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await syncBothRealms(store);
+
+    const selection = await readSelection({
+      reader,
+      params: { realm: "poe1", league: ["Covens", "Affliction", "Mirage"], rankBy: "Covens" },
+    });
+    expect(selection.query.leagues).toEqual({ kind: "some", rankBy: "Covens", others: ["Affliction", "Mirage"] });
+    expect(selection.leagues.ended.map(({ name }) => name)).toEqual(["Mirage", "Affliction"]);
+    if (selection.query.leagues.kind !== "some") throw new Error("expected Leagues to be selected");
+
+    const unchecked = await readSelection({
+      reader,
+      params: addressParams(selectionHref({ selection, change: { kind: "uncheck", league: selection.query.leagues.rankBy } })),
+    });
+
+    expect(unchecked.query.leagues).toEqual({ kind: "some", rankBy: "Mirage", others: ["Affliction"] });
+  } finally {
+    await reader.close();
+    await store.close();
+  }
+});

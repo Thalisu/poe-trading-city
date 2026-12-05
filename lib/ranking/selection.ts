@@ -213,7 +213,9 @@ export function selectionHref({ selection, change }: { selection: RankingSelecti
       break;
     case "uncheck":
       names = current.filter((name) => name !== change.league);
-      if (rankBy === change.league) rankBy = undefined;
+      if (rankBy === change.league) {
+        rankBy = [...selection.leagues.current, ...selection.leagues.ended].find(({ name }) => names.includes(name))?.name;
+      }
       break;
     case "rank-by":
       names = [change.league, ...current.filter((name) => name !== change.league)];
