@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useOptimistic, useTransition, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useEffectEvent, useOptimistic, useRef, useState, useTransition, type KeyboardEvent, type MouseEvent } from "react";
 import type { ItemId } from "@/lib/economy/types";
 import type { LeagueReach, RankedRow } from "@/lib/ranking/contract";
 import { selectionHref, type RankingSelection } from "@/lib/ranking/selection";
@@ -30,15 +30,37 @@ export function RankingWorkspace(props: {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [open, setOpen] = useOptimistic<ItemId | undefined>(comparison?.item.itemId);
+  const [last, setLast] = useState<ItemId | undefined>(open);
+  const tables = useRef<HTMLDivElement>(null);
   const others = query.leagues.kind === "some" ? query.leagues.others : [];
-  const tabStop = open ?? risers[0]?.item.itemId ?? fallers[0]?.item.itemId;
+  const tabStop = open ?? last ?? risers[0]?.item.itemId ?? fallers[0]?.item.itemId;
 
   const select = (item: ItemId | undefined) => {
+    if (item !== undefined) setLast(item);
     startTransition(() => {
       setOpen(item);
       router.push(selectionHref({ selection, change: item === undefined ? { kind: "close" } : { kind: "open", item } }), { scroll: false });
     });
   };
+
+  /** Closes the panel and hands focus back to the row it compared, so the arrow keys carry on from there. */
+  const close = () => {
+    if (open === undefined) return;
+    tables.current?.querySelector<HTMLElement>(`tr[data-item="${CSS.escape(open)}"]`)?.focus();
+    select(undefined);
+  };
+
+  const onEscape = useEffectEvent((event: globalThis.KeyboardEvent) => {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    if (document.querySelector(":popover-open") !== null) return;
+    close();
+  });
+
+  useEffect(() => {
+    if (open === undefined) return;
+    document.addEventListener("keydown", onEscape);
+    return () => document.removeEventListener("keydown", onEscape);
+  }, [open]);
 
   const onClick = (event: MouseEvent<HTMLDivElement>) => {
     const item = rowItem(event.target);
@@ -80,7 +102,7 @@ export function RankingWorkspace(props: {
 
   return (
     <div className={open === undefined ? "workspace" : "workspace workspace-open"}>
-      <div className="tables" id="ranking-tables" role="tabpanel" aria-labelledby="rank-by-active" onClick={onClick} onKeyDown={onKeyDown}>
+      <div ref={tables} className="tables" id="ranking-tables" role="tabpanel" aria-labelledby="rank-by-active" onClick={onClick} onKeyDown={onKeyDown}>
         {table("risers", risers)}
         {table("fallers", fallers)}
       </div>
@@ -92,7 +114,7 @@ export function RankingWorkspace(props: {
           upTo={query.upTo}
           base={query.base}
           busy={pending && open !== comparison.item.itemId}
-          onClose={() => select(undefined)}
+          onClose={close}
         />
       )}
     </div>
