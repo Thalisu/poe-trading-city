@@ -87,3 +87,17 @@ test("a run started from an environment whose DATABASE_URL points at the store s
   expect(mostBackendsDuringRun).toBeGreaterThan(0);
   expect(await backendsNamed(applicationName)).toBe(0);
 });
+
+test.each([
+  { case: "missing", env: {} },
+  { case: "not a URL", env: { DATABASE_URL: "not-a-url" } },
+])(
+  "a run started with DATABASE_URL $case fails with an error naming DATABASE_URL before any request reaches poe.ninja",
+  async ({ env }) => {
+    const clock = fakeClock();
+    const poeNinja = fakePoeNinjaFetch({ scenario: {}, clock });
+
+    await expect(runSync({ env, fetch: poeNinja.fetch, clock })).rejects.toThrow(/DATABASE_URL/);
+    expect(poeNinja.requests).toEqual([]);
+  },
+);
