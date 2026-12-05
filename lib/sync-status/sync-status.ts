@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { Clock } from "@/lib/clock";
 import type { Realm } from "@/lib/economy/types";
 import type { LeagueReport, LeagueStore } from "@/lib/store/league-store";
-import { syncStatusQuerySchema, type DataAge, type DataVersion, type HistoryStart, type LeagueItems, type Leagues } from "./contract";
+import { syncStatusQuerySchema, type DataAge, type DataVersion, type HistoryStart, type LeagueItems, type Leagues, type NewerData } from "./contract";
 
 export type SyncStatus = { readonly version: DataVersion; readonly leagues: Leagues };
 
@@ -74,6 +74,7 @@ export async function respondSyncStatus(args: {
     shown: searchParams.get("shown"),
   });
   if (!query.success) return Response.json({ error: "invalid query" }, { status: 400 });
-  const { leagues } = await readSyncStatus({ reader: args.reader, clock: args.clock, realm: query.data.realm });
-  return Response.json({ leagues }, { headers: { "cache-control": "no-store" } });
+  const { version, leagues } = await readSyncStatus({ reader: args.reader, clock: args.clock, realm: query.data.realm });
+  const newerData: NewerData = version === query.data.shown ? { kind: "none" } : { kind: "available" };
+  return Response.json({ leagues, newerData }, { headers: { "cache-control": "no-store" } });
 }

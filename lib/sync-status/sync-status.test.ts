@@ -4,7 +4,7 @@ import { syncStatusAnswerSchema, syncStatusPath } from "@/lib/sync-status/contra
 import { readSyncStatus, respondSyncStatus } from "@/lib/sync-status/sync-status";
 import { REALM_TYPES } from "@/lib/economy/realms";
 import { PoeNinjaError } from "@/lib/poe-ninja/client";
-import { syncRealms } from "@/lib/sync/sync-realms";
+import { REFRESH_INTERVAL_MS, syncRealms } from "@/lib/sync/sync-realms";
 import { connectReader, connectStore } from "@/lib/store/league-store";
 import { indexStateLeague, leagueEconomy, type PoeNinjaScenario, type Realm } from "@/test/factories/poe-ninja";
 import { fakeClock } from "@/test/mocks/clock";
@@ -243,6 +243,52 @@ test("a poll answers each league's data age as the time on the clock since its d
     const ageAnswered = Object.fromEntries(answer.leagues.leagues.map((entry) => [entry.league, entry.age]));
     expect(ageAnswered.Covens).toEqual({ kind: "aged", ms: clock.now() - covensLastUpdated.at.getTime() });
     expect(ageAnswered.Necropolis).toEqual({ kind: "none" });
+  } finally {
+    await reader.close();
+    await store.close();
+  }
+});
+
+test("a poll answers newer data available when the store's data changed since the version the page shows, and none when it did not, a refresh answered entirely 304 included", async () => {
+  const realm: Realm = "poe2";
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Dawn")],
+        oldEconomyLeagues: [],
+        buildLeagues: [],
+      },
+      economies: { Dawn: leagueEconomy(realm, REALM_TYPES[realm]) },
+    },
+  };
+
+  const clock = fakeClock();
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  const poll = async (shown: Awaited<ReturnType<typeof readSyncStatus>>["version"]) => {
+    const response = await respondSyncStatus({
+      request: new Request(new URL(syncStatusPath({ realm, shown }), "http://localhost")),
+      reader,
+      clock,
+    });
+    expect(response.status).toBe(200);
+    return syncStatusAnswerSchema.parse(await response.json());
+  };
+  try {
+    const { version: shownBeforeSync } = await readSyncStatus({ reader, clock, realm });
+    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock, etags: true }).fetch, clock, store });
+
+    expect(await poll(shownBeforeSync)).toMatchObject({ newerData: { kind: "available" } });
+
+    const { version: shownAfterSync } = await readSyncStatus({ reader, clock, realm });
+    expect(await poll(shownAfterSync)).toMatchObject({ newerData: { kind: "none" } });
+
+    await clock.sleep(REFRESH_INTERVAL_MS);
+    const refresh = fakePoeNinjaFetch({ scenario, clock, etags: true });
+    await syncRealms({ realms: [realm], fetch: refresh.fetch, clock, store });
+    expect(refresh.requests.length).toBeGreaterThan(0);
+
+    expect(await poll(shownAfterSync)).toMatchObject({ newerData: { kind: "none" } });
   } finally {
     await reader.close();
     await store.close();

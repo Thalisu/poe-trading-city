@@ -54,8 +54,16 @@ const leaguesSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("some"), leagues: z.tuple([leagueStatusSchema], leagueStatusSchema) }),
 ]);
 
+const newerDataSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("none") }),
+  z.object({ kind: z.literal("available") }),
+]);
+
+/** Whether the store holds newer data than the page shows; "available" means the store's version differs from the one the page sent. */
+export type NewerData = z.infer<typeof newerDataSchema>;
+
 /** The answer of a sync status poll. */
-export const syncStatusAnswerSchema = z.object({ leagues: leaguesSchema });
+export const syncStatusAnswerSchema = z.object({ leagues: leaguesSchema, newerData: newerDataSchema });
 export type SyncStatusAnswer = z.infer<typeof syncStatusAnswerSchema>;
 export type Leagues = SyncStatusAnswer["leagues"];
 export type LeagueStatus = z.infer<typeof leagueStatusSchema>;
