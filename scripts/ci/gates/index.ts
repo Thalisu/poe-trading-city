@@ -16,6 +16,9 @@ export const GATES: { readonly [K in GateId]: Gate<K> } = {
   "pr-title": prTitle,
   format,
   lint,
+  typecheck,
+  "dead-code": deadCode,
+  duplication,
 };
 
 export function isGateId(value: string): value is GateId {
