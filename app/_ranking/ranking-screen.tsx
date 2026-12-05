@@ -1,10 +1,14 @@
+import { readComparison } from "@/lib/ranking/comparison";
+import type { ItemId } from "@/lib/economy/types";
+import type { ComparisonAnswer, RankingAnswer } from "@/lib/ranking/contract";
 import { readRanking } from "@/lib/ranking/ranking";
 import { checkedLeagues, readSelection, type AddressParams } from "@/lib/ranking/selection";
 import { siteReader } from "@/lib/store/site-reader";
 import { ControlsBar } from "./controls-bar";
 import { baseUnsyncedNote, LEAGUE_PICKER_ID, typeLabel } from "./format";
 import { RankByTabs } from "./rank-by-tabs";
-import { RankingTable } from "./ranking-table";
+import type { Compared } from "./overview-panel";
+import { RankingWorkspace } from "./ranking-workspace";
 
 export async function RankingScreen(props: { searchParams: Promise<AddressParams> }) {
   const reader = siteReader();
@@ -12,6 +16,7 @@ export async function RankingScreen(props: { searchParams: Promise<AddressParams
   const { query } = selection;
   const selected = checkedLeagues(selection);
   const answer = await readRanking({ reader, query });
+  const comparison = await compareOpenItem({ answer, item: selection.item, read: (item) => readComparison({ reader, query, item }) });
 
   return (
     <>
@@ -25,10 +30,13 @@ export async function RankingScreen(props: { searchParams: Promise<AddressParams
         />
       ) : null}
       {answer.kind === "ranked" && query.leagues.kind === "some" ? (
-        <div className="tables" id="ranking-tables" role="tabpanel" aria-labelledby="rank-by-active">
-          <RankingTable table="risers" rows={answer.risers} upTo={query.upTo} others={query.leagues.others} reaches={answer.leagues} base={query.base} />
-          <RankingTable table="fallers" rows={answer.fallers} upTo={query.upTo} others={query.leagues.others} reaches={answer.leagues} base={query.base} />
-        </div>
+        <RankingWorkspace
+          selection={selection}
+          risers={answer.risers}
+          fallers={answer.fallers}
+          reaches={answer.leagues}
+          comparison={comparison}
+        />
       ) : answer.kind === "none-synced" ? (
         <div className="empty" id="ranking-tables" role="tabpanel" aria-labelledby="rank-by-active">
           <p className="empty-title">
@@ -51,4 +59,18 @@ export async function RankingScreen(props: { searchParams: Promise<AddressParams
       )}
     </>
   );
+}
+
+/** The overview of the address's item, only while that item is a visible row of the ranking; otherwise the panel stays closed. */
+async function compareOpenItem(args: {
+  answer: RankingAnswer;
+  item: ItemId | undefined;
+  read: (item: ItemId) => Promise<ComparisonAnswer>;
+}): Promise<Compared | null> {
+  const { answer, item, read } = args;
+  if (item === undefined || answer.kind !== "ranked") return null;
+  const visible = [...answer.risers, ...answer.fallers].some((row) => row.item.itemId === item);
+  if (!visible) return null;
+  const comparison = await read(item);
+  return comparison.kind === "compared" ? comparison : null;
 }

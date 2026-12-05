@@ -32,3 +32,10 @@ const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFra
 export function formatVolume(volume: number): string {
   return compact.format(volume);
 }
+
+const rate = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 4 });
+
+/** A rate in the Base currency, to four significant digits: "0.4213", "1,284". */
+export function formatRate(value: number): string {
+  return rate.format(value);
+}

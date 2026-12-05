@@ -1,5 +1,5 @@
 import type { BaseCurrency } from "@/lib/economy/conversion";
-import type { LeagueName } from "@/lib/economy/types";
+import type { ItemId, LeagueName } from "@/lib/economy/types";
 import type { LeagueReach, RankedRow, Table } from "@/lib/ranking/contract";
 import { BASE_LABELS, formatChange, formatVolume } from "./format";
 import { ItemIcon } from "./item-icon";
@@ -15,8 +15,12 @@ export function RankingTable(props: {
   others: readonly LeagueName[];
   reaches: readonly LeagueReach[];
   base: BaseCurrency;
+  /** The row the overview panel compares, highlighted; none while the panel is closed. */
+  selected: ItemId | undefined;
+  /** The one row Tab reaches across both tables; arrow keys move from there. */
+  tabStop: ItemId | undefined;
 }) {
-  const { table, rows, upTo, others, reaches, base } = props;
+  const { table, rows, upTo, others, reaches, base, selected, tabStop } = props;
   const reachOf = (league: LeagueName) => reaches.find((entry) => entry.league === league)?.reach;
   const titleId = `${table}-title`;
   return (
@@ -55,7 +59,13 @@ export function RankingTable(props: {
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr key={row.item.itemId} className={row.mark.kind === "low" ? "row-low" : undefined}>
+              <tr
+                key={row.item.itemId}
+                className={row.mark.kind === "low" ? "row row-low" : "row"}
+                data-item={row.item.itemId}
+                aria-selected={row.item.itemId === selected}
+                tabIndex={row.item.itemId === tabStop ? 0 : -1}
+              >
                 <td className="col-rank num">{row.rank}</td>
                 <th scope="row" className="col-item">
                   <span className="item">

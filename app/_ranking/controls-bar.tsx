@@ -14,7 +14,7 @@ import {
 } from "@/lib/ranking/selection";
 import { BASE_LABELS, LEAGUE_PICKER_ID, REALM_LABELS, typeLabel } from "./format";
 
-type ShownChange = Exclude<SelectionChange, { kind: "realm" }>;
+type ShownChange = Exclude<SelectionChange, { kind: "realm" | "open" | "close" }>;
 
 /** The selection as the controls show it once `change` lands; only a Realm switch needs the Realm's Leagues and waits for the server. */
 function applyShown(selection: RankingSelection, change: ShownChange): RankingSelection {

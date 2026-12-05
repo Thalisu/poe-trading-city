@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { BaseCurrency } from "@/lib/economy/conversion";
 import { REALM_TYPES, type EconomyType } from "@/lib/economy/realms";
-import { leagueDay, volume, type LeagueDay, type LeagueName, type Realm, type Volume } from "@/lib/economy/types";
+import { leagueDay, volume, type ItemId, type LeagueDay, type LeagueName, type Realm, type Volume } from "@/lib/economy/types";
 import type { RankingQuery, Selection } from "@/lib/ranking/contract";
 import type { LeagueReport, LeagueStore } from "@/lib/store/league-store";
 
@@ -23,6 +23,8 @@ export type RankingSelection = {
   readonly types: readonly EconomyType[];
   readonly leagues: LeagueGroups;
   readonly upToRange: UpToRange;
+  /** The item the overview panel compares, as the address names it; the panel opens only while it is a visible row. */
+  readonly item: ItemId | undefined;
 };
 
 export const DEFAULT_UP_TO: LeagueDay = leagueDay(3);
@@ -95,7 +97,9 @@ export type SelectionChange =
   | { readonly kind: "uncheck"; readonly league: LeagueName }
   | { readonly kind: "up-to"; readonly day: LeagueDay }
   | { readonly kind: "rank-by"; readonly league: LeagueName }
-  | { readonly kind: "low-volume"; readonly lowVolume: RankingQuery["lowVolume"] };
+  | { readonly kind: "low-volume"; readonly lowVolume: RankingQuery["lowVolume"] }
+  | { readonly kind: "open"; readonly item: ItemId }
+  | { readonly kind: "close" };
 
 const firstOf = (value: unknown): unknown => (Array.isArray(value) ? value[0] : value);
 
@@ -115,6 +119,7 @@ const addressSchema = z.object({
       .catch(DEFAULT_UP_TO),
   ),
   lowVolume: z.preprocess(firstOf, z.enum(["hidden", "shown"]).catch("hidden")),
+  item: z.preprocess(firstOf, z.string().min(1).optional().catch(undefined)),
 });
 
 function readLeagues({
@@ -179,6 +184,7 @@ export async function readSelection({
     types,
     leagues: { current: choicesOf("current"), ended: choicesOf("ended") },
     upToRange: { first, last },
+    item: address.item as ItemId | undefined,
   };
 }
 
@@ -238,6 +244,7 @@ export function selectionHref({ selection, change }: { selection: RankingSelecti
   let names = selectedNames(query);
   let rankBy = query.leagues.kind === "some" ? query.leagues.rankBy : undefined;
   let writesLeagues = true;
+  let item: ItemId | undefined;
   switch (change.kind) {
     case "realm":
       realm = change.realm;
@@ -260,6 +267,11 @@ export function selectionHref({ selection, change }: { selection: RankingSelecti
     case "rank-by":
       ({ names, rankBy } = leaguesAfter(selection, change));
       break;
+    case "open":
+      item = change.item;
+      break;
+    case "close":
+      break;
     default: {
       const _exhaustive: never = change;
       return _exhaustive;
@@ -273,5 +285,6 @@ export function selectionHref({ selection, change }: { selection: RankingSelecti
   }
   search.set("upTo", String(upTo));
   search.set("lowVolume", lowVolume);
+  if (item !== undefined) search.set("item", item);
   return `?${search}`;
 }

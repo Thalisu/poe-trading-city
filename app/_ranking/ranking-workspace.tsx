@@ -1,0 +1,81 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useOptimistic, useTransition, type MouseEvent } from "react";
+import type { ItemId } from "@/lib/economy/types";
+import type { LeagueReach, RankedRow } from "@/lib/ranking/contract";
+import { selectionHref, type RankingSelection } from "@/lib/ranking/selection";
+import { OverviewPanel, type Compared } from "./overview-panel";
+import { RankingTable } from "./ranking-table";
+
+function rowItem(target: EventTarget | null): ItemId | undefined {
+  if (!(target instanceof Element)) return undefined;
+  const row = target.closest<HTMLElement>("tr[data-item]");
+  return (row?.dataset.item as ItemId | undefined) ?? undefined;
+}
+
+/**
+ * Risers and Fallers, and the overview panel of the clicked row beside them. The open item lives in the address, so the
+ * panel survives a refresh; the tables stack into a narrower column at once while the comparison loads.
+ */
+export function RankingWorkspace(props: {
+  selection: RankingSelection;
+  risers: readonly RankedRow[];
+  fallers: readonly RankedRow[];
+  reaches: readonly LeagueReach[];
+  comparison: Compared | null;
+}) {
+  const { selection, risers, fallers, reaches, comparison } = props;
+  const { query } = selection;
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [open, setOpen] = useOptimistic<ItemId | undefined>(comparison?.item.itemId);
+  const others = query.leagues.kind === "some" ? query.leagues.others : [];
+  const tabStop = open ?? risers[0]?.item.itemId ?? fallers[0]?.item.itemId;
+
+  const select = (item: ItemId | undefined) => {
+    startTransition(() => {
+      setOpen(item);
+      router.push(selectionHref({ selection, change: item === undefined ? { kind: "close" } : { kind: "open", item } }), { scroll: false });
+    });
+  };
+
+  const onClick = (event: MouseEvent<HTMLDivElement>) => {
+    const item = rowItem(event.target);
+    if (item === undefined || item === open) return;
+    select(item);
+  };
+
+  const table = (name: "risers" | "fallers", rows: readonly RankedRow[]) => (
+    <RankingTable
+      table={name}
+      rows={rows}
+      upTo={query.upTo}
+      others={others}
+      reaches={reaches}
+      base={query.base}
+      selected={open}
+      tabStop={tabStop}
+    />
+  );
+
+  return (
+    <div className={open === undefined ? "workspace" : "workspace workspace-open"}>
+      <div className="tables" id="ranking-tables" role="tabpanel" aria-labelledby="rank-by-active" onClick={onClick}>
+        {table("risers", risers)}
+        {table("fallers", fallers)}
+      </div>
+      {open === undefined ? null : comparison === null ? (
+        <aside className="overview overview-loading" aria-busy="true" aria-label="Loading the overview" />
+      ) : (
+        <OverviewPanel
+          comparison={comparison}
+          upTo={query.upTo}
+          base={query.base}
+          busy={pending && open !== comparison.item.itemId}
+          onClose={() => select(undefined)}
+        />
+      )}
+    </div>
+  );
+}
