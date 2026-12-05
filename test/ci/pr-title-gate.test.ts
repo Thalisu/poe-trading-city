@@ -83,3 +83,57 @@ test(
   },
   60_000,
 );
+
+const cannotRunPrefix = "PR title gate COULD NOT RUN: ";
+
+test(
+  "cannot run and exits 2, never passing, when no pull request title can be read from GITHUB_EVENT_PATH, naming what is missing",
+  async () => {
+    const tree = plantTree({
+      "not-json.json": "not json",
+      "empty-object.json": "{}\n",
+      "no-title.json": `${JSON.stringify({ pull_request: {} })}\n`,
+      "numeric-title.json": `${JSON.stringify({ pull_request: { title: 42 } })}\n`,
+    });
+    const at = (name: string) => join(tree, name);
+    const cases: { name: string; env: Record<string, string>; cause: unknown }[] = [
+      { name: "unset", env: {}, cause: "GITHUB_EVENT_PATH is not set" },
+      { name: "empty", env: { GITHUB_EVENT_PATH: "" }, cause: "GITHUB_EVENT_PATH is not set" },
+      {
+        name: "missing file",
+        env: { GITHUB_EVENT_PATH: at("absent.json") },
+        cause: expect.stringContaining(at("absent.json")),
+      },
+      {
+        name: "not JSON",
+        env: { GITHUB_EVENT_PATH: at("not-json.json") },
+        cause: expect.stringContaining(at("not-json.json")),
+      },
+      ...["empty-object.json", "no-title.json", "numeric-title.json"].map((file) => ({
+        name: file,
+        env: { GITHUB_EVENT_PATH: at(file) },
+        cause: `${at(file)} carries no pull_request.title`,
+      })),
+    ];
+
+    const results = await Promise.all(
+      cases.map(async ({ name, env }) => {
+        const { code, lines } = await runGateCli({ id: "pr-title", tree, env });
+        const lastLine = lines.at(-1) ?? "";
+        return {
+          name,
+          code,
+          cause: lastLine.startsWith(cannotRunPrefix)
+            ? lastLine.slice(cannotRunPrefix.length)
+            : { lastLineWithoutPrefix: lastLine },
+          passedLines: lines.filter((line) => line.includes("PASSED")),
+        };
+      }),
+    );
+
+    expect(results).toEqual(
+      cases.map(({ name, cause }) => ({ name, code: 2, cause, passedLines: [] })),
+    );
+  },
+  60_000,
+);
