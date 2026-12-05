@@ -1,0 +1,60 @@
+import { BASE_CURRENCY_ITEMS, toBaseCurrency } from "@/lib/economy/conversion";
+import { type ItemId, type LeagueName, type Rate, leagueDay } from "@/lib/economy/types";
+import type { ComparedPoint, ComparisonAnswer, Index, LeagueComparison, RankingQuery } from "@/lib/ranking/contract";
+import { leagueDayOf } from "@/lib/ranking/league-tables";
+import type { LeagueStore, RankingInputs } from "@/lib/store/league-store";
+
+/** Compares one item of the ranked type across every selected League over the query's Window, reading the store only. */
+export async function readComparison(args: {
+  reader: Pick<LeagueStore, "rankingInputs">;
+  query: RankingQuery;
+  item: ItemId;
+}): Promise<ComparisonAnswer> {
+  const { query, reader, item } = args;
+  const { leagues } = query;
+  switch (leagues.kind) {
+    case "none":
+      return { kind: "nothing-selected" };
+    case "some": {
+      const names = [leagues.rankBy, ...leagues.others];
+      const inputs = await Promise.all(
+        names.map((league) =>
+          reader.rankingInputs({
+            league: { realm: query.realm, name: league },
+            type: query.type,
+            throughDay: query.upTo,
+            base: BASE_CURRENCY_ITEMS[query.base],
+          }),
+        ),
+      );
+      const [first, ...rest] = names.map((league, index) => compareLeague(league, inputs[index], item, query));
+      if (first === undefined) throw new RangeError("A selection holds at least one League");
+      return {
+        kind: "compared",
+        item: { itemId: item, name: first.name },
+        leagues: [first.comparison, ...rest.map(({ comparison }) => comparison)],
+      };
+    }
+  }
+}
+
+function compareLeague(
+  league: LeagueName,
+  inputs: RankingInputs | undefined,
+  item: ItemId,
+  query: RankingQuery,
+): { name: string; comparison: LeagueComparison } {
+  if (inputs === undefined || inputs.kind === "unstarted") throw new Error(`League ${league} has not started`);
+  const history = inputs.items.find((candidate) => candidate.itemId === item);
+  if (history === undefined) throw new Error(`Item ${item} has no data in League ${league}`);
+  const points = toBaseCurrency({ item: history.points, base: inputs.base });
+  const rateByDay = new Map(points.map((point) => [leagueDayOf(inputs.dayZero, point.day), point.rate]));
+  const anchor = points[0]?.rate;
+  if (anchor === undefined) throw new Error(`Item ${item} has no data in League ${league}`);
+  const series = Array.from({ length: query.upTo + 1 }, (_, offset): ComparedPoint => {
+    const day = leagueDay(offset);
+    const rate: Rate | undefined = rateByDay.get(day);
+    return rate === undefined ? { kind: "no-data", day } : { kind: "rate", day, rate, index: ((rate / anchor) * 100) as Index };
+  });
+  return { name: history.name, comparison: { kind: "traded", league, dayZero: inputs.dayZero, series } };
+}

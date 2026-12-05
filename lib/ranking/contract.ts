@@ -1,6 +1,6 @@
 import type { BaseCurrency } from "@/lib/economy/conversion";
 import type { EconomyType } from "@/lib/economy/realms";
-import type { Brand, ItemId, LeagueDay, LeagueName, Rate, Realm, Volume } from "@/lib/economy/types";
+import type { Brand, IsoDay, ItemId, LeagueDay, LeagueName, Rate, Realm, Volume } from "@/lib/economy/types";
 
 /** The "Rank by" League is held apart from the others, so it is always one of the selected Leagues. */
 export type Selection =
@@ -68,4 +68,26 @@ export type RankingAnswer =
       readonly leagues: readonly [LeagueReach, ...LeagueReach[]];
       readonly risers: readonly RankedRow[];
       readonly fallers: readonly RankedRow[];
+    };
+
+/** Rate over the rate at the item's first data point inside the Window, times 100: 100 at that point. */
+export type Index = Brand<number, "Index">;
+
+export type ComparedPoint =
+  | { readonly kind: "no-data"; readonly day: LeagueDay }
+  | { readonly kind: "rate"; readonly day: LeagueDay; readonly rate: Rate; readonly index: Index };
+
+export type LeagueComparison = {
+  readonly kind: "traded";
+  readonly league: LeagueName;
+  readonly dayZero: IsoDay;
+  readonly series: readonly ComparedPoint[];
+};
+
+export type ComparisonAnswer =
+  | { readonly kind: "nothing-selected" }
+  | {
+      readonly kind: "compared";
+      readonly item: { readonly itemId: ItemId; readonly name: string };
+      readonly leagues: readonly [LeagueComparison, ...LeagueComparison[]];
     };
