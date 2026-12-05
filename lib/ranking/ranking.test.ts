@@ -168,3 +168,61 @@ test("splits the type's items into Risers and Fallers by Change over the Window,
     await store.close();
   }
 });
+
+test("answers an item's Change as its rate on League day N over its rate at its first data point in the Window, minus one, in the Base currency", async () => {
+  const realm: Realm = "poe2";
+  const type = "Runes";
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Dawn")],
+        oldEconomyLeagues: [],
+        buildLeagues: [],
+      },
+      economies: {
+        Dawn: {
+          ...leagueEconomy(realm, REALM_TYPES[realm], { days: 5 }),
+          ...typeEconomy(realm, type, {
+            days: 5,
+            dailyRatesByItem: {
+              "runes-first": [1, 2, 4, 3, 10],
+              "runes-second": [0.5, 0.4, 0.8, 0.7, 0.2],
+            },
+          }),
+        },
+      },
+    },
+  };
+
+  const clock = fakeClock();
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
+    const dawn = (await store.leagueStates({ realm })).find(({ league }) => league.name === "Dawn");
+    if (dawn === undefined) throw new Error("expected Dawn to be stored");
+
+    const answer = await readRanking({
+      reader,
+      query: {
+        realm,
+        base: "divine",
+        type,
+        leagues: { kind: "some", rankBy: dawn.league.name, others: [] },
+        upTo: leagueDay(3),
+        lowVolume: "shown",
+        volumeFloor: volume(0),
+      },
+    });
+
+    expect(answer.kind).toBe("ranked");
+    if (answer.kind !== "ranked") return;
+    const changeOf = (itemId: string) =>
+      [...answer.risers, ...answer.fallers].find(({ item }) => item.itemId === itemId)?.change;
+    expect(changeOf("runes-first")).toBeCloseTo(2);
+    expect(changeOf("runes-second")).toBeCloseTo(0.4);
+  } finally {
+    await reader.close();
+    await store.close();
+  }
+});
