@@ -178,3 +178,41 @@ test.each([
     expect(github.requests).toEqual([]);
   },
 );
+
+test("with a token that has no admin rights on the repository, rulesets:apply stops on one line naming the missing admin rights and applies nothing", async () => {
+  const github = await startFakeGitHub({
+    repository: "acme/trading-city",
+    routes: {
+      "GET /repos/acme/trading-city": {
+        json: {
+          full_name: "acme/trading-city",
+          permissions: { admin: false },
+          squash_merge_commit_title: "COMMIT_OR_PR_TITLE",
+          squash_merge_commit_message: "COMMIT_MESSAGES",
+          delete_branch_on_merge: false,
+        },
+      },
+      "GET /repos/acme/trading-city/rulesets": { json: [] },
+      "POST /repos/acme/trading-city/rulesets": {
+        status: 201,
+        json: { id: 1, name: "created" },
+      },
+      "PATCH /repos/acme/trading-city": {
+        json: { full_name: "acme/trading-city" },
+      },
+    },
+  });
+
+  const run = await runRulesetsApply({
+    tree: atRepositoryRoot(""),
+    env: github.env,
+  });
+
+  expect(run.lines).toEqual([
+    "rulesets:apply stopped: the token has no admin rights on acme/trading-city",
+  ]);
+  expect(run.code).toBe(1);
+  expect(github.requests.filter((request) => request.method !== "GET")).toEqual(
+    [],
+  );
+});

@@ -109,6 +109,15 @@ async function applyRules({
 }): Promise<ApplyOutcome> {
   try {
     const repository = await githubJson({ target, path: "" });
+    if (
+      !isRecord(repository) ||
+      !isRecord(repository.permissions) ||
+      repository.permissions.admin !== true
+    )
+      return {
+        kind: "stopped",
+        cause: `the token has no admin rights on ${target.repository}`,
+      };
     const existing = await githubJsonPages({ target, path: "/rulesets" });
     const idsByName = new Map<string, number>();
     for (const item of existing) {
