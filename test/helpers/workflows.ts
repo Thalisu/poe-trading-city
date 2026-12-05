@@ -14,7 +14,12 @@ export type WorkflowJob = {
   steps?: WorkflowStep[];
 };
 
+export type WorkflowConcurrency =
+  | string
+  | { group?: string; "cancel-in-progress"?: unknown };
+
 export type Workflow = {
+  concurrency?: WorkflowConcurrency;
   on?: Record<string, { branches?: string[] } | null>;
   jobs?: Record<string, WorkflowJob>;
 };

@@ -39,3 +39,21 @@ test("runs unit tests on ubuntu-latest with pnpm and the .nvmrc Node for pull re
     runsPnpmTest: true,
   });
 });
+
+test("cancels the run still going on the old head when a new push lands on the same pull request or branch", () => {
+  const { concurrency } = readWorkflow("ci.yml");
+  const group =
+    typeof concurrency === "string" ? concurrency : (concurrency?.group ?? "");
+
+  expect({
+    cancelsInProgress:
+      typeof concurrency === "object" && concurrency["cancel-in-progress"],
+    keyedOnWorkflow: /\bgithub\.workflow\b/.test(group),
+    keyedOnPullRequestOrRef:
+      /\bgithub\.(ref|head_ref|event\.pull_request\.number)\b/.test(group),
+  }).toEqual({
+    cancelsInProgress: true,
+    keyedOnWorkflow: true,
+    keyedOnPullRequestOrRef: true,
+  });
+});
