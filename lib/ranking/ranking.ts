@@ -1,6 +1,6 @@
 import { BASE_CURRENCY_ITEMS, toBaseCurrency } from "@/lib/economy/conversion";
 import { type IsoDay, type LeagueDay, leagueDay, type Volume, volume } from "@/lib/economy/types";
-import type { Change, Rank, RankedRow, RankingAnswer, RankingQuery, SeriesPoint } from "@/lib/ranking/contract";
+import type { Change, Rank, Reach, RankedRow, RankingAnswer, RankingQuery, SeriesPoint } from "@/lib/ranking/contract";
 import type { LeagueStore, PivotHistory } from "@/lib/store/league-store";
 
 /** Ranks the type's items of the "Rank by" League by Change over the Window, with a rank chip per other selected League, reading the store only. */
@@ -35,12 +35,16 @@ export async function readRanking(args: {
       const byChange = rows.toSorted((a, b) => b.change - a.change);
       return {
         kind: "ranked",
-        leagues: [{ league: leagues.rankBy, reach: { kind: "full" } }],
+        leagues: [{ league: leagues.rankBy, reach: reachOf(leagueDayOf(inputs.dayZero, inputs.lastDay), query.upTo) }],
         risers: ranked(byChange.filter((row) => row.change >= 0)),
         fallers: ranked(byChange.filter((row) => row.change < 0).reverse()),
       };
     }
   }
+}
+
+function reachOf(last: LeagueDay, of: LeagueDay): Reach {
+  return last < of ? { kind: "capped", last, of } : { kind: "full" };
 }
 
 const MS_PER_DAY = 86_400_000;

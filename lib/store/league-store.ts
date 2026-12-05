@@ -64,6 +64,8 @@ export type RankingInputs =
       readonly kind: "read";
       readonly dayZero: IsoDay;
       readonly pivot: ItemId;
+      /** The latest day the store holds for the League, any item; Day 0 when it holds none. */
+      readonly lastDay: IsoDay;
       readonly base: BaseInPivot;
       /** The type's items with at least one point; empty when none are synced. */
       readonly items: readonly PivotHistory[];
@@ -162,6 +164,7 @@ async function queryRankingInputs(
     {
       pivot: ItemId | null;
       dayZero: IsoDay | null;
+      lastDay: IsoDay | null;
       itemId: ItemId | null;
       name: string | null;
       day: IsoDay | null;
@@ -171,6 +174,8 @@ async function queryRankingInputs(
     }[]
   >`
     select l.core_primary as pivot, to_char(l.day_zero, 'YYYY-MM-DD') as "dayZero",
+      (select to_char(coalesce(max(m.day), l.day_zero), 'YYYY-MM-DD') from item_history m
+        where m.realm = l.realm and m.league = l.name) as "lastDay",
       i.item_id as "itemId", i.name, to_char(h.day, 'YYYY-MM-DD') as day, h.rate, h.volume,
       (select coalesce(json_agg(json_build_object('day', to_char(b.day, 'YYYY-MM-DD'), 'rate', b.rate, 'volume', b.volume) order by b.day), '[]'::json)
         from item_history b
@@ -184,7 +189,7 @@ async function queryRankingInputs(
     order by i.item_id, h.day
   `;
   const first = rows[0];
-  if (first === undefined || first.pivot === null || first.dayZero === null) return { kind: "unstarted" };
+  if (first === undefined || first.pivot === null || first.dayZero === null || first.lastDay === null) return { kind: "unstarted" };
   const items = new Map<ItemId, { itemId: ItemId; name: string; points: HistoryPoint[] }>();
   for (const { itemId, name, day, rate, volume } of rows) {
     if (itemId === null || name === null || day === null || rate === null || volume === null) continue;
@@ -194,7 +199,7 @@ async function queryRankingInputs(
   }
   const baseInPivot: BaseInPivot =
     base === first.pivot ? { kind: "is-pivot" } : { kind: "rates", points: first.basePoints };
-  return { kind: "read", dayZero: first.dayZero, pivot: first.pivot, base: baseInPivot, items: [...items.values()] };
+  return { kind: "read", dayZero: first.dayZero, pivot: first.pivot, lastDay: first.lastDay, base: baseInPivot, items: [...items.values()] };
 }
 
 /**

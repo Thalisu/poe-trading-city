@@ -459,3 +459,74 @@ test("starts a late item's Change and sparkline at its first data point, answeri
     await store.close();
   }
 });
+
+test("ranks a Rank by League with fewer League days than N on its last League day and reports it as day {last} of {N}, and as full when it reaches N", async () => {
+  const realm: Realm = "poe2";
+  const type = "Runes";
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Dawn")],
+        oldEconomyLeagues: [],
+        buildLeagues: [],
+      },
+      economies: {
+        Dawn: {
+          ...leagueEconomy(realm, REALM_TYPES[realm], { days: 3 }),
+          ...typeEconomy(realm, type, {
+            days: 3,
+            dailyRatesByItem: {
+              "runes-first": [1, 2, 4],
+              "runes-second": [1, 1, 0.5],
+            },
+          }),
+        },
+      },
+    },
+  };
+
+  const clock = fakeClock();
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
+    const dawn = (await store.leagueStates({ realm })).find(({ league }) => league.name === "Dawn");
+    if (dawn === undefined) throw new Error("expected Dawn to be stored");
+
+    const rankingUpTo = async (day: number) => {
+      const answer = await readRanking({
+        reader,
+        query: {
+          realm,
+          base: "divine",
+          type,
+          leagues: { kind: "some", rankBy: dawn.league.name, others: [] },
+          upTo: leagueDay(day),
+          lowVolume: "shown",
+          volumeFloor: volume(0),
+        },
+      });
+      if (answer.kind !== "ranked") return answer;
+      const changeOf = (itemId: string) =>
+        [...answer.risers, ...answer.fallers].find(({ item }) => item.itemId === itemId)?.change;
+      return {
+        leagues: answer.leagues,
+        changes: { first: changeOf("runes-first"), second: changeOf("runes-second") },
+      };
+    };
+
+    expect({ young: await rankingUpTo(5), reached: await rankingUpTo(2) }).toEqual({
+      young: {
+        leagues: [{ league: "Dawn", reach: { kind: "capped", last: 2, of: 5 } }],
+        changes: { first: expect.closeTo(3), second: expect.closeTo(-0.5) },
+      },
+      reached: {
+        leagues: [{ league: "Dawn", reach: { kind: "full" } }],
+        changes: { first: expect.closeTo(3), second: expect.closeTo(-0.5) },
+      },
+    });
+  } finally {
+    await reader.close();
+    await store.close();
+  }
+});
