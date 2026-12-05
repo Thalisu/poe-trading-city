@@ -13,7 +13,9 @@ export type FakeGitHubOptions = {
   repository?: string;
   workflowFile?: string;
   branch?: string;
-  routes: Record<string, FakeGitHubResponse>;
+  routes:
+    | Record<string, FakeGitHubResponse>
+    | ((url: string) => Record<string, FakeGitHubResponse>);
 };
 
 export type FakeGitHub = {
@@ -43,7 +45,9 @@ const asResponses = (
  * `"GET <pathname>"` (the query string is ignored); any other request answers 404, and a request without
  * `Authorization: Bearer <env.GITHUB_TOKEN>` answers 401, as the real API does for a private repository.
  * Pass the routes alone as JSON bodies answered 200, or `{ routes }` with a status or raw bytes per answer. The
- * workflow the gate runs in is `.github/workflows/<workflowFile>` of `repository`, on `refs/heads/<branch>`.
+ * workflow the gate runs in is `.github/workflows/<workflowFile>` of `repository`, on `refs/heads/<branch>`. Pass
+ * `routes` as a function of the server's URL when an answer must link back to the server (an artifact's
+ * `archive_download_url`).
  */
 export async function startFakeGitHub(
   routes: FakeGitHubRoutes,
@@ -58,11 +62,12 @@ export async function startFakeGitHub(
     repository = "acme/trading-city",
     workflowFile = "ci.yml",
     branch = "feature",
-    routes,
+    routes: routesOrBuilder,
   }: FakeGitHubOptions = isOptions(input)
     ? input
     : { routes: asResponses(input) };
   const token = "fake-github-token";
+  let routes: Record<string, FakeGitHubResponse> = {};
   const server = createServer((request, response) => {
     if (request.headers.authorization !== `Bearer ${token}`) {
       response.writeHead(401, { "content-type": "application/json" });
@@ -100,6 +105,7 @@ export async function startFakeGitHub(
   if (address === null || typeof address === "string")
     throw new Error("fake GitHub is not on a TCP port");
   const url = `http://127.0.0.1:${address.port}`;
+  routes = typeof routesOrBuilder === "function" ? routesOrBuilder(url) : routesOrBuilder;
   return {
     url,
     env: {

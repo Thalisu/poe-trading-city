@@ -1,3 +1,5 @@
+import { strFromU8, unzipSync } from "fflate";
+
 import type { GateContext } from "../gates/types.ts";
 
 export type GithubTarget = {
@@ -36,4 +38,18 @@ export async function githubJson(request: {
     },
   });
   return response.json();
+}
+
+/** GETs a zip archive with the bearer token and returns the text of its `entry`; throws naming `url` and `entry` when absent. */
+export async function githubArchiveEntry(request: {
+  target: GithubTarget;
+  url: string;
+  entry: string;
+}): Promise<string> {
+  const { target, url, entry } = request;
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${target.token}` } });
+  const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
+  const bytes = files[entry];
+  if (bytes === undefined) throw new Error(`${url} has no entry ${entry}`);
+  return strFromU8(bytes);
 }
