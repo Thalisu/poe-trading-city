@@ -720,3 +720,86 @@ test("answers a chip for a League where the item trades under the Volume floor, 
     await store.close();
   }
 });
+
+test("reports another selected League with fewer League days than N as day {last} of {N}, and ranks the item there on that League's last League day for its chip", async () => {
+  const realm: Realm = "poe2";
+  const type = "Runes";
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Dawn")],
+        oldEconomyLeagues: [indexStateLeague(realm, "Ember")],
+        buildLeagues: [],
+      },
+      economies: {
+        Dawn: {
+          ...leagueEconomy(realm, REALM_TYPES[realm], { days: 5 }),
+          ...typeEconomy(realm, type, {
+            days: 5,
+            dailyRatesByItem: {
+              "runes-first": [1, 1, 1, 1, 2],
+              "runes-second": [1, 1, 1, 1, 0.5],
+            },
+          }),
+        },
+        Ember: {
+          ...leagueEconomy(realm, REALM_TYPES[realm], { days: 3 }),
+          ...typeEconomy(realm, type, {
+            days: 3,
+            dailyRatesByItem: {
+              "runes-first": [1, 3, 0.5],
+              "runes-second": [1, 0.5, 3],
+            },
+          }),
+        },
+      },
+    },
+  };
+
+  const clock = fakeClock();
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
+    const leagues = (await store.leagueStates({ realm })).map(({ league }) => league.name);
+    const [dawn, ember] = ["Dawn", "Ember"].map((name) => {
+      const stored = leagues.find((league) => league === name);
+      if (stored === undefined) throw new Error(`expected ${name} to be stored`);
+      return stored;
+    });
+    if (dawn === undefined || ember === undefined) throw new Error("expected two leagues");
+
+    const answer = await readRanking({
+      reader,
+      query: {
+        realm,
+        base: "divine",
+        type,
+        leagues: { kind: "some", rankBy: dawn, others: [ember] },
+        upTo: leagueDay(4),
+        lowVolume: "shown",
+        volumeFloor: volume(0),
+      },
+    });
+
+    expect(answer.kind).toBe("ranked");
+    if (answer.kind !== "ranked") return;
+    const chipsOf = (itemId: string) =>
+      [...answer.risers, ...answer.fallers].find(({ item }) => item.itemId === itemId)?.chips;
+    expect({
+      leagues: answer.leagues,
+      first: chipsOf("runes-first"),
+      second: chipsOf("runes-second"),
+    }).toEqual({
+      leagues: [
+        { league: "Dawn", reach: { kind: "full" } },
+        { league: "Ember", reach: { kind: "capped", last: 2, of: 4 } },
+      ],
+      first: [{ kind: "ranked", league: "Ember", rank: 1, table: "fallers", mark: { kind: "normal" } }],
+      second: [{ kind: "ranked", league: "Ember", rank: 1, table: "risers", mark: { kind: "normal" } }],
+    });
+  } finally {
+    await reader.close();
+    await store.close();
+  }
+});

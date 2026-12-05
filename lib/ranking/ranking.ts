@@ -37,7 +37,13 @@ export async function readRanking(args: {
         }));
       return {
         kind: "ranked",
-        leagues: [{ league: leagues.rankBy, reach: reachOf(leagueDayOf(inputs.dayZero, inputs.lastDay), query.upTo) }],
+        leagues: [
+          { league: leagues.rankBy, reach: reachOfInputs(inputs, query.upTo) },
+          ...leagues.others.map((league, index) => ({
+            league,
+            reach: reachOfInputs(otherInputs[index] ?? { kind: "unstarted" }, query.upTo),
+          })),
+        ],
         risers: withChips(tables.risers),
         fallers: withChips(tables.fallers),
       };
@@ -79,6 +85,10 @@ function chipFor(league: LeagueName, tables: LeagueTables | null, itemId: ItemId
     if (tables.underFloor.has(itemId)) return { kind: "under-floor", league };
   }
   return { kind: "not-traded", league };
+}
+
+function reachOfInputs(inputs: RankingInputs, of: LeagueDay): Reach {
+  return inputs.kind === "unstarted" ? { kind: "unstarted" } : reachOf(leagueDayOf(inputs.dayZero, inputs.lastDay), of);
 }
 
 function reachOf(last: LeagueDay, of: LeagueDay): Reach {
