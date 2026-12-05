@@ -1,6 +1,6 @@
 import { BASE_CURRENCY_ITEMS, toBaseCurrency } from "@/lib/economy/conversion";
 import { type IsoDay, type LeagueDay, leagueDay, type Volume, volume } from "@/lib/economy/types";
-import type { Change, Rank, RankedRow, RankingAnswer, RankingQuery } from "@/lib/ranking/contract";
+import type { Change, Rank, RankedRow, RankingAnswer, RankingQuery, SeriesPoint } from "@/lib/ranking/contract";
 import type { LeagueStore, PivotHistory } from "@/lib/store/league-store";
 
 /** Ranks the type's items of the "Rank by" League by Change over the Window, with a rank chip per other selected League, reading the store only. */
@@ -49,6 +49,16 @@ function leagueDayOf(dayZero: IsoDay, day: IsoDay): LeagueDay {
   return leagueDay(Math.round((Date.parse(day) - Date.parse(dayZero)) / MS_PER_DAY));
 }
 
+function seriesFromDayZero(dayZero: IsoDay, points: PivotHistory["points"]): SeriesPoint[] {
+  const rateByDay = new Map(points.map((point) => [leagueDayOf(dayZero, point.day), point.rate]));
+  const lastDay = Math.max(...rateByDay.keys());
+  return Array.from({ length: lastDay + 1 }, (_, index) => {
+    const day = leagueDay(index);
+    const rate = rateByDay.get(day);
+    return rate === undefined ? { kind: "no-data", day } : { kind: "rate", day, rate };
+  });
+}
+
 function unrankedRow(dayZero: IsoDay, { itemId, name, points }: PivotHistory, volumeFloor: Volume): RankedRow {
   const first = points[0];
   const last = points[points.length - 1];
@@ -60,7 +70,7 @@ function unrankedRow(dayZero: IsoDay, { itemId, name, points }: PivotHistory, vo
     rank: 0 as Rank,
     change: (last.rate / first.rate - 1) as Change,
     volume: averageVolume,
-    series: points.map((point) => ({ kind: "rate", day: leagueDayOf(dayZero, point.day), rate: point.rate })),
+    series: seriesFromDayZero(dayZero, points),
     start: firstDay === 0 ? { kind: "day-zero" } : { kind: "late", first: firstDay },
     mark: averageVolume < volumeFloor ? { kind: "low" } : { kind: "normal" },
     chips: [],

@@ -386,3 +386,76 @@ test("leaves items under the Volume floor out of both tables by default, and wit
     await store.close();
   }
 });
+
+test("starts a late item's Change and sparkline at its first data point, answering the League days before it as no data, and carries its first League day", async () => {
+  const realm: Realm = "poe2";
+  const type = "Runes";
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Dawn")],
+        oldEconomyLeagues: [],
+        buildLeagues: [],
+      },
+      economies: {
+        Dawn: {
+          ...leagueEconomy(realm, REALM_TYPES[realm], { days: 5 }),
+          ...typeEconomy(realm, type, {
+            days: 5,
+            firstDayByItem: { "runes-second": "2026-11-22" },
+            dailyRatesByItem: {
+              "runes-first": [1, 1, 1, 1, 2],
+              "runes-second": [2, 3, 5],
+            },
+          }),
+        },
+      },
+    },
+  };
+
+  const clock = fakeClock();
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
+    const dawn = (await store.leagueStates({ realm })).find(({ league }) => league.name === "Dawn");
+    if (dawn === undefined) throw new Error("expected Dawn to be stored");
+
+    const answer = await readRanking({
+      reader,
+      query: {
+        realm,
+        base: "divine",
+        type,
+        leagues: { kind: "some", rankBy: dawn.league.name, others: [] },
+        upTo: leagueDay(4),
+        lowVolume: "shown",
+        volumeFloor: volume(0),
+      },
+    });
+
+    expect(answer.kind).toBe("ranked");
+    if (answer.kind !== "ranked") return;
+    const rowOf = (itemId: string) => {
+      const row = [...answer.risers, ...answer.fallers].find(({ item }) => item.itemId === itemId);
+      return row && { start: row.start, change: row.change, series: row.series };
+    };
+    expect({ late: rowOf("runes-second"), fromDayZero: rowOf("runes-first")?.start }).toEqual({
+      late: {
+        start: { kind: "late", first: 2 },
+        change: expect.closeTo(1.5),
+        series: [
+          { kind: "no-data", day: 0 },
+          { kind: "no-data", day: 1 },
+          { kind: "rate", day: 2, rate: expect.closeTo(2) },
+          { kind: "rate", day: 3, rate: expect.closeTo(3) },
+          { kind: "rate", day: 4, rate: expect.closeTo(5) },
+        ],
+      },
+      fromDayZero: { kind: "day-zero" },
+    });
+  } finally {
+    await reader.close();
+    await store.close();
+  }
+});
