@@ -35,3 +35,18 @@ export async function deleteLeague({ realm, name }: Pick<LeagueSeed, "realm" | "
     await tx`delete from leagues where realm = ${realm} and name = ${name}`;
   });
 }
+
+/** Moves the League's last data change to `at`, as a sync pass that stores new rows for it does. */
+export async function changeLeagueData({ realm, name, at }: Pick<LeagueSeed, "realm" | "name"> & { at: Date }): Promise<void> {
+  await localDatabase()`update leagues set data_changed_at = ${at} where realm = ${realm} and name = ${name}`;
+}
+
+/** Every League of the Realm that has a last data change, with that time, ordered by name. */
+export async function leagueDataChanges(realm: LeagueSeed["realm"]): Promise<readonly { name: string; changedAt: Date }[]> {
+  const rows = await localDatabase()<{ name: string; changedAt: Date }[]>`
+    select name, data_changed_at as "changedAt" from leagues
+    where realm = ${realm} and data_changed_at is not null
+    order by name
+  `;
+  return rows.map(({ name, changedAt }) => ({ name, changedAt }));
+}

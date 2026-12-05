@@ -1,3 +1,5 @@
+import { systemClock } from "@/lib/clock";
+import { connectReader } from "@/lib/store/league-store";
 import {
   dataVersionSchema,
   syncStatusAnswerSchema,
@@ -5,6 +7,9 @@ import {
   type DataAge,
   type LeagueItems,
 } from "@/lib/sync-status/contract";
+import { readSyncStatus } from "@/lib/sync-status/sync-status";
+import { localSupabaseDatabaseUrl } from "@/test/helpers/local-database";
+import { changeLeagueData, leagueDataChanges } from "./backend/leagues";
 import { leagueWithItems } from "./data/league";
 import { expect, test } from "./fixtures/league-store";
 
@@ -54,4 +59,38 @@ test("a poll answers a league whose data last changed 12 minutes ago as aged by 
   // The server reads its own clock while answering, so its now falls between the two reads that bracket the request.
   expect(ms).toBeGreaterThanOrEqual(askedAt - changedAt.getTime());
   expect(ms).toBeLessThanOrEqual(answeredAt - changedAt.getTime());
+});
+
+test("a poll answers newer data as available for the version the page read before a league's data changed, and as none for the version read after that change", async ({
+  request,
+  seedLeague,
+}) => {
+  const anHour = 60 * 60 * 1000;
+  const league = await seedLeague(
+    leagueWithItems({ realm: "poe2", listed: 3, synced: 3, dataChangedAt: new Date(Date.now() - anHour) }),
+  );
+  const othersOf = async () => (await leagueDataChanges("poe2")).filter(({ name }) => name !== league.name);
+
+  // Plays the page's server render: the version comes from the same read the page makes, never from the poll's answer.
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    const othersBefore = await othersOf();
+    const { version: shownBeforeChange } = await readSyncStatus({ reader, clock: systemClock, realm: "poe2" });
+    await changeLeagueData({ realm: "poe2", name: league.name, at: new Date() });
+    const { version: shownAfterChange } = await readSyncStatus({ reader, clock: systemClock, realm: "poe2" });
+
+    const staleResponse = await request.get(syncStatusPath({ realm: "poe2", shown: shownBeforeChange }));
+    const currentResponse = await request.get(syncStatusPath({ realm: "poe2", shown: shownAfterChange }));
+    const othersAfter = await othersOf();
+
+    // Other worktrees' runs share this Realm; a League of theirs changing while this flow ran would also move the
+    // version, so "available" only proves this League's change when every other League's change time held still.
+    expect(othersAfter, "another League of the Realm changed during the flow").toEqual(othersBefore);
+    expect(staleResponse.status()).toBe(200);
+    expect(currentResponse.status()).toBe(200);
+    expect(syncStatusAnswerSchema.parse(await staleResponse.json()).newerData).toEqual({ kind: "available" });
+    expect(syncStatusAnswerSchema.parse(await currentResponse.json()).newerData).toEqual({ kind: "none" });
+  } finally {
+    await reader.close();
+  }
 });
