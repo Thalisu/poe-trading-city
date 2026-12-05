@@ -1,7 +1,7 @@
 // @vitest-environment node
-import { symlinkSync } from "node:fs";
+import { chmodSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 
 import type { ChangedFile } from "@/scripts/ci/lib/pull-request";
 import type { Mutant, MutantStatus } from "@/scripts/ci/lib/stryker";
@@ -176,3 +176,79 @@ test(
   },
   180_000,
 );
+
+const changingThePriceSource = [
+  { filename: "src/price.ts", status: "modified" },
+  { filename: "src/price.test.ts", status: "modified" },
+];
+
+const plantStrykerThatWritesNoReport = (tree: string) => {
+  const stryker = join(tree, "node_modules/.bin/stryker");
+  chmodSync(stryker, 0o755);
+};
+
+describe("pnpm gate mutation-testing ends on COULD NOT RUN, naming the cause, instead of reading a run that mutated nothing as a pass", () => {
+  test.each([
+    {
+      situation: "Stryker is not installed in the tree",
+      pullRequest: { changed_files: 2 },
+      files: changingThePriceSource,
+      strykerStandIn: false,
+      cause: /^stryker could not start/,
+    },
+    {
+      situation: "GitHub does not answer the changed-files listing",
+      pullRequest: { changed_files: 2 },
+      files: undefined,
+      strykerStandIn: false,
+      cause: /404/,
+    },
+    {
+      situation: "GitHub lists fewer files than the Release changes",
+      pullRequest: { changed_files: 3412 },
+      files: changingThePriceSource,
+      strykerStandIn: false,
+      cause: /GitHub listed 2 of 3412 changed files/,
+    },
+    {
+      situation: "Stryker exits without writing its report",
+      pullRequest: { changed_files: 2 },
+      files: changingThePriceSource,
+      strykerStandIn: true,
+      cause: /Stryker wrote no report at reports\/mutation\/mutation\.json/,
+    },
+  ])(
+    "when $situation",
+    async ({ pullRequest, files, strykerStandIn, cause }) => {
+      const github = await startFakeGitHub({
+        "GET /repos/o/trading-city/pulls/7": pullRequest,
+        ...(files === undefined ? {} : { "GET /repos/o/trading-city/pulls/7/files": files }),
+      });
+      const eventPath = plantEventPayload({
+        repository: { full_name: "o/trading-city" },
+        pull_request: { number: 7 },
+      });
+      const tree = plantTree({
+        "src/price.ts": "export const price = (amount: number): number => amount;\n",
+        "src/price.test.ts": "",
+        ...(strykerStandIn ? { "node_modules/.bin/stryker": "#!/bin/sh\nexit 0\n" } : {}),
+      });
+      if (strykerStandIn) plantStrykerThatWritesNoReport(tree);
+
+      const { code, lines } = await runGateCli({
+        id: "mutation-testing",
+        tree,
+        env: { ...github.env, GITHUB_EVENT_PATH: eventPath },
+      });
+
+      const prefix = "Mutation testing gate COULD NOT RUN: ";
+      const lastLine = lines.at(-1) ?? "";
+      expect({
+        code,
+        startsWithVerdict: lastLine.startsWith(prefix),
+        cause: lastLine.slice(prefix.length),
+      }).toEqual({ code: 2, startsWithVerdict: true, cause: expect.stringMatching(cause) });
+    },
+    60_000,
+  );
+});
