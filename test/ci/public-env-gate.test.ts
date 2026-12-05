@@ -1,0 +1,63 @@
+// @vitest-environment node
+import { expect, test } from "vitest";
+
+import { plantTree, runGateCli } from "@/test/helpers/gate-cli";
+
+test("fails with one annotation at each NEXT_PUBLIC_ reference in source, root .env, workflow and next.config.ts while the allowlist is empty", async () => {
+  const tree = plantTree({
+    ".gitignore": ".env*\n",
+    ".env": "# local overrides\nNEXT_PUBLIC_SITE_URL=http://localhost:3000\n",
+    "src/site.ts":
+      'export const name = "fixture";\n\nexport const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;\n',
+    ".github/workflows/ci.yml": `name: ci
+
+on:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      NEXT_PUBLIC_THEME: dark
+    steps:
+      - run: echo build
+`,
+    "next.config.ts": `import type { NextConfig } from "next";
+
+const nextConfig: NextConfig = {
+  env: {
+    NEXT_PUBLIC_BUILD_LABEL: "fixture",
+  },
+};
+
+export default nextConfig;
+`,
+  });
+
+  const { code, lines } = await runGateCli({ id: "public-env", tree });
+  const annotations = lines.filter((line) => line.startsWith("::error"));
+  const at = (file: string, line: number) =>
+    annotations.filter((annotation) =>
+      annotation.startsWith(
+        `::error file=${file},line=${line},title=Public env: not-allowlisted::`,
+      ),
+    ).length;
+
+  expect({
+    exitCode: code,
+    lastLineFailed: lines.at(-1)?.startsWith("Public env gate FAILED") ?? false,
+    annotations: annotations.length,
+    atSource: at("src/site.ts", 3),
+    atEnvFile: at(".env", 2),
+    atWorkflow: at(".github/workflows/ci.yml", 10),
+    atNextConfig: at("next.config.ts", 5),
+  }).toEqual({
+    exitCode: 1,
+    lastLineFailed: true,
+    annotations: 4,
+    atSource: 1,
+    atEnvFile: 1,
+    atWorkflow: 1,
+    atNextConfig: 1,
+  });
+}, 60_000);
