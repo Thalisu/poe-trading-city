@@ -11,6 +11,7 @@ export const TOOLS = {
   knip: "package",
   jscpd: "package",
   semgrep: "system",
+  pnpm: "system",
 } satisfies Readonly<Record<string, ToolKind>>;
 
 export type ToolName = keyof typeof TOOLS;

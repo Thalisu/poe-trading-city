@@ -1,6 +1,6 @@
 import { relative, resolve, sep } from "node:path";
 
-import { isRecord } from "../lib/json.ts";
+import { isRecord, parseJson } from "../lib/json.ts";
 import type { Gate, Violation } from "./types.ts";
 
 const PACKS = ["p/javascript", "p/typescript", "p/react", "p/nodejs"] as const;
@@ -42,12 +42,7 @@ function parseFinding(value: unknown, cwd: string): Violation | null {
 }
 
 function parseFindings(text: string, cwd: string): Violation[] | null {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return null;
-  }
+  const parsed = parseJson(text);
   if (!isRecord(parsed) || !Array.isArray(parsed.results)) return null;
   const results: unknown[] = parsed.results;
   const findings: Violation[] = [];
