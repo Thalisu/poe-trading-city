@@ -209,3 +209,45 @@ test("runs every static gate even after an earlier gate went red, skipping the g
     ].map((id) => ({ gate: `pnpm gate ${id}`, if: runsAfterRedGate })),
   });
 });
+
+test("runs production-source-guard and mutation-testing only on pull requests into production, each as its own job running its gate", () => {
+  const jobs = readWorkflow("ci.yml").jobs ?? {};
+  const conditionTerms = (condition: unknown) =>
+    typeof condition === "string"
+      ? condition
+          .replace(/^\s*\$\{\{|\}\}\s*$/g, "")
+          .split("&&")
+          .map((term) => term.replace(/\s+/g, "").replace(/"/g, "'"))
+          .sort()
+      : null;
+  const verdict = (id: string) => {
+    const job = jobs[id];
+    return {
+      exists: job !== undefined,
+      condition: conditionTerms(job?.if),
+      runsGate: (job?.steps ?? []).some(
+        (step) => (step.run ?? "").trim() === `pnpm gate ${id}`,
+      ),
+    };
+  };
+  const onlyPullRequestsIntoProduction = [
+    "github.base_ref=='production'",
+    "github.event_name=='pull_request'",
+  ];
+
+  expect({
+    "production-source-guard": verdict("production-source-guard"),
+    "mutation-testing": verdict("mutation-testing"),
+  }).toEqual({
+    "production-source-guard": {
+      exists: true,
+      condition: onlyPullRequestsIntoProduction,
+      runsGate: true,
+    },
+    "mutation-testing": {
+      exists: true,
+      condition: onlyPullRequestsIntoProduction,
+      runsGate: true,
+    },
+  });
+});
