@@ -33,44 +33,74 @@ const coverageMetricNames: readonly CoverageMetricName[] = [
   "branches",
 ];
 
-const startFakeGitHubWithGreenFloor = (floorSummary: string) => {
-  const floorArchive = zipSync({ "coverage-summary.json": strToU8(floorSummary) });
-  return startFakeGitHub({
+type WorkflowRunFixture = {
+  id: number;
+  event: "push" | "pull_request";
+  headBranch: string;
+  conclusion: "success" | "failure" | "cancelled";
+  createdAt?: string;
+  artifact?: { summary: string; expired?: boolean };
+};
+
+const startFakeGitHubWithRuns = (
+  runs: readonly WorkflowRunFixture[],
+  options: { branch?: string } = {},
+) =>
+  startFakeGitHub({
     repository: "acme/trading-city",
     workflowFile: "ci.yml",
-    routes: (url) => ({
-      "GET /repos/acme/trading-city/actions/workflows/ci.yml/runs": {
-        json: {
-          total_count: 1,
-          workflow_runs: [
-            {
-              id: 4242,
-              event: "push",
-              head_branch: "development",
+    ...options,
+    routes: (url) => {
+      const routes: Parameters<typeof startFakeGitHub>[0]["routes"] = {
+        "GET /repos/acme/trading-city/actions/workflows/ci.yml/runs": {
+          json: {
+            total_count: runs.length,
+            workflow_runs: runs.map((run) => ({
+              id: run.id,
+              event: run.event,
+              head_branch: run.headBranch,
               status: "completed",
-              conclusion: "success",
-              html_url: "https://github.com/acme/trading-city/actions/runs/4242",
-            },
-          ],
+              conclusion: run.conclusion,
+              html_url: `https://github.com/acme/trading-city/actions/runs/${run.id}`,
+              ...(run.createdAt === undefined ? {} : { created_at: run.createdAt }),
+            })),
+          },
         },
-      },
-      "GET /repos/acme/trading-city/actions/runs/4242/artifacts": {
-        json: {
-          total_count: 1,
-          artifacts: [
-            {
-              id: 9001,
-              name: "coverage-summary",
-              expired: false,
-              archive_download_url: `${url}/repos/acme/trading-city/actions/artifacts/9001/zip`,
-            },
-          ],
-        },
-      },
-      "GET /repos/acme/trading-city/actions/artifacts/9001/zip": { bytes: floorArchive },
-    }),
+      };
+      for (const run of runs) {
+        if (run.artifact === undefined) continue;
+        const artifactId = run.id + 100_000;
+        routes[`GET /repos/acme/trading-city/actions/runs/${run.id}/artifacts`] = {
+          json: {
+            total_count: 1,
+            artifacts: [
+              {
+                id: artifactId,
+                name: "coverage-summary",
+                expired: run.artifact.expired ?? false,
+                archive_download_url: `${url}/repos/acme/trading-city/actions/artifacts/${artifactId}/zip`,
+              },
+            ],
+          },
+        };
+        routes[`GET /repos/acme/trading-city/actions/artifacts/${artifactId}/zip`] = {
+          bytes: zipSync({ "coverage-summary.json": strToU8(run.artifact.summary) }),
+        };
+      }
+      return routes;
+    },
   });
-};
+
+const startFakeGitHubWithGreenFloor = (floorSummary: string) =>
+  startFakeGitHubWithRuns([
+    {
+      id: 4242,
+      event: "push",
+      headBranch: "development",
+      conclusion: "success",
+      artifact: { summary: floorSummary },
+    },
+  ]);
 
 const mentionsPercentage = (line: string, pct: string) =>
   new RegExp(
@@ -161,6 +191,123 @@ test(
       verdict: "Coverage gate PASSED",
       noFloorLines: [],
       errorLines: [],
+    });
+  },
+  60_000,
+);
+
+const runsWithWrongRunsAboveTheFloor: readonly WorkflowRunFixture[] = [
+  {
+    id: 7007,
+    event: "push",
+    headBranch: "development",
+    conclusion: "failure",
+    createdAt: "2026-12-04T17:00:00Z",
+    artifact: { summary: coverageSummary({ statements: 200 }) },
+  },
+  {
+    id: 7006,
+    event: "push",
+    headBranch: "development",
+    conclusion: "cancelled",
+    createdAt: "2026-12-04T16:00:00Z",
+    artifact: { summary: coverageSummary({ functions: 36 }) },
+  },
+  {
+    id: 7005,
+    event: "pull_request",
+    headBranch: "feature",
+    conclusion: "success",
+    createdAt: "2026-12-04T15:00:00Z",
+    artifact: { summary: coverageSummary() },
+  },
+  {
+    id: 7004,
+    event: "push",
+    headBranch: "production",
+    conclusion: "success",
+    createdAt: "2026-12-04T14:00:00Z",
+    artifact: { summary: coverageSummary({ lines: 185, statements: 200 }) },
+  },
+  {
+    id: 7003,
+    event: "push",
+    headBranch: "development",
+    conclusion: "success",
+    createdAt: "2026-12-04T13:00:00Z",
+    artifact: { summary: coverageSummary({ functions: 36, branches: 50 }), expired: true },
+  },
+  {
+    id: 7002,
+    event: "push",
+    headBranch: "development",
+    conclusion: "success",
+    createdAt: "2026-12-04T12:00:00Z",
+    artifact: { summary: coverageSummary({ lines: 185 }) },
+  },
+  {
+    id: 7001,
+    event: "push",
+    headBranch: "development",
+    conclusion: "success",
+    createdAt: "2026-12-04T11:00:00Z",
+    artifact: { summary: coverageSummary({ branches: 50 }) },
+  },
+];
+
+const metricsNamedInReport = (lines: readonly string[]) =>
+  coverageMetricNames.filter((metric) =>
+    lines.slice(0, -1).some((line) => new RegExp(`\\b${metric}\\b`, "i").test(line)),
+  );
+
+test(
+  "takes the floor from the newest green development push run with a live coverage summary, never from a newer red, cancelled, pull request, other-branch or expired run",
+  async () => {
+    const github = await startFakeGitHubWithRuns(runsWithWrongRunsAboveTheFloor);
+    const tree = plantTree({ "coverage/coverage-summary.json": coverageSummary() });
+
+    const { code, lines } = await runGateCli({ id: "coverage", tree, env: github.env });
+
+    expect({
+      failed: code !== 0,
+      verdict: lines.at(-1),
+      namedMetrics: metricsNamedInReport(lines),
+    }).toEqual({
+      failed: true,
+      verdict: expect.stringMatching(/^Coverage gate FAILED/),
+      namedMetrics: ["lines"],
+    });
+  },
+  60_000,
+);
+
+test(
+  "takes the floor from development for a pull request into production",
+  async () => {
+    const github = await startFakeGitHubWithRuns(runsWithWrongRunsAboveTheFloor);
+    const tree = plantTree({ "coverage/coverage-summary.json": coverageSummary() });
+
+    const { code, lines } = await runGateCli({
+      id: "coverage",
+      tree,
+      env: {
+        ...github.env,
+        GITHUB_WORKFLOW_REF: "acme/trading-city/.github/workflows/ci.yml@refs/pull/7/merge",
+        GITHUB_EVENT_NAME: "pull_request",
+        GITHUB_REF: "refs/pull/7/merge",
+        GITHUB_BASE_REF: "production",
+        GITHUB_HEAD_REF: "development",
+      },
+    });
+
+    expect({
+      failed: code !== 0,
+      verdict: lines.at(-1),
+      namedMetrics: metricsNamedInReport(lines),
+    }).toEqual({
+      failed: true,
+      verdict: expect.stringMatching(/^Coverage gate FAILED/),
+      namedMetrics: ["lines"],
     });
   },
   60_000,
