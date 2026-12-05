@@ -1,7 +1,33 @@
 // @vitest-environment node
 import { expect, test } from "vitest";
 
-import { readWorkflow } from "@/test/helpers/workflows";
+import { readWorkflow, type Workflow } from "@/test/helpers/workflows";
+
+const conditionTerms = (condition: unknown) =>
+  typeof condition === "string"
+    ? condition
+        .replace(/^\s*\$\{\{|\}\}\s*$/g, "")
+        .split("&&")
+        .map((term) => term.replace(/\s+/g, "").replace(/"/g, "'"))
+        .sort()
+    : null;
+
+const jobsRunningOnPullRequestInto = (workflow: Workflow, branch: string) => {
+  if (!(workflow.on?.pull_request?.branches ?? []).includes(branch)) return [];
+  const context: Record<string, string> = {
+    "github.event_name": "pull_request",
+    "github.base_ref": branch,
+  };
+  const admits = (term: string) => {
+    const match = /^([\w.]+)==('[^']*')$/.exec(term);
+    if (!match || !(match[1] in context))
+      throw new Error(`unrecognised job condition term: ${term}`);
+    return `'${context[match[1]]}'` === match[2];
+  };
+  return Object.entries(workflow.jobs ?? {})
+    .filter(([, job]) => (conditionTerms(job.if) ?? []).every(admits))
+    .map(([id]) => id);
+};
 
 test("runs unit tests on ubuntu-latest with pnpm and the .nvmrc Node for pull requests into development and production and pushes to development", () => {
   const workflow = readWorkflow("ci.yml");
@@ -212,14 +238,6 @@ test("runs every static gate even after an earlier gate went red, skipping the g
 
 test("runs production-source-guard and mutation-testing only on pull requests into production, each as its own job running its gate", () => {
   const jobs = readWorkflow("ci.yml").jobs ?? {};
-  const conditionTerms = (condition: unknown) =>
-    typeof condition === "string"
-      ? condition
-          .replace(/^\s*\$\{\{|\}\}\s*$/g, "")
-          .split("&&")
-          .map((term) => term.replace(/\s+/g, "").replace(/"/g, "'"))
-          .sort()
-      : null;
   const verdict = (id: string) => {
     const job = jobs[id];
     return {
@@ -249,5 +267,25 @@ test("runs production-source-guard and mutation-testing only on pull requests in
       condition: onlyPullRequestsIntoProduction,
       runsGate: true,
     },
+  });
+});
+
+test("runs every job of a pull request into development on a pull request into production too, other than ai-review and pr-title", () => {
+  const workflow = readWorkflow("ci.yml");
+  const scopedToDevelopment = ["ai-review", "pr-title"];
+  const developmentJobs = jobsRunningOnPullRequestInto(
+    workflow,
+    "development",
+  ).filter((id) => !scopedToDevelopment.includes(id));
+  const productionJobs = jobsRunningOnPullRequestInto(workflow, "production");
+
+  expect({
+    developmentRunsJobs: developmentJobs.length > 0,
+    missingOnProduction: developmentJobs.filter(
+      (id) => !productionJobs.includes(id),
+    ),
+  }).toEqual({
+    developmentRunsJobs: true,
+    missingOnProduction: [],
   });
 });
