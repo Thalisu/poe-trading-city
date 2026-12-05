@@ -3,6 +3,7 @@ import { gate as duplication } from "./duplication.ts";
 import { gate as format } from "./format.ts";
 import { gate as lint } from "./lint.ts";
 import { gate as mutationTesting } from "./mutation-testing.ts";
+import { gate as coverageGate } from "./coverage.ts";
 import { gate as nodeVersion } from "./node-version.ts";
 import { gate as prTitle } from "./pr-title.ts";
 import { gate as productionSourceGuard } from "./production-source-guard.ts";
@@ -19,6 +20,7 @@ const GATE_IDS = [
   "duplication",
   "production-source-guard",
   "mutation-testing",
+  "coverage",
 ] as const;
 
 export type GateId = (typeof GATE_IDS)[number];
@@ -33,6 +35,7 @@ export const GATES: { readonly [K in GateId]: Gate<K> } = {
   duplication,
   "production-source-guard": productionSourceGuard,
   "mutation-testing": mutationTesting,
+  coverage: coverageGate,
 };
 
 export function isGateId(value: string): value is GateId {
