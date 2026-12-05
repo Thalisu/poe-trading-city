@@ -1,3 +1,10 @@
+import { existsSync } from "node:fs";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve, sep } from "node:path";
+
+import ts from "typescript";
+
 import type { Gate, Location } from "./types.ts";
 
 type TscDiagnostic =
@@ -34,15 +41,54 @@ function parseDiagnostics(stdout: string): TscDiagnostic[] {
   return diagnostics;
 }
 
+function toPosix(path: string): string {
+  return path.split(sep).join("/");
+}
+
+function resolvedFileNames(configPath: string): readonly string[] {
+  const parsed = ts.getParsedCommandLineOfConfigFile(configPath, undefined, {
+    ...ts.sys,
+    onUnRecoverableConfigFileDiagnostic(diagnostic) {
+      throw new Error(
+        `cannot read ${configPath}: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")}`,
+      );
+    },
+  });
+  if (parsed === undefined) throw new Error(`cannot read ${configPath}`);
+  return parsed.fileNames;
+}
+
 export const gate: Gate<"typecheck", "tsc"> = {
   id: "typecheck",
   title: "Typecheck",
   requires: ["tsc"],
   async check(ctx) {
-    const { code, stdout, stderr } = await ctx.exec({
-      tool: "tsc",
-      args: ["--noEmit", "--pretty", "false"],
-    });
+    const configPath = join(ctx.cwd, "tsconfig.json");
+    const committable = new Set(
+      (await ctx.files(["*"]))
+        .filter((file) => existsSync(join(ctx.cwd, file)))
+        .map((file) => toPosix(resolve(ctx.cwd, file))),
+    );
+    const roots = resolvedFileNames(configPath).filter((file) =>
+      committable.has(toPosix(resolve(file))),
+    );
+    if (roots.length === 0) return { kind: "clean", warnings: [] };
+    const projectDir = await mkdtemp(join(tmpdir(), "gate-typecheck-"));
+    let run;
+    try {
+      const projectPath = join(projectDir, "tsconfig.json");
+      await writeFile(
+        projectPath,
+        JSON.stringify({ extends: configPath, files: roots, include: [] }),
+      );
+      run = await ctx.exec({
+        tool: "tsc",
+        args: ["--noEmit", "--pretty", "false", "-p", projectPath],
+      });
+    } finally {
+      await rm(projectDir, { recursive: true, force: true });
+    }
+    const { code, stdout, stderr } = run;
     if (code === 0) return { kind: "clean", warnings: [] };
     const diagnostics = parseDiagnostics(stdout);
     const violations: { at: Location; rule: string; message: string }[] = [];

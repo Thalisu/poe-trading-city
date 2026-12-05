@@ -1,4 +1,5 @@
-import { relative, sep } from "node:path";
+import { existsSync } from "node:fs";
+import { join, relative, sep } from "node:path";
 
 import { isRecord } from "../lib/json.ts";
 import type { Gate, Location } from "./types.ts";
@@ -47,14 +48,29 @@ function parseFindings(stdout: string, cwd: string): LintFinding[] | null {
   return findings;
 }
 
+const LINTED_EXTENSIONS = [
+  "js",
+  "jsx",
+  "mjs",
+  "cjs",
+  "ts",
+  "tsx",
+  "mts",
+  "cts",
+];
+
 export const gate: Gate<"lint", "eslint"> = {
   id: "lint",
   title: "Lint",
   requires: ["eslint"],
   async check(ctx) {
+    const targets = (
+      await ctx.files(LINTED_EXTENSIONS.map((extension) => `*.${extension}`))
+    ).filter((file) => existsSync(join(ctx.cwd, file)));
+    if (targets.length === 0) return { kind: "clean", warnings: [] };
     const { code, stdout, stderr } = await ctx.exec({
       tool: "eslint",
-      args: ["--format", "json", "."],
+      args: ["--format", "json", "--no-warn-ignored", "--", ...targets],
     });
     if (code !== 0 && code !== 1) {
       throw new Error(`eslint exited with code ${code}: ${stderr.trim()}`);
