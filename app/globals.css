@@ -1313,7 +1313,17 @@ select.select {
 }
 
 .facts-none {
+  color: var(--ink-muted);
+}
+
+.facts .facts-change {
+  font-weight: 650;
+}
+
+.facts-day {
+  margin-left: var(--space-1);
   color: var(--ink-faint);
+  font-size: 0.6875rem;
 }
 
 @media (max-width: 1100px) {

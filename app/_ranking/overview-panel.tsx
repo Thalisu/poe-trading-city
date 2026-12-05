@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { BaseCurrency } from "@/lib/economy/conversion";
 import type { ComparisonAnswer, LeagueComparison, Verdict } from "@/lib/ranking/contract";
-import { formatChange } from "./format";
+import { BASE_LABELS, baseUnsyncedNote, formatChange, formatRate, formatVolume } from "./format";
 import { ItemIcon } from "./item-icon";
 import { OverlayChart, type ChartScale } from "./overlay-chart";
 
@@ -63,48 +63,95 @@ export function OverviewPanel(props: { comparison: Compared; upTo: number; base:
         </div>
       </header>
       <OverlayChart leagues={leagues} upTo={upTo} scale={scale} base={base} />
-      <FactsTable leagues={leagues} />
+      <FactsTable leagues={leagues} upTo={upTo} base={base} />
     </aside>
   );
 }
 
-function FactsTable(props: { leagues: readonly LeagueComparison[] }) {
+const dayZeroFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+
+function standingText(standing: Extract<LeagueComparison, { kind: "traded" }>["facts"]["standing"]): { text: string; hint: string } {
+  if (standing.kind === "under-floor") return { text: "–", hint: "Under the volume floor" };
+  return { text: `${standing.table === "risers" ? "▲" : "▼"}${standing.rank}`, hint: `Rank ${standing.rank} among the ${standing.table}` };
+}
+
+/** One row per selected League: League, Day 0, first data day, first rate, rate on League day N, Change, rank and volume. */
+function FactsTable(props: { leagues: readonly LeagueComparison[]; upTo: number; base: BaseCurrency }) {
+  const { leagues, upTo, base } = props;
+  const unit = BASE_LABELS[base];
   return (
     <div className="facts-scroll">
       <table className="facts" aria-label="Facts by League">
         <thead>
           <tr>
             <th scope="col">League</th>
+            <th scope="col">Day 0</th>
+            <th scope="col" className="facts-num">
+              First data day
+            </th>
+            <th scope="col" className="facts-num" title={`Rate in ${unit} on the item's first data point in the Window`}>
+              First rate
+            </th>
+            <th scope="col" className="facts-num" title={`Rate in ${unit} on League day ${upTo}, or on the League's last day short of it`}>
+              Rate on day {upTo}
+            </th>
             <th scope="col" className="facts-num">
               Change
             </th>
             <th scope="col" className="facts-num">
               Rank
             </th>
+            <th scope="col" className="facts-num" title="Average daily volume over the Window">
+              Volume
+            </th>
           </tr>
         </thead>
         <tbody>
-          {props.leagues.map((league) => (
+          {leagues.map((league) => (
             <tr key={league.league}>
               <th scope="row">{league.league}</th>
-              {league.kind === "traded" ? (
-                <>
-                  <td className="facts-num num">{formatChange(league.facts.change)}</td>
-                  <td className="facts-num num">
-                    {league.facts.standing.kind === "ranked"
-                      ? `${league.facts.standing.table === "risers" ? "▲" : "▼"}${league.facts.standing.rank}`
-                      : "–"}
-                  </td>
-                </>
-              ) : (
-                <td className="facts-none" colSpan={2}>
-                  –
+              {league.kind === "base-unsynced" ? (
+                <td className="facts-none" colSpan={7}>
+                  {baseUnsyncedNote(base, league.league)}
                 </td>
+              ) : (
+                <>
+                  <td className="num">{dayZeroFormat.format(new Date(league.dayZero.slice(0, 10)))}</td>
+                  {league.kind === "not-traded" ? (
+                    <td className="facts-none" colSpan={6}>
+                      Not traded
+                    </td>
+                  ) : (
+                    <TradedFacts facts={league.facts} upTo={upTo} unit={unit} />
+                  )}
+                </>
               )}
             </tr>
           ))}
         </tbody>
       </table>
     </div>
+  );
+}
+
+function TradedFacts(props: { facts: Extract<LeagueComparison, { kind: "traded" }>["facts"]; upTo: number; unit: string }) {
+  const { facts, upTo, unit } = props;
+  const rank = standingText(facts.standing);
+  return (
+    <>
+      <td className="facts-num num">day {facts.first.day}</td>
+      <td className="facts-num num" title={`${formatRate(facts.first.rate)} ${unit}`}>
+        {formatRate(facts.first.rate)}
+      </td>
+      <td className="facts-num num" title={`${formatRate(facts.last.rate)} ${unit} on day ${facts.last.day}`}>
+        {formatRate(facts.last.rate)}
+        {facts.last.day === upTo ? null : <span className="facts-day">day {facts.last.day}</span>}
+      </td>
+      <td className={`facts-num num facts-change ${facts.change < 0 ? "change-fallers" : "change-risers"}`}>{formatChange(facts.change)}</td>
+      <td className="facts-num num" title={rank.hint}>
+        {rank.text}
+      </td>
+      <td className="facts-num num">{formatVolume(facts.volume)}</td>
+    </>
   );
 }
