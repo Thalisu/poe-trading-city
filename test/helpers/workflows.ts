@@ -20,7 +20,7 @@ export type WorkflowConcurrency =
 
 export type Workflow = {
   concurrency?: WorkflowConcurrency;
-  on?: Record<string, { branches?: string[] } | null>;
+  on?: Record<string, { branches?: string[]; types?: string[] } | null>;
   jobs?: Record<string, WorkflowJob>;
 };
 

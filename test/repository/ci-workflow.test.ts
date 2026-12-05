@@ -105,3 +105,46 @@ test("gives every pull request a Node version verdict from its own static-gates 
     firstGate: "pnpm gate node-version",
   });
 });
+
+test("re-runs the pr-title gate when a pull request is opened, edited, pushed to or reopened, on the .nvmrc Node, with no title expression in any run line", () => {
+  const workflow = readWorkflow("ci.yml");
+  const pullRequest = workflow.on?.pull_request;
+  const job = workflow.jobs?.["pr-title"];
+  const steps = job?.steps ?? [];
+  const setupNode = steps.find((step) =>
+    step.uses?.startsWith("actions/setup-node@"),
+  );
+  const runLines = Object.values(workflow.jobs ?? {}).flatMap((anyJob) =>
+    (anyJob.steps ?? []).flatMap((step) =>
+      step.run === undefined ? [] : [step.run],
+    ),
+  );
+
+  expect({
+    activityTypes: [...(pullRequest?.types ?? [])].sort(),
+    pullRequestBranches: [...(pullRequest?.branches ?? [])].sort(),
+    exists: job !== undefined,
+    runsOn: job?.["runs-on"],
+    nodeVersionFile: setupNode?.with?.["node-version-file"],
+    pinsLiteralNodeVersion: setupNode?.with
+      ? "node-version" in setupNode.with
+      : null,
+    installsWithFrozenLockfile: steps.some(
+      (step) => step.run?.trim() === "pnpm install --frozen-lockfile",
+    ),
+    runsPrTitleGate: steps.some(
+      (step) => step.run?.trim() === "pnpm gate pr-title",
+    ),
+    runLinesWithExpressions: runLines.filter((line) => line.includes("${{")),
+  }).toEqual({
+    activityTypes: ["edited", "opened", "reopened", "synchronize"],
+    pullRequestBranches: ["development", "production"],
+    exists: true,
+    runsOn: "ubuntu-latest",
+    nodeVersionFile: ".nvmrc",
+    pinsLiteralNodeVersion: false,
+    installsWithFrozenLockfile: true,
+    runsPrTitleGate: true,
+    runLinesWithExpressions: [],
+  });
+});

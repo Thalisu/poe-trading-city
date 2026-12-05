@@ -3,6 +3,7 @@ name: CI
 on:
   pull_request:
     branches: [development, production]
+    types: [opened, edited, synchronize, reopened]
   push:
     branches: [development]
 
@@ -35,3 +36,16 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: node-version
         run: pnpm gate node-version
+
+  pr-title:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: pr-title
+        run: pnpm gate pr-title
