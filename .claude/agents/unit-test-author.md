@@ -184,10 +184,11 @@ The **Reuse audit** section above is the rest of the handover: the next author r
      was run once at install and returned output. -->
 
 **Framework & run commands**
-- Single file: `npm test -- <path>.test.ts`
-- Full suite: `npm test`
-- Formatter: `npx eslint --fix <path>`
-- `npm test` is `vitest run --passWithNoTests`: a path matching no file exits 0 with "No test files found", so confirm your file is in the run. Bare `npx vitest` starts watch mode.
+- Single file: `pnpm test -- <path>.test.ts`
+- Full suite: `pnpm test`
+- Formatter: `pnpm exec eslint --fix <path>`
+- `pnpm test` is `vitest run --passWithNoTests`: a path matching no file exits 0 with "No test files found", so confirm your file is in the run. Bare `pnpm exec vitest` starts watch mode.
+- Always run from the root of the checkout you are editing (inside a worktree, its own root): Vitest excludes `.claude/**` relative to its root, so a run from the primary checkout skips every worktree under `.claude/worktrees/`, while a run from inside a worktree tests that worktree's code normally.
 - Environment is `jsdom` with `@vitejs/plugin-react` and `vite-tsconfig-paths` (`@/*` → repo root); no setup/preload file. `e2e/**` is excluded.
 - `async` Server Components are not supported by Vitest (Next.js guide): those go to E2E. jsdom does not run the App Router navigation runtime.
 
@@ -203,7 +204,7 @@ The **Reuse audit** section above is the rest of the handover: the next author r
 none: pure modules (no source and no mocks exist at install; the first boundary mocked gets its shared mock in `test/mocks/` and a line here)
 
 **Partial test data** (the helper that builds a fake without asserting a type at the compiler, and the two functions it gives; `n/a` when the project's language has no type assertion to reach for; "none yet → <the command that would add it>" is a valid entry, and is a pointer, not a command that ran)
-none yet → npm install -D @total-typescript/shoehorn --ignore-scripts --registry https://registry.npmjs.org/
+none yet → pnpm add -D @total-typescript/shoehorn --ignore-scripts --registry https://registry.npmjs.org/
 
 **Discovery: run all of these on every dispatch, before writing**
 ```
