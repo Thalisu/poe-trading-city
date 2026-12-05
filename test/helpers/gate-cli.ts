@@ -139,7 +139,10 @@ const pathHolding = (commands: readonly string[]): string => {
  * Runs `pnpm gate <id> --cwd <tree>` from the repository root, the way the maintainer and CI run a gate.
  * `lines` holds the gate's own report (the child's stdout), so its last line is the gate's verdict; `stderr` holds
  * the rest, including pnpm's script banner and its `ELIFECYCLE` trailer on a non-zero exit. Both drop empty lines.
- * The gate never sees the runner's own `GITHUB_*` variables, so a run on CI reads only what `env` sets on top.
+ * Every `GITHUB_`-prefixed variable is dropped from the inherited environment, so a run inside a CI job never reads
+ * that job's own event; `env` is laid over what remains.
+ * With `onPath`, the gate's `PATH` is a fresh directory holding only `node` and the listed commands (each resolved
+ * on the test's own `PATH`), and pnpm is started by its absolute path, so the gate starts even when `pnpm` is left out.
  */
 export const runGateCli = ({
   id,
