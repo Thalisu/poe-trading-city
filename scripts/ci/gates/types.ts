@@ -1,3 +1,4 @@
+import type { ToolName } from "../tools.ts";
 import type { GateId } from "./index.ts";
 
 export type Location =
@@ -37,12 +38,12 @@ export interface ToolRun {
   readonly stderr: string;
 }
 
-export interface GateContext<Tool extends string = string> {
+export interface GateContext<Tool extends ToolName = ToolName> {
   readonly cwd: string;
   readonly repoRoot: string;
   readonly env: Readonly<Record<string, string | undefined>>;
-  /** True when `<cwd>/node_modules/.bin/<tool>` exists, the path `exec` spawns. */
-  hasTool(tool: string): boolean;
+  /** True when the tool resolves, at the path `exec` spawns: the tree's package bin for a package tool, the first executable file of that name in a `PATH` directory for a system tool. */
+  hasTool(tool: ToolName): boolean;
   treeFile(name: string): string | null;
   files(patterns: readonly string[]): Promise<readonly string[]>;
   /**
@@ -58,7 +59,7 @@ export interface GateContext<Tool extends string = string> {
 
 export interface Gate<
   Id extends GateId = GateId,
-  Tool extends string = string,
+  Tool extends ToolName = ToolName,
 > {
   readonly id: Id;
   readonly title: string;

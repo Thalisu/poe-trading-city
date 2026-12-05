@@ -1,9 +1,10 @@
 import { execFile, execFileSync, spawn } from "node:child_process";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { accessSync, constants, existsSync, statSync } from "node:fs";
+import { delimiter, join } from "node:path";
 import { promisify } from "node:util";
 
 import type { GateContext } from "./gates/types.ts";
+import { TOOLS, type ToolName } from "./tools.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -19,19 +20,51 @@ export function findRepoRoot(cwd: string): string {
   }
 }
 
+function findOnPath(
+  name: string,
+  pathVariable: string | undefined,
+): string | null {
+  for (const dir of (pathVariable ?? "").split(delimiter)) {
+    if (dir === "") continue;
+    const candidate = join(dir, name);
+    try {
+      if (!statSync(candidate).isFile()) continue;
+      accessSync(candidate, constants.X_OK);
+      return candidate;
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
 export function createContext(options: {
   cwd: string;
   repoRoot: string;
   env: Readonly<Record<string, string | undefined>>;
 }): GateContext {
   const { cwd, repoRoot, env } = options;
-  const toolPath = (tool: string) => join(cwd, "node_modules", ".bin", tool);
+  const toolPath = (tool: ToolName): string | null => {
+    const kind = TOOLS[tool];
+    switch (kind) {
+      case "package": {
+        const path = join(cwd, "node_modules", ".bin", tool);
+        return existsSync(path) ? path : null;
+      }
+      case "system":
+        return findOnPath(tool, env.PATH);
+      default: {
+        const _exhaustive: never = kind;
+        return _exhaustive;
+      }
+    }
+  };
   return {
     cwd,
     repoRoot,
     env,
     hasTool(tool) {
-      return existsSync(toolPath(tool));
+      return toolPath(tool) !== null;
     },
     treeFile(name) {
       const path = join(cwd, name);
@@ -54,7 +87,12 @@ export function createContext(options: {
     },
     exec({ tool, args, env: extraEnv = {} }) {
       return new Promise((resolve, reject) => {
-        const child = spawn(toolPath(tool), args, {
+        const path = toolPath(tool);
+        if (path === null) {
+          reject(new Error(`${tool} is not installed`));
+          return;
+        }
+        const child = spawn(path, args, {
           cwd,
           // Next's type augmentation makes NODE_ENV mandatory on ProcessEnv; a child's env need not carry it.
           env: { ...env, ...extraEnv } as NodeJS.ProcessEnv,

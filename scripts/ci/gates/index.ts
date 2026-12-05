@@ -10,6 +10,7 @@ import { gate as e2eGate } from "./e2e.ts";
 import { gate as nodeVersion } from "./node-version.ts";
 import { gate as prTitle } from "./pr-title.ts";
 import { gate as productionSourceGuard } from "./production-source-guard.ts";
+import { gate as sast } from "./sast.ts";
 import { gate as typecheck } from "./typecheck.ts";
 import type { Gate } from "./types.ts";
 
@@ -27,6 +28,7 @@ const GATE_IDS = [
   "e2e",
   "ai-review",
   "ai-review-comment",
+  "sast",
 ] as const;
 
 export type GateId = (typeof GATE_IDS)[number];
@@ -45,6 +47,7 @@ export const GATES: { readonly [K in GateId]: Gate<K> } = {
   e2e: e2eGate,
   "ai-review": aiReview,
   "ai-review-comment": aiReviewComment,
+  sast,
 };
 
 export function isGateId(value: string): value is GateId {
