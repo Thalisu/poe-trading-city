@@ -106,10 +106,16 @@ export type LeagueComparison =
       readonly reach: Exclude<Reach, { readonly kind: "unstarted" }>;
     };
 
+export type Verdict =
+  | { readonly kind: "only"; readonly league: LeagueName }
+  | { readonly kind: "agreement"; readonly direction: "rose" | "fell"; readonly agreeing: number; readonly of: number };
+
 export type ComparisonAnswer =
   | { readonly kind: "nothing-selected" }
+  | { readonly kind: "not-ranked"; readonly league: LeagueName }
   | {
       readonly kind: "compared";
       readonly item: { readonly itemId: ItemId; readonly name: string };
       readonly leagues: readonly [LeagueComparison, ...LeagueComparison[]];
+      readonly verdict: Verdict;
     };

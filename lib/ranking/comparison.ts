@@ -9,6 +9,7 @@ import type {
   LeagueComparison,
   RankingQuery,
   Standing,
+  Table,
 } from "@/lib/ranking/contract";
 import { leagueDayOf, rankLeague, reachOf, unrankedRow } from "@/lib/ranking/league-tables";
 import type { LeagueStore, RankingInputs } from "@/lib/store/league-store";
@@ -41,13 +42,28 @@ export async function readComparison(args: {
       const all = [first, ...rest];
       const name = all.find((entry) => entry.name !== undefined)?.name;
       if (name === undefined) throw new Error(`Item ${item} has no data in any selected League`);
+      const comparisons: [LeagueComparison, ...LeagueComparison[]] = [first.comparison, ...rest.map(({ comparison }) => comparison)];
+      const rankByTable = rankedTable(first.comparison);
+      if (rankByTable === undefined) return { kind: "not-ranked", league: first.comparison.league };
       return {
         kind: "compared",
         item: { itemId: item, name },
-        leagues: [first.comparison, ...rest.map(({ comparison }) => comparison)],
+        leagues: comparisons,
+        verdict: {
+          kind: "agreement",
+          direction: rankByTable === "risers" ? "rose" : "fell",
+          agreeing: comparisons.filter((comparison) => rankedTable(comparison) === rankByTable).length,
+          of: comparisons.length,
+        },
       };
     }
   }
+}
+
+function rankedTable(comparison: LeagueComparison): Table | undefined {
+  if (comparison.kind !== "traded") return undefined;
+  const { standing } = comparison.facts;
+  return standing.kind === "ranked" ? standing.table : undefined;
 }
 
 function compareLeague(

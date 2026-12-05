@@ -456,3 +456,78 @@ test("answers for each League the facts Day 0, first data day, first rate, rate 
     await store.close();
   }
 });
+
+test("reads the verdict as rose or fell in k of n Leagues, counting the selected Leagues where the item lands in the same table as in the \"Rank by\" League, a League where it is under the floor or not traded counting toward n alone", async () => {
+  const realm: Realm = "poe2";
+  const type = "Runes";
+  const third = { id: "runes-third", name: "Third Runes", detailsId: "third-runes" };
+  const tradedEconomy = (rates: readonly number[], volumes: readonly number[]) => ({
+    ...leagueEconomy(realm, REALM_TYPES[realm]),
+    ...typeEconomy(realm, type, { extraItems: [third], dailyRatesByItem: { "runes-third": { rates, volumes } } }),
+  });
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Dawn")],
+        oldEconomyLeagues: ["Ember", "Frost", "Gale", "Haze"].map((name) => indexStateLeague(realm, name)),
+        buildLeagues: [],
+      },
+      economies: {
+        Dawn: tradedEconomy([2, 3, 5], [10, 10, 10]),
+        Ember: tradedEconomy([2, 4, 6], [10, 10, 10]),
+        Frost: tradedEconomy([6, 4, 2], [10, 10, 10]),
+        Gale: tradedEconomy([2, 3, 5], [1, 1, 1]),
+        Haze: { ...leagueEconomy(realm, REALM_TYPES[realm]), ...typeEconomy(realm, type) },
+      },
+    },
+  };
+
+  const clock = fakeClock();
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
+    const stored = (await store.leagueStates({ realm })).map(({ league }) => league.name);
+    const [dawn, ember, frost, gale, haze] = ["Dawn", "Ember", "Frost", "Gale", "Haze"].map((name) => {
+      const league = stored.find((candidate) => candidate === name);
+      if (league === undefined) throw new Error(`expected ${name} to be stored`);
+      return league;
+    });
+
+    const queryRankedBy = (rankBy: LeagueName, others: readonly LeagueName[]): RankingQuery => ({
+      realm,
+      base: "divine",
+      type,
+      leagues: { kind: "some", rankBy, others },
+      upTo: leagueDay(2),
+      lowVolume: "hidden",
+      volumeFloor: volume(5),
+    });
+    const ranking = await readRanking({ reader, query: queryRankedBy(dawn, [ember, frost, gale, haze]) });
+    if (ranking.kind !== "ranked") throw new Error(`expected a ranking, got ${ranking.kind}`);
+    const picked = [...ranking.risers, ...ranking.fallers].find(({ item }) => item.itemId === third.id);
+    if (picked === undefined) throw new Error(`expected ${third.id} to be ranked in Dawn`);
+
+    const verdictRankedBy = async (rankBy: LeagueName, others: readonly LeagueName[]) => {
+      const answer = await readComparison({ reader, query: queryRankedBy(rankBy, others), item: picked.item.itemId });
+      if (answer.kind !== "compared") throw new Error(`expected a comparison, got ${answer.kind}`);
+      return answer.verdict;
+    };
+
+    expect(await verdictRankedBy(dawn, [ember, frost, gale, haze])).toEqual({
+      kind: "agreement",
+      direction: "rose",
+      agreeing: 2,
+      of: 5,
+    });
+    expect(await verdictRankedBy(frost, [dawn, ember, gale, haze])).toEqual({
+      kind: "agreement",
+      direction: "fell",
+      agreeing: 1,
+      of: 5,
+    });
+  } finally {
+    await reader.close();
+    await store.close();
+  }
+});
