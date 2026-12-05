@@ -584,6 +584,13 @@ select.select {
   stroke-linecap: round;
 }
 
+.sparkline-gap {
+  stroke: var(--ink-faint);
+  stroke-width: 1;
+  stroke-dasharray: 1 3;
+  stroke-linecap: round;
+}
+
 .sparkline-risers .sparkline-line {
   stroke: var(--rise);
 }
@@ -680,6 +687,10 @@ select.select {
   font-size: 0.6875rem;
   font-weight: 600;
   white-space: nowrap;
+}
+
+.tag-late {
+  color: var(--ink-muted);
 }
 
 .tag-low {

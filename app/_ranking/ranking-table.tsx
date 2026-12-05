@@ -57,6 +57,11 @@ export function RankingTable(props: {
                   <span className="item">
                     <ItemIcon name={row.item.name} />
                     <span className="item-name">{row.item.name}</span>
+                    {row.start.kind === "late" ? (
+                      <span className="tag tag-late" title={`No data from day 0 to day ${row.start.first - 1}`}>
+                        from day {row.start.first}
+                      </span>
+                    ) : null}
                     {row.mark.kind === "low" ? (
                       <span className="tag tag-low" title="Traded under the volume floor over the Window">
                         low volume
@@ -67,7 +72,7 @@ export function RankingTable(props: {
                 <td className={`col-change num change-${table}`}>{formatChange(row.change)}</td>
                 <td className="col-volume num">{formatVolume(row.volume)}</td>
                 <td className="col-spark">
-                  <Sparkline series={row.series} upTo={upTo} table={table} label={`${row.item.name} rate, day 0 to ${upTo}`} />
+                  <Sparkline series={row.series} upTo={upTo} table={table} label={`${row.item.name} rate, day ${row.start.kind === "late" ? row.start.first : 0} to ${upTo}`} />
                 </td>
                 {row.chips.map((chip) => (
                   <td key={chip.league} className="col-chip">
