@@ -2,8 +2,13 @@
 import { afterAll, beforeEach, expect, test } from "vitest";
 import { syncStatusAnswerSchema, syncStatusPath } from "@/lib/sync-status/contract";
 import { readSyncStatus, respondSyncStatus } from "@/lib/sync-status/sync-status";
-import { connectReader } from "@/lib/store/league-store";
+import { REALM_TYPES } from "@/lib/economy/realms";
+import { PoeNinjaError } from "@/lib/poe-ninja/client";
+import { syncRealms } from "@/lib/sync/sync-realms";
+import { connectReader, connectStore } from "@/lib/store/league-store";
+import { indexStateLeague, leagueEconomy, type PoeNinjaScenario, type Realm } from "@/test/factories/poe-ninja";
 import { fakeClock } from "@/test/mocks/clock";
+import { fakePoeNinjaFetch, type Interruption } from "@/test/mocks/poe-ninja";
 import { closeLocalDatabase, emptyLeagueTables, localSupabaseDatabaseUrl } from "@/test/helpers/local-database";
 
 beforeEach(async () => {
@@ -31,5 +36,79 @@ test("a poll for a realm with no league in the store answers that there are no l
     expect(answer.leagues).toEqual({ kind: "none" });
   } finally {
     await reader.close();
+  }
+});
+
+test("a poll answers each league's synced items out of the items found: a league a run cut short as filling at its stored count, a fully synced league as synced", async () => {
+  const realm: Realm = "poe1";
+  const types = REALM_TYPES[realm];
+  const covensEconomy = leagueEconomy(realm, types);
+  const mirageEconomy = leagueEconomy(realm, types);
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Covens")],
+        oldEconomyLeagues: [indexStateLeague(realm, "Mirage")],
+        buildLeagues: [],
+      },
+      economies: { Covens: covensEconomy, Mirage: mirageEconomy },
+    },
+  };
+  const cutType = types[2];
+  const cutDetailsId = mirageEconomy[cutType].overview.items[1].detailsId;
+  const cut: Interruption = {
+    matches: (url) =>
+      url.pathname.endsWith("/details") &&
+      url.searchParams.get("league") === "Mirage" &&
+      url.searchParams.get("type") === cutType &&
+      url.searchParams.get("id") === cutDetailsId,
+    status: 404,
+    times: 1,
+  };
+
+  const clock = fakeClock();
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await expect(
+      syncRealms({
+        realms: [realm],
+        fetch: fakePoeNinjaFetch({ scenario, clock, interruptions: [cut], etags: true }).fetch,
+        clock,
+        store,
+      }),
+    ).rejects.toThrow(PoeNinjaError);
+
+    const progress = await store.leagueProgress({ realm });
+    const itemsOf = (name: string) => {
+      const found = progress.find(({ league }) => league.name === name);
+      if (found === undefined) throw new Error(`no progress stored for ${name}`);
+      return found.items;
+    };
+    const covens = itemsOf("Covens");
+    const mirage = itemsOf("Mirage");
+    expect(covens.synced).toBe(covens.found);
+    expect(covens.found).toBeGreaterThan(0);
+    expect(mirage.synced).toBeGreaterThan(0);
+    expect(mirage.synced).toBeLessThan(mirage.found);
+
+    const { version: shown } = await readSyncStatus({ reader, clock, realm });
+    const response = await respondSyncStatus({
+      request: new Request(new URL(syncStatusPath({ realm, shown }), "http://localhost")),
+      reader,
+      clock,
+    });
+
+    expect(response.status).toBe(200);
+    const answer = syncStatusAnswerSchema.parse(await response.json());
+    if (answer.leagues.kind !== "some") throw new Error(`expected leagues, got ${answer.leagues.kind}`);
+    const itemsAnswered = Object.fromEntries(answer.leagues.leagues.map((entry) => [entry.league, entry.items]));
+    expect(itemsAnswered).toEqual({
+      Covens: { kind: "synced", total: covens.found },
+      Mirage: { kind: "filling", done: mirage.synced, total: mirage.found },
+    });
+  } finally {
+    await reader.close();
+    await store.close();
   }
 });

@@ -16,9 +16,19 @@ export const syncStatusQuerySchema = z.object({
 });
 export type SyncStatusQuery = z.infer<typeof syncStatusQuerySchema>;
 
+const leagueItemsSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("unread") }),
+  z.object({ kind: z.literal("filling"), done: z.number().int().nonnegative(), total: z.number().int().positive() }),
+  z.object({ kind: z.literal("synced"), total: z.number().int().positive() }),
+]);
+
+/** How far a League's listed items have their history captured. */
+export type LeagueItems = z.infer<typeof leagueItemsSchema>;
+
 const leagueStatusSchema = z.object({
   league: z.string().transform((name) => name as LeagueName),
   standing: z.enum(["current", "ended"]),
+  items: leagueItemsSchema,
 });
 
 const leaguesSchema = z.discriminatedUnion("kind", [

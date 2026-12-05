@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import type { Clock } from "@/lib/clock";
+import type { Realm } from "@/lib/economy/types";
 import type { LeagueReport, LeagueStore } from "@/lib/store/league-store";
-import { syncStatusQuerySchema, type DataVersion, type Leagues } from "./contract";
+import { syncStatusQuerySchema, type DataVersion, type LeagueItems, type Leagues } from "./contract";
 
 export type SyncStatus = { readonly version: DataVersion; readonly leagues: Leagues };
 
@@ -12,6 +13,12 @@ function versionOf(reports: readonly LeagueReport[]): DataVersion {
   return createHash("sha256").update(JSON.stringify(pairs)).digest("base64url") as DataVersion;
 }
 
+function itemsOf({ synced, found }: LeagueReport["items"]): LeagueItems {
+  if (found === 0) return { kind: "unread" };
+  if (synced === found) return { kind: "synced", total: found };
+  return { kind: "filling", done: synced, total: found };
+}
+
 /**
  * Reads the Realm's Leagues once and mints the data version from that same snapshot. The version
  * changes exactly when the set of (League name, last update) pairs changes.
@@ -19,17 +26,19 @@ function versionOf(reports: readonly LeagueReport[]): DataVersion {
 export async function readSyncStatus(args: {
   reader: Pick<LeagueStore, "leagueReports">;
   clock: Pick<Clock, "now">;
-  realm: SyncStatusRealm;
+  realm: Realm;
 }): Promise<SyncStatus> {
   const reports = await args.reader.leagueReports({ realm: args.realm });
-  const [first, ...rest] = reports.map(({ league, standing }) => ({ league: league.name, standing }));
+  const [first, ...rest] = reports.map(({ league, standing, items }) => ({
+    league: league.name,
+    standing,
+    items: itemsOf(items),
+  }));
   return {
     version: versionOf(reports),
     leagues: first === undefined ? { kind: "none" } : { kind: "some", leagues: [first, ...rest] },
   };
 }
-
-type SyncStatusRealm = Parameters<LeagueStore["leagueReports"]>[0]["realm"];
 
 /** Answers a sync status poll: 400 for a malformed query, else 200 with the status, never cached. */
 export async function respondSyncStatus(args: {
