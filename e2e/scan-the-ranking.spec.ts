@@ -258,3 +258,46 @@ test("a League with fewer League days than Up to day reads day {last} of {N} on 
   await expect(chip.getByText("day 1 of 3", { exact: true })).toBeVisible();
   await expect(chip).toHaveText(/^▲1\s*day 1 of 3$/);
 });
+
+test("unchecking every selected League replaces the Risers and Fallers tables with Select a league to see its ranking.", async ({
+  page,
+  seedLeague,
+}) => {
+  // Day 0 in the future yet older than the other scenarios', so the first one's default selection holds while all run in parallel.
+  const league = await seedLeague(
+    leagueWithItems({ realm: "poe1", standing: "current", listed: 2, synced: 2, start: known("2097-03-01"), histories }),
+  );
+  const ranking = new RankingPage(page);
+
+  await ranking.goto({ leagues: [league.name], rankBy: league.name });
+
+  const leagues = await ranking.openLeagues();
+  await leagues.getByRole("checkbox", { name: league.name, exact: true }).click();
+
+  await expect(page).toHaveURL((url) => url.searchParams.getAll("league").join("|") === "" && url.searchParams.has("league"));
+  await expect(page.getByText("Select a league to see its ranking.", { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(ranking.table("Risers")).toHaveCount(0);
+  await expect(ranking.table("Fallers")).toHaveCount(0);
+});
+
+test("a type with no items synced for the Rank by League replaces the Risers and Fallers tables with No {type} items synced for {league} yet.", async ({
+  page,
+  seedLeague,
+}) => {
+  // Day 0 in the future yet older than the other scenarios', so the first one's default selection holds while all run in parallel.
+  // Every seeded item is a Currency item, so the League holds no Divination Card synced.
+  const league = await seedLeague(
+    leagueWithItems({ realm: "poe1", standing: "current", listed: 2, synced: 2, start: known("2096-12-01"), histories }),
+  );
+  const ranking = new RankingPage(page);
+
+  await ranking.goto({ leagues: [league.name], rankBy: league.name });
+
+  await ranking.typeSelect.selectOption({ label: "Divination Card" });
+
+  await expect(
+    page.getByText(`No Divination Card items synced for ${league.name} yet.`, { exact: true }).filter({ visible: true }),
+  ).toBeVisible();
+  await expect(ranking.table("Risers")).toHaveCount(0);
+  await expect(ranking.table("Fallers")).toHaveCount(0);
+});
