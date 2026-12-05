@@ -307,3 +307,81 @@ test('clicking another League\'s "Rank by" tab ranks the Risers and the Fallers 
     await expect(ranking.columnHeader(table, leagueB.name)).toHaveCount(0);
   }
 });
+
+test('unchecking the "Rank by" League moves "Rank by" to the first League still selected, and unchecking the rest shows Select a league to see its ranking. with a way back to the Leagues picker', async ({
+  page,
+  seedLeague,
+}) => {
+  // Day 0s older than every League the other flows seed, so none of these takes over their fresh-visit default.
+  // B's Day 0 is later than C's, so B lists before C among the ended Leagues. The same four items in each League:
+  // A and C rank item-0 over item-1 and item-2 over item-3, B the other way round in both tables, so only B's ranking reads B's order.
+  const leagueA = await seedLeague(
+    leagueWithItems({
+      realm: "poe1",
+      standing: "current",
+      listed: 4,
+      synced: 4,
+      start: known("2093-12-01"),
+      histories: [daily([1, 1.2, 1.5, 2]), daily([1, 1.1, 1.3, 1.5]), daily([1, 0.9, 0.7, 0.5]), daily([1, 0.95, 0.9, 0.8])],
+    }),
+  );
+  const leagueB = await seedLeague(
+    leagueWithItems({
+      realm: "poe1",
+      standing: "ended",
+      listed: 4,
+      synced: 4,
+      start: known("2093-09-01"),
+      histories: [daily([1, 1.1, 1.2, 1.25]), daily([1, 1.5, 2, 3]), daily([1, 0.95, 0.92, 0.9]), daily([1, 0.8, 0.5, 0.25])],
+    }),
+  );
+  const leagueC = await seedLeague(
+    leagueWithItems({
+      realm: "poe1",
+      standing: "ended",
+      listed: 4,
+      synced: 4,
+      start: known("2093-06-01"),
+      histories: [daily([1, 2, 3, 4]), daily([1, 1.05, 1.08, 1.1]), daily([1, 0.8, 0.6, 0.4]), daily([1, 0.98, 0.96, 0.95])],
+    }),
+  );
+  const ranking = new RankingPage(page);
+  const emptyRanking = page.getByText("Select a league to see its ranking.", { exact: true }).filter({ visible: true });
+
+  await ranking.goto({ leagues: [leagueA.name, leagueB.name, leagueC.name], rankBy: leagueA.name });
+
+  const leagues = await ranking.openLeagues();
+  await leagues.getByRole("checkbox", { name: leagueA.name, exact: true }).uncheck();
+
+  // The address holds the selection the tabs and tables render, so once it drops the League they have re-rendered without it.
+  await expect(page).toHaveURL((url) => !url.searchParams.getAll("league").includes(leagueA.name));
+  await expect(ranking.activeRankByTab()).toHaveAccessibleName(leagueB.name);
+  await expect(ranking.rankByTab(leagueA.name)).toHaveCount(0);
+  // Full lists of rows, in B's order rather than the order A and C share.
+  await expect(ranking.rowHeaders("Risers")).toHaveText([/item-1/, /item-0/]);
+  await expect(ranking.rowHeaders("Fallers")).toHaveText([/item-3/, /item-2/]);
+  await expect(await ranking.cell("Risers", "item-1", "Change")).toHaveText("+200%");
+  await expect(await ranking.cell("Fallers", "item-3", "Change")).toHaveText("-75%");
+  for (const table of ["Risers", "Fallers"] as const) {
+    await expect(ranking.columnHeader(table, leagueC.name)).toBeVisible();
+    await expect(ranking.columnHeader(table, leagueA.name)).toHaveCount(0);
+    await expect(ranking.columnHeader(table, leagueB.name)).toHaveCount(0);
+  }
+
+  await leagues.getByRole("checkbox", { name: leagueB.name, exact: true }).uncheck();
+  await leagues.getByRole("checkbox", { name: leagueC.name, exact: true }).uncheck();
+
+  await expect(page).toHaveURL((url) => url.searchParams.getAll("league").join("|") === "" && url.searchParams.has("league"));
+  await expect(emptyRanking).toBeVisible();
+  await expect(ranking.rankByTabs).toHaveCount(0);
+  await expect(ranking.table("Risers")).toHaveCount(0);
+  await expect(ranking.table("Fallers")).toHaveCount(0);
+
+  await page.keyboard.press("Escape");
+  await expect(leagues).toBeHidden();
+
+  await page.getByRole("button", { name: "Choose leagues", exact: true }).click();
+
+  await expect(leagues.getByRole("checkbox", { name: leagueA.name, exact: true })).toBeVisible();
+  await expect(leagues.getByRole("checkbox", { checked: true })).toHaveCount(0);
+});
