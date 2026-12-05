@@ -105,7 +105,7 @@ export const linkToolchain = ({ tree }: { tree: string }): void => {
 const nonEmptyLines = (text: string) =>
   text.split(/\r?\n/).filter((line) => line.trim() !== "");
 
-// The runner's NODE_ENV is Vitest's `test`; `next dev` started under it rewrites tsconfig.json as if it were a build.
+// The runner's NODE_ENV is Vitest's `test`; a gate must see the environment of a maintainer's shell, not the runner's.
 const withoutRunnerVariables = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => {
   const kept = { ...env };
   for (const name of Object.keys(kept))
