@@ -117,3 +117,41 @@ test("each row shows the item's icon, name, Change, volume, a sparkline over the
   await expect(await ranking.cell("Fallers", "item-2", risersElsewhere.name)).toHaveText("▲2");
   await expect(await ranking.cell("Fallers", "item-2", fallersElsewhere.name)).toHaveText("▼2");
 });
+
+test("a – chip for an item not traded in another selected League carries the hint Not traded in that League, one under its volume floor does not", async ({
+  page,
+  seedLeague,
+}) => {
+  // Day 0s in the future yet older than the other scenarios', so the first one's default selection holds while all run in parallel.
+  const rankBy = await seedLeague(
+    leagueWithItems({
+      realm: "poe1",
+      standing: "current",
+      listed: 2,
+      synced: 2,
+      start: known("2098-09-01"),
+      histories: [daily([1, 1.2, 1.5, 2]), daily([1, 1.1, 1.2, 1.3])],
+    }),
+  );
+  // item-0 is listed with no trade here; item-1 trades under the volume floor of 10 a day.
+  const other = await seedLeague(
+    leagueWithItems({
+      realm: "poe1",
+      standing: "ended",
+      listed: 2,
+      synced: 2,
+      start: known("2098-06-01"),
+      histories: [[], daily([1, 1.1, 1.2, 1.3], 5)],
+    }),
+  );
+  const ranking = new RankingPage(page);
+
+  await ranking.goto({ leagues: [rankBy.name, other.name], rankBy: rankBy.name });
+
+  const underFloor = await ranking.cell("Risers", "item-1", other.name);
+  await expect(underFloor).toHaveText("–");
+  await expect(underFloor.getByTitle("Not traded in")).toHaveCount(0);
+
+  const notTraded = await ranking.cell("Risers", "item-0", other.name);
+  await expect(notTraded.getByTitle(`Not traded in ${other.name}`, { exact: true })).toHaveText("–");
+});
