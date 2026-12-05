@@ -1,16 +1,20 @@
 import { execFileSync, spawn } from "node:child_process";
 import {
+  accessSync,
   appendFileSync,
+  constants,
   mkdirSync,
   mkdtempSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { onTestFinished } from "vitest";
 
+import type { SystemToolName } from "@/scripts/ci/tools";
 import { atRepositoryRoot } from "@/test/helpers/repository-root";
 
 export type GateRun = {
@@ -108,6 +112,29 @@ const withoutGithubVariables = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => {
   return kept;
 };
 
+const onTestPath = (command: string): string => {
+  for (const dir of (process.env.PATH ?? "").split(delimiter)) {
+    if (dir === "") continue;
+    const candidate = join(dir, command);
+    try {
+      if (!statSync(candidate).isFile()) continue;
+      accessSync(candidate, constants.X_OK);
+      return candidate;
+    } catch {
+      continue;
+    }
+  }
+  throw new Error(`"${command}" is not on the test's own PATH`);
+};
+
+const pathHolding = (commands: readonly string[]): string => {
+  const bin = mkdtempSync(join(tmpdir(), "gate-path-"));
+  onTestFinished(() => rmSync(bin, { recursive: true, force: true }));
+  for (const command of commands)
+    symlinkSync(onTestPath(command), join(bin, command));
+  return bin;
+};
+
 /**
  * Runs `pnpm gate <id> --cwd <tree>` from the repository root, the way the maintainer and CI run a gate.
  * `lines` holds the gate's own report (the child's stdout), so its last line is the gate's verdict; `stderr` holds
@@ -118,17 +145,23 @@ export const runGateCli = ({
   id,
   tree,
   env = {},
+  onPath,
 }: {
   id: string;
   tree: string;
   env?: Readonly<Record<string, string>>;
+  onPath?: readonly SystemToolName[];
 }): Promise<GateRun> =>
   new Promise((resolve, reject) => {
-    const child = spawn("pnpm", ["gate", id, "--cwd", tree], {
+    const pnpm = onPath === undefined ? "pnpm" : onTestPath("pnpm");
+    const path =
+      onPath === undefined ? {} : { PATH: pathHolding(["node", ...onPath]) };
+    const child = spawn(pnpm, ["gate", id, "--cwd", tree], {
       cwd: atRepositoryRoot(""),
       env: {
         ...withoutGithubVariables(process.env),
         ...env,
+        ...path,
         FORCE_COLOR: "0",
         NO_COLOR: "1",
       },
