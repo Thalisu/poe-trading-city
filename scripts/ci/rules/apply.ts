@@ -1,0 +1,189 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+import type { Io as GateIo } from "../gate.ts";
+import {
+  githubJson,
+  githubJsonPages,
+  type GithubTarget,
+} from "../lib/github.ts";
+import { isRecord } from "../lib/json.ts";
+import { parseVersionedRuleset, type Ruleset } from "./model.ts";
+import {
+  parseRepositorySettings,
+  type RepositorySettings,
+} from "./settings.ts";
+
+type Io = Pick<GateIo, "cwd" | "env" | "stdout" | "stderr">;
+
+type ApplyResult = "created" | "updated" | "unchanged";
+
+type Applied =
+  | {
+      readonly kind: "ruleset";
+      readonly name: string;
+      readonly result: ApplyResult;
+    }
+  | { readonly kind: "settings"; readonly result: ApplyResult };
+
+type UnversionedRuleset = { readonly name: string };
+
+type ApplyOutcome =
+  | {
+      readonly kind: "applied";
+      readonly applied: readonly Applied[];
+      readonly unversioned: readonly UnversionedRuleset[];
+    }
+  | { readonly kind: "stopped"; readonly cause: string };
+
+type VersionedRuleset = { body: unknown; ruleset: Ruleset };
+type VersionedSettings = { body: unknown; settings: RepositorySettings };
+
+const DEFAULT_API_URL = "https://api.github.com";
+
+function causeOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function readTarget(env: Io["env"]): GithubTarget {
+  const read = (name: "GITHUB_TOKEN" | "GITHUB_REPOSITORY"): string => {
+    const value = env[name];
+    if (value === undefined || value === "")
+      throw new Error(`${name} is empty`);
+    return value;
+  };
+  const apiUrl = env.GITHUB_API_URL;
+  return {
+    apiUrl: apiUrl === undefined || apiUrl === "" ? DEFAULT_API_URL : apiUrl,
+    token: read("GITHUB_TOKEN"),
+    repository: read("GITHUB_REPOSITORY"),
+  };
+}
+
+function readJsonFile(path: string): unknown {
+  try {
+    return JSON.parse(readFileSync(path, "utf8"));
+  } catch (error) {
+    throw new Error(`${path}: ${causeOf(error)}`);
+  }
+}
+
+function readVersioned(root: string): {
+  rulesets: readonly VersionedRuleset[];
+  settings: VersionedSettings;
+} {
+  const directory = join(root, ".github", "rulesets");
+  const files = readdirSync(directory)
+    .filter((file) => file.endsWith(".json"))
+    .sort();
+  const rulesets = files.map((file) => {
+    const path = join(directory, file);
+    const body = readJsonFile(path);
+    const parsed = parseVersionedRuleset({ json: body });
+    if (parsed.kind === "invalid") throw new Error(`${path}: ${parsed.reason}`);
+    return { body, ruleset: parsed.value };
+  });
+  const settingsPath = join(root, ".github", "repository-settings.json");
+  const settingsBody = readJsonFile(settingsPath);
+  const settings = parseRepositorySettings({ json: settingsBody });
+  if (settings.kind === "invalid")
+    throw new Error(`${settingsPath}: ${settings.reason}`);
+  return {
+    rulesets,
+    settings: { body: settingsBody, settings: settings.value },
+  };
+}
+
+async function applyRules({
+  target,
+  rulesets,
+  settings,
+}: {
+  target: GithubTarget;
+  rulesets: readonly VersionedRuleset[];
+  settings: VersionedSettings;
+}): Promise<ApplyOutcome> {
+  try {
+    await githubJson({ target, path: "" });
+    const existing = await githubJsonPages({ target, path: "/rulesets" });
+    const names = new Set(
+      existing.flatMap((item) =>
+        isRecord(item) && typeof item.name === "string" ? [item.name] : [],
+      ),
+    );
+    const applied: Applied[] = [];
+    for (const { body, ruleset } of rulesets) {
+      if (names.has(ruleset.name)) continue;
+      await githubJson({ target, path: "/rulesets", method: "POST", body });
+      applied.push({ kind: "ruleset", name: ruleset.name, result: "created" });
+    }
+    await githubJson({
+      target,
+      path: "",
+      method: "PATCH",
+      body: settings.body,
+    });
+    applied.push({ kind: "settings", result: "updated" });
+    return { kind: "applied", applied, unversioned: [] };
+  } catch (error) {
+    return { kind: "stopped", cause: causeOf(error) };
+  }
+}
+
+function describe(outcome: ApplyOutcome): readonly string[] {
+  if (outcome.kind === "stopped")
+    return [`rulesets:apply stopped: ${outcome.cause}`];
+  return outcome.applied.map((entry) =>
+    entry.kind === "ruleset"
+      ? `ruleset ${entry.name}: ${entry.result}`
+      : `repository settings: ${entry.result}`,
+  );
+}
+
+function parseCwd(argv: readonly string[], cwd: string): string | null {
+  if (argv.length === 0) return cwd;
+  const [flag, dir, ...rest] = argv;
+  if (flag !== "--cwd" || dir === undefined || rest.length > 0) return null;
+  return resolve(cwd, dir);
+}
+
+export async function main(
+  argv: readonly string[],
+  io: Io,
+): Promise<0 | 1 | 64> {
+  const cwd = parseCwd(argv, io.cwd);
+  if (cwd === null) {
+    io.stderr("usage: pnpm rulesets:apply [--cwd <dir>]\n");
+    return 64;
+  }
+  let outcome: ApplyOutcome;
+  try {
+    const target = readTarget(io.env);
+    const { rulesets, settings } = readVersioned(cwd);
+    outcome = await applyRules({ target, rulesets, settings });
+  } catch (error) {
+    outcome = { kind: "stopped", cause: causeOf(error) };
+  }
+  const text = describe(outcome)
+    .map((line) => `${line}\n`)
+    .join("");
+  if (outcome.kind === "stopped") {
+    io.stderr(text);
+    return 1;
+  }
+  io.stdout(text);
+  return 0;
+}
+
+if (
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  process.exitCode = await main(process.argv.slice(2), {
+    stdout: (text) => process.stdout.write(text),
+    stderr: (text) => process.stderr.write(text),
+    cwd: process.cwd(),
+    env: process.env,
+  });
+}

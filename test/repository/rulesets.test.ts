@@ -1,16 +1,14 @@
 // @vitest-environment node
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { expect, test } from "vitest";
 
 import { parseVersionedRuleset } from "@/scripts/ci/rules/model";
 import { parseRepositorySettings } from "@/scripts/ci/rules/settings";
-import { atRepositoryRoot } from "@/test/helpers/repository-root";
+import {
+  atRepositoryRoot,
+  readJsonAtRoot,
+} from "@/test/helpers/repository-root";
 import { readWorkflow } from "@/test/helpers/workflows";
-
-const readJsonAtRoot = (name: string): unknown => {
-  const path = atRepositoryRoot(name);
-  return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
-};
 
 const readRuleset = (fileName: string) =>
   parseVersionedRuleset({
