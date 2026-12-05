@@ -1,8 +1,15 @@
 // @vitest-environment node
 import { afterAll, beforeEach, expect, test } from "vitest";
+import { REALM_TYPES } from "@/lib/economy/realms";
 import { syncRealms } from "@/lib/sync/sync-realms";
 import { connectStore } from "@/lib/store/league-store";
-import { currencyEconomy, indexStateLeague, type PoeNinjaScenario, type Realm } from "@/test/factories/poe-ninja";
+import {
+  indexStateLeague,
+  leagueEconomy,
+  type PoeNinjaScenario,
+  type Realm,
+  type TypeEconomy,
+} from "@/test/factories/poe-ninja";
 import { fakeClock } from "@/test/mocks/clock";
 import { fakePoeNinjaFetch } from "@/test/mocks/poe-ninja";
 import {
@@ -21,7 +28,7 @@ afterAll(async () => {
 });
 
 function economiesFor(realm: Realm, names: string[]) {
-  return Object.fromEntries(names.map((name) => [name, currencyEconomy(realm)]));
+  return Object.fromEntries(names.map((name) => [name, leagueEconomy(realm, REALM_TYPES[realm])]));
 }
 
 test("stores each realm's economy and old economy leagues, hardcore challenge leagues included, without Standard, Hardcore or private leagues", async () => {
@@ -99,7 +106,7 @@ test("stores on each league its Day 0 as the first day of its Core pair history,
         buildLeagues: [],
       },
       economies: {
-        Covens: currencyEconomy("poe1", { firstDay: "2026-11-20", firstDayByItem: { alch: "2026-11-23" } }),
+        Covens: leagueEconomy("poe1", REALM_TYPES.poe1, { firstDay: "2026-11-20", firstDayByItem: { alch: "2026-11-23" } }),
       },
     },
     poe2: {
@@ -109,7 +116,7 @@ test("stores on each league its Day 0 as the first day of its Core pair history,
         buildLeagues: [],
       },
       economies: {
-        "Runes of Aldur": currencyEconomy("poe2", {
+        "Runes of Aldur": leagueEconomy("poe2", REALM_TYPES.poe2, {
           firstDay: "2026-11-14",
           firstDayByItem: { exalted: "2026-11-10", alch: "2026-11-17" },
         }),
@@ -137,4 +144,65 @@ test("stores on each league its Day 0 as the first day of its Core pair history,
     { realm: "poe1", name: "Covens", dayZero: "2026-11-20", corePrimary: "chaos", coreSecondary: "divine" },
     { realm: "poe2", name: "Runes of Aldur", dayZero: "2026-11-14", corePrimary: "divine", coreSecondary: "chaos" },
   ]);
+});
+
+type HistoryRow = { itemId: string; pair: string; day: string; rate: number; volume: number };
+
+function servedHistory(economies: Record<string, TypeEconomy>, types: readonly string[]): HistoryRow[] {
+  const rows = new Map<string, HistoryRow>();
+  for (const type of types) {
+    const { overview, details } = economies[type];
+    for (const item of [...overview.items, ...overview.core.items]) {
+      for (const pair of details[item.detailsId].pairs) {
+        for (const point of pair.history) {
+          const day = point.timestamp.slice(0, 10);
+          rows.set(`${item.id}|${pair.id}|${day}`, {
+            itemId: item.id,
+            pair: pair.id,
+            day,
+            rate: point.rate,
+            volume: point.volumePrimaryValue,
+          });
+        }
+      }
+    }
+  }
+  return [...rows.values()];
+}
+
+function byKey(a: HistoryRow, b: HistoryRow): number {
+  return `${a.itemId}|${a.pair}|${a.day}`.localeCompare(`${b.itemId}|${b.pair}|${b.day}`);
+}
+
+test("stores the history of every item each type of the realm's list serves, core items included", async () => {
+  const realm: Realm = "poe1";
+  const economy = leagueEconomy(realm, REALM_TYPES[realm]);
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Covens")],
+        oldEconomyLeagues: [],
+        buildLeagues: [],
+      },
+      economies: { Covens: economy },
+    },
+  };
+  const clock = fakeClock();
+  const poeNinja = fakePoeNinjaFetch({ scenario, clock });
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+
+  try {
+    await syncRealms({ realms: [realm], fetch: poeNinja.fetch, clock, store });
+  } finally {
+    await store.close();
+  }
+
+  const stored = await localDatabase()<HistoryRow[]>`
+    select item_id as "itemId", pair, day::text as day, rate, volume
+    from item_history
+    where realm = ${realm} and league = 'Covens'
+  `;
+  const expected = servedHistory(economy, REALM_TYPES[realm]);
+  expect(expected.length).toBeGreaterThan(0);
+  expect([...stored].sort(byKey)).toEqual(expected.sort(byKey));
 });

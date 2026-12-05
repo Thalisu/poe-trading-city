@@ -90,12 +90,12 @@ export function indexStateLeague(
   return entry;
 }
 
-function exchangeItem(id: string, name: string, detailsId: string): ExchangeItem {
+function exchangeItem(id: string, name: string, detailsId: string, category: string = "Currency"): ExchangeItem {
   return {
     id,
     name,
     image: `/gen/image/${detailsId}.png`,
-    category: "Currency",
+    category,
     detailsId,
   };
 }
@@ -124,6 +124,19 @@ function dailyHistory(firstDay: string, days: number, rate: number): HistoryPoin
   })).reverse();
 }
 
+function itemDetails(item: ExchangeItem, core: ExchangeCore, firstDay: string, days: number, rate: number): ExchangeDetails {
+  return {
+    item,
+    pairs: [core.primary, core.secondary]
+      .filter((pairId) => pairId !== item.id)
+      .map((pairId) => {
+        const history = dailyHistory(firstDay, days, rate);
+        return { id: pairId, rate: history[0].rate, volumePrimaryValue: history[0].volumePrimaryValue, history };
+      }),
+    core,
+  };
+}
+
 /**
  * A league's `Currency` economy as poe.ninja serves it: the realm's core items plus Orb of Alchemy,
  * each with details whose history runs daily from `firstDay` for `days` days, newest first.
@@ -131,7 +144,7 @@ function dailyHistory(firstDay: string, days: number, rate: number): HistoryPoin
  */
 export function currencyEconomy(
   realm: Realm,
-  options: { firstDay?: string; days?: number; firstDayByItem?: Record<string, string> } = {},
+  options: EconomyOptions = {},
 ): Record<string, TypeEconomy> {
   const firstDay = options.firstDay ?? "2026-11-20";
   const days = options.days ?? 3;
@@ -140,16 +153,7 @@ export function currencyEconomy(
   const allItems = [...core.items, alch];
   const details: Record<string, ExchangeDetails> = {};
   for (const item of allItems) {
-    details[item.detailsId] = {
-      item,
-      pairs: [core.primary, core.secondary]
-        .filter((pairId) => pairId !== item.id)
-        .map((pairId) => {
-          const history = dailyHistory(options.firstDayByItem?.[item.id] ?? firstDay, days, 0.0009211);
-          return { id: pairId, rate: history[0].rate, volumePrimaryValue: history[0].volumePrimaryValue, history };
-        }),
-      core,
-    };
+    details[item.detailsId] = itemDetails(item, core, options.firstDayByItem?.[item.id] ?? firstDay, days, 0.0009211);
   }
   return {
     Currency: {
@@ -170,4 +174,75 @@ export function currencyEconomy(
       details,
     },
   };
+}
+
+type EconomyOptions = { firstDay?: string; days?: number; firstDayByItem?: Record<string, string> };
+
+/**
+ * A league's economy of a non-`Currency` type as poe.ninja serves it: two items of the type's own,
+ * whose ids derive from `type`, listed as lines, plus the realm's core block, whose items are not lines.
+ * Every item, core included, has details; the type's own items trade at `rate`, distinct per type when
+ * the caller passes distinct rates, while core items carry the same history as in `currencyEconomy`.
+ */
+export function typeEconomy(
+  realm: Realm,
+  type: string,
+  options: EconomyOptions & { rate?: number } = {},
+): Record<string, TypeEconomy> {
+  const firstDay = options.firstDay ?? "2026-11-20";
+  const days = options.days ?? 3;
+  const rate = options.rate ?? 0.05;
+  const core = exchangeCore(realm);
+  const slug = type.toLowerCase().replace(/[^a-z0-9]/g, "-");
+  const own = [
+    exchangeItem(`${slug}-first`, `First ${type}`, `first-${slug}`, type),
+    exchangeItem(`${slug}-second`, `Second ${type}`, `second-${slug}`, type),
+  ];
+  const details: Record<string, ExchangeDetails> = {};
+  for (const item of core.items) {
+    details[item.detailsId] = itemDetails(item, core, options.firstDayByItem?.[item.id] ?? firstDay, days, 0.0009211);
+  }
+  own.forEach((item, index) => {
+    details[item.detailsId] = itemDetails(
+      item,
+      core,
+      options.firstDayByItem?.[item.id] ?? firstDay,
+      days,
+      rate * (index + 2),
+    );
+  });
+  return {
+    [type]: {
+      overview: {
+        core,
+        lines: own.map((item, index) => ({
+          id: item.id,
+          primaryValue: rate * (index + 2),
+          volumePrimaryValue: 2,
+          maxVolumeCurrency: core.primary,
+          maxVolumeRate: 1 / (rate * (index + 2)),
+          sparkline: { totalChange: 1, data: [0, 0.5, 1] },
+        })),
+        items: own,
+      },
+      details,
+    },
+  };
+}
+
+/**
+ * A league's economy for every type in `types`: `Currency` through `currencyEconomy`, every other type
+ * through `typeEconomy` with a rate of its own, so no two types serve the same history.
+ */
+export function leagueEconomy(
+  realm: Realm,
+  types: readonly string[],
+  options: EconomyOptions = {},
+): Record<string, TypeEconomy> {
+  return Object.assign(
+    {},
+    ...types.map((type, index) =>
+      type === "Currency" ? currencyEconomy(realm, options) : typeEconomy(realm, type, { ...options, rate: 0.05 * (index + 1) }),
+    ),
+  );
 }

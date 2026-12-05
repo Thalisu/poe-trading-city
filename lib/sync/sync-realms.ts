@@ -1,6 +1,6 @@
 import type { Clock } from "@/lib/clock";
 import { REALM_TYPES } from "@/lib/economy/realms";
-import type { IsoDay, ListedLeague, Realm } from "@/lib/economy/types";
+import type { IsoDay, ItemId, LeagueRef, ListedLeague, Realm } from "@/lib/economy/types";
 import { createPoeNinjaClient, type Fetch } from "@/lib/poe-ninja/client";
 import type { IndexState, ItemDetails, Overview } from "@/lib/poe-ninja/schemas";
 import type { LeagueStore } from "@/lib/store/league-store";
@@ -28,7 +28,8 @@ function dayZeroOf(overview: Overview, details: ItemDetails): IsoDay | undefined
 
 /**
  * Reads each realm's poe.ninja index-state and stores its economy and old economy leagues,
- * leaving out private leagues and the permanent Standard and Hardcore leagues.
+ * leaving out private leagues and the permanent Standard and Hardcore leagues. For each stored
+ * league it also stores its Day 0 and the history of every item of every type of the realm's list.
  */
 export async function syncRealms(args: {
   realms: readonly Realm[];
@@ -41,15 +42,25 @@ export async function syncRealms(args: {
     const indexState = await client.indexState({ realm });
     const leagues = selectLeagues(indexState);
     await args.store.recordListing({ realm, leagues });
-    const type = REALM_TYPES[realm][0];
-    for (const { name: league } of leagues) {
-      const overview = await client.overview({ realm, league, type });
-      const secondary = overview.coreItems.find(({ itemId }) => itemId === overview.corePair.secondary);
-      if (!secondary) continue;
-      const details = await client.details({ realm, league, type, detailsId: secondary.detailsId });
-      const dayZero = dayZeroOf(overview, details);
-      if (dayZero === undefined) continue;
-      await args.store.recordDayZero({ league: { realm, name: league }, corePair: overview.corePair, dayZero });
+    for (const { name } of leagues) {
+      const league: LeagueRef = { realm, name };
+      const synced = new Set<ItemId>();
+      for (const [position, type] of REALM_TYPES[realm].entries()) {
+        const overview = await client.overview({ realm, league: name, type });
+        let secondaryDetails: ItemDetails | undefined;
+        for (const item of overview.items) {
+          if (synced.has(item.itemId)) continue;
+          synced.add(item.itemId);
+          const details = await client.details({ realm, league: name, type, detailsId: item.detailsId });
+          await args.store.upsertItems({ league, type, items: [item] });
+          await args.store.upsertItemHistory({ league, itemId: item.itemId, pairs: details.pairs });
+          if (item.itemId === overview.corePair.secondary) secondaryDetails = details;
+        }
+        if (position !== 0 || !secondaryDetails) continue;
+        const dayZero = dayZeroOf(overview, secondaryDetails);
+        if (dayZero === undefined) continue;
+        await args.store.recordDayZero({ league, corePair: overview.corePair, dayZero });
+      }
     }
   }
 }

@@ -26,28 +26,39 @@ export type IndexState = z.infer<typeof indexStateSchema>;
 
 const itemIdSchema = z.string().transform((id) => id as ItemId);
 
-export type Overview = { readonly corePair: CorePair; readonly coreItems: readonly OverviewItem[] };
+export type Overview = { readonly corePair: CorePair; readonly items: readonly OverviewItem[] };
+
+const detailsIdSchema = z.string().transform((id) => id as DetailsId);
 
 export const overviewSchema = z
   .object({
     core: z.object({
       primary: itemIdSchema,
       secondary: itemIdSchema,
-      items: z.array(
-        z.object({
-          id: itemIdSchema,
-          name: z.string(),
-          detailsId: z.string().transform((id) => id as DetailsId),
-        }),
-      ),
+      items: z.array(z.object({ id: itemIdSchema, name: z.string(), detailsId: detailsIdSchema })),
     }),
+    lines: z.array(z.object({ id: itemIdSchema })),
+    items: z.array(z.object({ id: itemIdSchema, name: z.string(), detailsId: detailsIdSchema })),
   })
-  .transform(
-    ({ core }): Overview => ({
+  .transform(({ core, lines, items }, ctx): Overview => {
+    const listed = new Map(items.map((item) => [item.id, item]));
+    const fromLines: OverviewItem[] = [];
+    for (const { id } of lines) {
+      const item = listed.get(id);
+      if (!item) {
+        ctx.addIssue({ code: "custom", message: `line ${id} has no items entry` });
+        return z.NEVER;
+      }
+      fromLines.push({ itemId: item.id, detailsId: item.detailsId, name: item.name });
+    }
+    return {
       corePair: { primary: core.primary, secondary: core.secondary },
-      coreItems: core.items.map(({ id, name, detailsId }) => ({ itemId: id, detailsId, name })),
-    }),
-  );
+      items: [
+        ...fromLines,
+        ...core.items.map(({ id, name, detailsId }) => ({ itemId: id, detailsId, name })),
+      ],
+    };
+  });
 
 const isoDaySchema = z.string().transform((timestamp, ctx): IsoDay => {
   const time = Date.parse(timestamp);

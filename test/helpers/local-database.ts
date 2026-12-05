@@ -7,7 +7,12 @@ let connection: postgres.Sql | undefined;
 
 /** A connection to the local database for reading back what a store wrote. */
 export function localDatabase(): postgres.Sql {
-  connection ??= postgres(localSupabaseDatabaseUrl, { max: 1, onnotice: () => {} });
+  connection ??= postgres(localSupabaseDatabaseUrl, {
+    max: 1,
+    onnotice: () => {},
+    // The local database runs with extra_float_digits = 0, which cuts float8 to 15 significant digits on read.
+    connection: { extra_float_digits: 3 },
+  });
   return connection;
 }
 
