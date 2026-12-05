@@ -140,3 +140,43 @@ test(
   },
   60_000,
 );
+
+const pullRequestSevenEvent = { repository: { full_name: "o/trading-city" }, pull_request: { number: 7 } };
+
+test.each([
+  {
+    missing: "the event payload path",
+    eventPayload: undefined,
+    cause: /GITHUB_EVENT_PATH/,
+  },
+  {
+    missing: "the pull request number in the payload",
+    eventPayload: { repository: { full_name: "o/trading-city" } },
+    cause: /pull_request\.number/,
+  },
+  {
+    missing: "the GitHub API answer for the pull request",
+    eventPayload: pullRequestSevenEvent,
+    cause: /(404.*GET \/repos\/o\/trading-city\/pulls\/7|GET \/repos\/o\/trading-city\/pulls\/7.*404)/,
+  },
+])(
+  "pnpm gate production-source-guard exits 2 as COULD NOT RUN, naming the cause, when $missing is missing",
+  async ({ eventPayload, cause }) => {
+    const github = await startFakeGitHub({});
+    const eventEnv: Record<string, string> =
+      eventPayload === undefined ? {} : { GITHUB_EVENT_PATH: plantEventPayload(eventPayload) };
+    const tree = plantTree({ "README.md": "fixture\n" });
+
+    const { code, lines } = await runGateCli({
+      id: "production-source-guard",
+      tree,
+      env: { ...github.env, ...eventEnv },
+    });
+
+    expect({ code, lastLine: lines.at(-1) }).toEqual({
+      code: 2,
+      lastLine: expect.stringMatching(new RegExp(`^Production source guard gate COULD NOT RUN: .*${cause.source}`)),
+    });
+  },
+  60_000,
+);
