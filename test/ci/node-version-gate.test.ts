@@ -170,3 +170,33 @@ test(
   },
   60_000,
 );
+
+test(
+  "cannot run, naming package.json, when package.json is not valid JSON",
+  async () => {
+    const tree = plantTree({
+      ".nvmrc": "26\n",
+      "package.json": '{\n  "name": "fixture",\n  "private": true,\n  "engines": { "node": "26" },\n}\n',
+      ".github/workflows/ci.yml": setupNodeWorkflow("CI"),
+    });
+
+    const { code, lines } = await runGateCli({ id: "node-version", tree });
+    const lastLine = lines.at(-1) ?? "";
+
+    expect({
+      exitedAsCannotRun: code !== 0 && code !== 1,
+      lastLineCouldNotRun: lastLine.startsWith("Node version gate COULD NOT RUN: "),
+      lastLineNamesFile: lastLine.includes("package.json"),
+      verdictLines: lines.filter(
+        (line) =>
+          line.startsWith("Node version gate PASSED") || line.startsWith("Node version gate FAILED"),
+      ).length,
+    }).toEqual({
+      exitedAsCannotRun: true,
+      lastLineCouldNotRun: true,
+      lastLineNamesFile: true,
+      verdictLines: 0,
+    });
+  },
+  60_000,
+);

@@ -64,7 +64,14 @@ export const gate: Gate<"node-version"> = {
 
     const packagePath = ctx.treeFile("package.json");
     if (packagePath !== null) {
-      const engines = readEnginesNode(await readFile(packagePath, "utf8"));
+      const packageText = await readFile(packagePath, "utf8");
+      let engines: ReturnType<typeof readEnginesNode>;
+      try {
+        engines = readEnginesNode(packageText);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        throw new Error(`package.json: ${reason}`, { cause: error });
+      }
       if (engines !== null) {
         pins.push({
           source: "engines",
