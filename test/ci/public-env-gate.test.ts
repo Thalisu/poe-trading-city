@@ -61,3 +61,27 @@ export default nextConfig;
     atNextConfig: 1,
   });
 }, 60_000);
+
+test("reports a NEXT_PUBLIC_ name only in the tracked source file, not in a Markdown doc or a git-ignored source file", async () => {
+  const tree = plantTree({
+    ".gitignore": "src/local.ts\n",
+    "src/site.ts":
+      'export const name = "fixture";\n\nexport const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;\n',
+    "docs/setup.md":
+      "# Setup\n\nSet `NEXT_PUBLIC_SITE_URL` to the public origin.\n",
+    "src/local.ts":
+      "export const localUrl = process.env.NEXT_PUBLIC_SITE_URL;\n",
+  });
+
+  const { code, lines } = await runGateCli({ id: "public-env", tree });
+  const annotations = lines.filter((line) => line.startsWith("::error"));
+
+  expect({ exitCode: code, annotations }).toEqual({
+    exitCode: 1,
+    annotations: [
+      expect.stringMatching(
+        /^::error file=src\/site\.ts,line=3,title=Public env: not-allowlisted::/,
+      ),
+    ],
+  });
+}, 60_000);
