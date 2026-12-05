@@ -88,6 +88,40 @@ test("a run started from an environment whose DATABASE_URL points at the store s
   expect(await backendsNamed(applicationName)).toBe(0);
 });
 
+test("a run whose sync fails ends with that same failure and leaves no connection to the store open", async () => {
+  const scenario: PoeNinjaScenario = {
+    poe1: {
+      indexState: {
+        economyLeagues: [indexStateLeague("poe1", "Covens")],
+        oldEconomyLeagues: [],
+        buildLeagues: [],
+      },
+      economies: { Covens: leagueEconomy("poe1", REALM_TYPES.poe1) },
+    },
+  };
+  const applicationName = `run-sync-test-${process.pid}-${Date.now()}`;
+  const clock = fakeClock();
+  const poeNinja = fakePoeNinjaFetch({ scenario, clock });
+  const networkFailure = new TypeError("fetch failed");
+  let backendsWhenSyncFailed: number | undefined;
+  // The index answers so the run reaches the store before poe.ninja drops off the network.
+  const fetch = async (input: URL, init?: RequestInit): Promise<Response> => {
+    if (input.pathname.endsWith("/index-state")) return poeNinja.fetch(input, init);
+    backendsWhenSyncFailed ??= await backendsNamed(applicationName);
+    throw networkFailure;
+  };
+
+  const run = runSync({
+    env: { DATABASE_URL: `${localSupabaseDatabaseUrl}?application_name=${applicationName}` },
+    fetch,
+    clock,
+  });
+
+  await expect(run).rejects.toBe(networkFailure);
+  expect(backendsWhenSyncFailed).toBeGreaterThan(0);
+  expect(await backendsNamed(applicationName)).toBe(0);
+});
+
 test.each([
   { case: "missing", env: {} },
   { case: "not a URL", env: { DATABASE_URL: "not-a-url" } },
