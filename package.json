@@ -15,6 +15,7 @@
     "test": "vitest run --passWithNoTests",
     "test:watch": "vitest",
     "test:e2e": "playwright test --pass-with-no-tests",
+    "test:coverage": "c8 pnpm test",
     "gate": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ci/gate.ts"
   },
   "dependencies": {
@@ -33,6 +34,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6.3.1",
+    "c8": "^12.0.0",
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
     "fflate": "^0.8.3",
