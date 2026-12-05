@@ -210,7 +210,7 @@ test.each(["medium", "high"])(
       reviewer: "deploy-readiness",
       file: "app/page.tsx",
       line: 2719,
-      message: "reads NEXT_PUBLIC_SITE_URL with no environment variable set",
+      message: "reads an environment variable that is never set",
     };
     const runnerTemp = scratchDir("runner-temp-");
     writeFileSync(
@@ -282,7 +282,7 @@ test("pnpm gate ai-review-comment stays green on low findings alone, printing a 
       reviewer: "deploy-readiness",
       file: "app/page.tsx",
       line: 8263,
-      message: "reads NEXT_PUBLIC_SITE_URL with no environment variable set",
+      message: "reads an environment variable that is never set",
     },
     {
       severity: "low",
