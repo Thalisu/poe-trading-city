@@ -1,7 +1,7 @@
 import { localDatabase } from "@/test/helpers/local-database";
 import type { LeagueSeed } from "../data/league";
 
-/** Writes the League and its items to the local database the `next dev` under test reads. */
+/** Writes the League, its items and their history to the local database the `next dev` under test reads. */
 export async function insertLeague(seed: LeagueSeed): Promise<void> {
   const items = seed.items.map(({ itemId, listed, historySynced }) => ({
     realm: seed.realm,
@@ -15,6 +15,22 @@ export async function insertLeague(seed: LeagueSeed): Promise<void> {
   }));
   const corePair = seed.start.kind === "unread" ? null : seed.start.corePair;
   const dayZero = seed.start.kind === "known" ? seed.start.dayZero : null;
+  const history = seed.items.flatMap(({ itemId, history: days }) =>
+    days.map(({ day, rate, volume }) => {
+      if (dayZero === null || corePair === null) {
+        throw new Error(`League ${seed.name} seeds history for ${itemId} without a known Day 0`);
+      }
+      return {
+        realm: seed.realm,
+        league: seed.name,
+        item_id: itemId,
+        pair: corePair.primary,
+        day: new Date(Date.parse(dayZero) + day * 86_400_000).toISOString().slice(0, 10),
+        rate,
+        volume,
+      };
+    }),
+  );
   await localDatabase().begin(async (tx) => {
     await tx`
       insert into leagues (realm, name, standing, data_changed_at, core_primary, core_secondary, day_zero)
@@ -27,6 +43,9 @@ export async function insertLeague(seed: LeagueSeed): Promise<void> {
       await tx`
         insert into items ${tx(items, "realm", "league", "item_id", "details_id", "type", "name", "listed", "history_synced_at")}
       `;
+    }
+    if (history.length > 0) {
+      await tx`insert into item_history ${tx(history, "realm", "league", "item_id", "pair", "day", "rate", "volume")}`;
     }
   });
 }
