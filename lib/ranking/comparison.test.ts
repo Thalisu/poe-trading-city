@@ -531,3 +531,58 @@ test("reads the verdict as rose or fell in k of n Leagues, counting the selected
     await store.close();
   }
 });
+
+test("reads the verdict as only the \"Rank by\" League selected when no other League is selected", async () => {
+  const realm: Realm = "poe2";
+  const type = "Runes";
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Dawn")],
+        oldEconomyLeagues: [indexStateLeague(realm, "Ember")],
+        buildLeagues: [],
+      },
+      economies: {
+        Dawn: {
+          ...leagueEconomy(realm, REALM_TYPES[realm]),
+          ...typeEconomy(realm, type, { dailyRatesByItem: { "runes-first": [2, 3, 5] } }),
+        },
+        Ember: {
+          ...leagueEconomy(realm, REALM_TYPES[realm]),
+          ...typeEconomy(realm, type, { dailyRatesByItem: { "runes-first": [2, 4, 6] } }),
+        },
+      },
+    },
+  };
+
+  const clock = fakeClock();
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
+    const dawn = (await store.leagueStates({ realm })).map(({ league }) => league.name).find((name) => name === "Dawn");
+    if (dawn === undefined) throw new Error("expected Dawn to be stored");
+
+    const query: RankingQuery = {
+      realm,
+      base: "divine",
+      type,
+      leagues: { kind: "some", rankBy: dawn, others: [] },
+      upTo: leagueDay(2),
+      lowVolume: "shown",
+      volumeFloor: volume(0),
+    };
+    const ranking = await readRanking({ reader, query });
+    if (ranking.kind !== "ranked") throw new Error(`expected a ranking, got ${ranking.kind}`);
+    const picked = [...ranking.risers, ...ranking.fallers].find(({ item }) => item.itemId === "runes-first");
+    if (picked === undefined) throw new Error("expected runes-first to be ranked");
+
+    const answer = await readComparison({ reader, query, item: picked.item.itemId });
+
+    if (answer.kind !== "compared") throw new Error(`expected a comparison, got ${answer.kind}`);
+    expect(answer.verdict).toEqual({ kind: "only", league: "Dawn" });
+  } finally {
+    await reader.close();
+    await store.close();
+  }
+});

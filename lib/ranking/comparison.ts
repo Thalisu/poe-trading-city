@@ -49,12 +49,15 @@ export async function readComparison(args: {
         kind: "compared",
         item: { itemId: item, name },
         leagues: comparisons,
-        verdict: {
-          kind: "agreement",
-          direction: rankByTable === "risers" ? "rose" : "fell",
-          agreeing: comparisons.filter((comparison) => rankedTable(comparison) === rankByTable).length,
-          of: comparisons.length,
-        },
+        verdict:
+          leagues.others.length === 0
+            ? { kind: "only", league: leagues.rankBy }
+            : {
+                kind: "agreement",
+                direction: rankByTable === "risers" ? "rose" : "fell",
+                agreeing: comparisons.filter((comparison) => rankedTable(comparison) === rankByTable).length,
+                of: comparisons.length,
+              },
       };
     }
   }
