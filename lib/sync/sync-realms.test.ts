@@ -89,3 +89,52 @@ test("stores each realm's economy and old economy leagues, hardcore challenge le
     ].sort(),
   );
 });
+
+test("stores on each league its Day 0 as the first day of its Core pair history, whatever day its other items start", async () => {
+  const scenario: PoeNinjaScenario = {
+    poe1: {
+      indexState: {
+        economyLeagues: [indexStateLeague("poe1", "Covens")],
+        oldEconomyLeagues: [],
+        buildLeagues: [],
+      },
+      economies: {
+        Covens: currencyEconomy("poe1", { firstDay: "2026-11-20", firstDayByItem: { alch: "2026-11-23" } }),
+      },
+    },
+    poe2: {
+      indexState: {
+        economyLeagues: [indexStateLeague("poe2", "Runes of Aldur")],
+        oldEconomyLeagues: [],
+        buildLeagues: [],
+      },
+      economies: {
+        "Runes of Aldur": currencyEconomy("poe2", {
+          firstDay: "2026-11-14",
+          firstDayByItem: { exalted: "2026-11-10", alch: "2026-11-17" },
+        }),
+      },
+    },
+  };
+  const clock = fakeClock();
+  const poeNinja = fakePoeNinjaFetch({ scenario, clock });
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+
+  try {
+    await syncRealms({ realms: ["poe1", "poe2"], fetch: poeNinja.fetch, clock, store });
+  } finally {
+    await store.close();
+  }
+
+  const stored = await localDatabase()<
+    { realm: string; name: string; dayZero: string | null; corePrimary: string | null; coreSecondary: string | null }[]
+  >`
+    select realm, name, day_zero::text as "dayZero", core_primary as "corePrimary", core_secondary as "coreSecondary"
+    from leagues
+    order by realm, name
+  `;
+  expect(stored).toEqual([
+    { realm: "poe1", name: "Covens", dayZero: "2026-11-20", corePrimary: "chaos", coreSecondary: "divine" },
+    { realm: "poe2", name: "Runes of Aldur", dayZero: "2026-11-14", corePrimary: "divine", coreSecondary: "chaos" },
+  ]);
+});

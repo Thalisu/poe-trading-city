@@ -127,10 +127,11 @@ function dailyHistory(firstDay: string, days: number, rate: number): HistoryPoin
 /**
  * A league's `Currency` economy as poe.ninja serves it: the realm's core items plus Orb of Alchemy,
  * each with details whose history runs daily from `firstDay` for `days` days, newest first.
+ * `firstDayByItem` moves the history start of the items it names (by item id), e.g. a late item.
  */
 export function currencyEconomy(
   realm: Realm,
-  options: { firstDay?: string; days?: number } = {},
+  options: { firstDay?: string; days?: number; firstDayByItem?: Record<string, string> } = {},
 ): Record<string, TypeEconomy> {
   const firstDay = options.firstDay ?? "2026-11-20";
   const days = options.days ?? 3;
@@ -144,7 +145,7 @@ export function currencyEconomy(
       pairs: [core.primary, core.secondary]
         .filter((pairId) => pairId !== item.id)
         .map((pairId) => {
-          const history = dailyHistory(firstDay, days, 0.0009211);
+          const history = dailyHistory(options.firstDayByItem?.[item.id] ?? firstDay, days, 0.0009211);
           return { id: pairId, rate: history[0].rate, volumePrimaryValue: history[0].volumePrimaryValue, history };
         }),
       core,
