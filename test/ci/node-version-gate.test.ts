@@ -142,3 +142,31 @@ test(
   },
   60_000,
 );
+
+test(
+  "cannot run, naming the workflow, when a workflow file does not parse as YAML",
+  async () => {
+    const tree = plantTree({
+      ".nvmrc": "26\n",
+      "package.json": `${JSON.stringify({ name: "fixture", private: true, engines: { node: "26" } }, null, 2)}\n`,
+      ".github/workflows/ci.yml": setupNodeWorkflow("CI"),
+      ".github/workflows/broken.yml": "name: Broken\non: [push\njobs:\n  build:\n    runs-on: ubuntu-latest\n",
+    });
+
+    const { code, lines } = await runGateCli({ id: "node-version", tree });
+    const lastLine = lines.at(-1) ?? "";
+
+    expect({
+      failed: code !== 0,
+      lastLineCouldNotRun: lastLine.startsWith("Node version gate COULD NOT RUN: "),
+      lastLineNamesFile: lastLine.includes(".github/workflows/broken.yml"),
+      passedLines: lines.filter((line) => line.startsWith("Node version gate PASSED")).length,
+    }).toEqual({
+      failed: true,
+      lastLineCouldNotRun: true,
+      lastLineNamesFile: true,
+      passedLines: 0,
+    });
+  },
+  60_000,
+);

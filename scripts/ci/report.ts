@@ -14,7 +14,7 @@ export function report(gate: Pick<Gate, "id" | "title">, outcome: Outcome): stri
         `${gate.title} gate FAILED: ${outcome.violations.length} violation(s) in ${new Set(outcome.violations.map((v) => v.at.file)).size} file(s)`,
       ].join("\n");
     case "cannot-run":
-      return `${gate.title} gate cannot run: ${outcome.cause}`;
+      return `${gate.title} gate COULD NOT RUN: ${outcome.cause}`;
     default: {
       const _exhaustive: never = outcome;
       return _exhaustive;

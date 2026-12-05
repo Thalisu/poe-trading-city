@@ -24,14 +24,16 @@ export async function readWorkflows(ctx: GateContext): Promise<readonly Workflow
   return Promise.all(
     files.map(async (file) => {
       const text = await readFile(join(ctx.cwd, file), "utf8");
-      return { file, jobs: parseJobs(text) };
+      return { file, jobs: parseJobs(text, file) };
     }),
   );
 }
 
-function parseJobs(text: string): readonly WorkflowJob[] {
+function parseJobs(text: string, file: string): readonly WorkflowJob[] {
   const lineCounter = new LineCounter();
   const doc = parseDocument(text, { lineCounter });
+  const [parseError] = doc.errors;
+  if (parseError !== undefined) throw new Error(`${file}: ${parseError.message.split("\n")[0]}`);
   const lineOf = (node: { range?: readonly number[] | null } | null): number =>
     lineCounter.linePos(node?.range?.[0] ?? 0).line;
 

@@ -28,7 +28,11 @@ export function parseInvocation(argv: readonly string[], processCwd: string): In
 }
 
 export async function runGate(gate: Gate, ctx: GateContext): Promise<Outcome> {
-  return gate.check(ctx);
+  try {
+    return await gate.check(ctx);
+  } catch (thrown) {
+    return { kind: "cannot-run", cause: thrown instanceof Error ? thrown.message : String(thrown) };
+  }
 }
 
 export function exitCodeOf(outcome: Outcome): ExitCode {
