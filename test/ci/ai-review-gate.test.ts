@@ -475,7 +475,12 @@ test.each([
         PATH: claude.path,
         CLAUDE_CODE_OAUTH_TOKEN: "fixture-oauth-token",
         GITHUB_EVENT_PATH: plantEventPayload({
-          pull_request: { number: 7, base: { sha: base }, head: { sha: head } },
+          pull_request: {
+            number: 7,
+            user: { login: "a-maintainer" },
+            base: { sha: base, repo: { full_name: "o/trading-city" } },
+            head: { sha: head, repo: { full_name: "o/trading-city" } },
+          },
         }),
         RUNNER_TEMP: scratchDir("runner-temp-"),
       },
@@ -534,7 +539,12 @@ test.each([
         PATH: claude.path,
         CLAUDE_CODE_OAUTH_TOKEN: "fixture-oauth-token",
         GITHUB_EVENT_PATH: plantEventPayload({
-          pull_request: { number: 7, base: { sha: base }, head: { sha: head } },
+          pull_request: {
+            number: 7,
+            user: { login: "a-maintainer" },
+            base: { sha: base, repo: { full_name: "o/trading-city" } },
+            head: { sha: head, repo: { full_name: "o/trading-city" } },
+          },
         }),
         RUNNER_TEMP: scratchDir("runner-temp-"),
       },
@@ -590,7 +600,12 @@ test("pnpm gate ai-review asks the split-responsibility reviewer, handing it the
       PATH: claude.path,
       CLAUDE_CODE_OAUTH_TOKEN: "fixture-oauth-token",
       GITHUB_EVENT_PATH: plantEventPayload({
-        pull_request: { number: 7, base: { sha: base }, head: { sha: head } },
+        pull_request: {
+          number: 7,
+          user: { login: "a-maintainer" },
+          base: { sha: base, repo: { full_name: "o/trading-city" } },
+          head: { sha: head, repo: { full_name: "o/trading-city" } },
+        },
       }),
       RUNNER_TEMP: scratchDir("runner-temp-"),
     },
@@ -656,7 +671,12 @@ test.each([
         PATH: claude.path,
         CLAUDE_CODE_OAUTH_TOKEN: "fixture-oauth-token",
         GITHUB_EVENT_PATH: plantEventPayload({
-          pull_request: { number: 7, base: { sha: base }, head: { sha: head } },
+          pull_request: {
+            number: 7,
+            user: { login: "a-maintainer" },
+            base: { sha: base, repo: { full_name: "o/trading-city" } },
+            head: { sha: head, repo: { full_name: "o/trading-city" } },
+          },
         }),
         RUNNER_TEMP: scratchDir("runner-temp-"),
       },
@@ -698,7 +718,12 @@ test("pnpm gate ai-review passes and prints, above its verdict, one warning nami
       PATH: claude.path,
       CLAUDE_CODE_OAUTH_TOKEN: "fixture-oauth-token",
       GITHUB_EVENT_PATH: plantEventPayload({
-        pull_request: { number: 7, base: { sha: base }, head: { sha: head } },
+        pull_request: {
+          number: 7,
+          user: { login: "a-maintainer" },
+          base: { sha: base, repo: { full_name: "o/trading-city" } },
+          head: { sha: head, repo: { full_name: "o/trading-city" } },
+        },
       }),
       RUNNER_TEMP: scratchDir("runner-temp-"),
     },
