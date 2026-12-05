@@ -1,7 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import type { GateContext } from "../gates/types.ts";
+import type { GateContext, SkippedOutcome } from "../gates/types.ts";
 import { isRecord } from "../lib/json.ts";
 import type { Finding, Review, Severity } from "./review.ts";
 
@@ -14,9 +14,20 @@ export function reviewFilePath(env: GateContext["env"]): string {
   return join(runnerTemp, "ai-review.json");
 }
 
-/** Writes `review` as JSON to `path`. */
-export async function writeReview(path: string, review: Review): Promise<void> {
-  await writeFile(path, JSON.stringify(review), "utf8");
+export type ReviewRecord =
+  { readonly kind: "reviewed"; readonly review: Review } | SkippedOutcome;
+
+/** Writes `record` to `path` in the on-disk shape of its kind. */
+export async function writeReviewRecord(args: {
+  readonly path: string;
+  readonly record: ReviewRecord;
+}): Promise<void> {
+  const { path, record } = args;
+  const data =
+    record.kind === "reviewed"
+      ? record.review
+      : { kind: record.kind, reason: record.reason };
+  await writeFile(path, JSON.stringify(data), "utf8");
 }
 
 function isSeverity(value: unknown): value is Severity {
@@ -58,8 +69,15 @@ function toReview(value: unknown): Review | null {
   return { pullRequest, base, head, findings: parsed };
 }
 
-/** Reads the Review at `path`; throws naming `path` when the file is missing or does not hold a Review. */
-export async function readReview(path: string): Promise<Review> {
+function toSkipped(value: unknown): SkippedOutcome | null {
+  if (!isRecord(value)) return null;
+  const { kind, reason } = value;
+  if (kind !== "skipped" || typeof reason !== "string") return null;
+  return { kind, reason };
+}
+
+/** Reads the ReviewRecord at `path`; throws naming `path` when the file is missing or holds neither a Review nor a skip. */
+export async function readReviewRecord(path: string): Promise<ReviewRecord> {
   let text: string;
   try {
     text = await readFile(path, "utf8");
@@ -72,9 +90,13 @@ export async function readReview(path: string): Promise<Review> {
   } catch {
     throw new Error(`the review file ${path} is not JSON`);
   }
+  const skipped = toSkipped(parsed);
+  if (skipped !== null) return skipped;
   const review = toReview(parsed);
   if (review === null) {
-    throw new Error(`the review file ${path} does not hold a Review`);
+    throw new Error(
+      `the review file ${path} holds neither a Review nor a skip`,
+    );
   }
-  return review;
+  return { kind: "reviewed", review };
 }

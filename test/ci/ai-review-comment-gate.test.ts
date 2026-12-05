@@ -1,14 +1,17 @@
 // @vitest-environment node
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 
 import {
   type FakeGitHubResponse,
   startFakeGitHub,
 } from "@/test/helpers/fake-github";
 import { plantTree, runGateCli } from "@/test/helpers/gate-cli";
-import { plantEventPayload } from "@/test/helpers/github-event";
+import {
+  plantEventPayload,
+  pullRequestEvent,
+} from "@/test/helpers/github-event";
 import { scratchDir } from "@/test/helpers/scratch-dir";
 
 const findingOnOneLine = ({
@@ -515,6 +518,64 @@ test.each<{
     expect(
       received.filter((request) => /^(POST|PATCH) /.test(request)),
     ).toEqual(written);
+  },
+  60_000,
+);
+
+const forkSkipLine =
+  "AI review gate SKIPPED: skipped for a fork pull request; push the branch to the repository to get it reviewed";
+
+test.each([
+  {
+    situation: "a fork with a head repository other than the base repository",
+    payload: { headRepo: { full_name: "someone/trading-city" } },
+    skipLine: forkSkipLine,
+  },
+  {
+    situation: "a fork whose head repository was deleted",
+    payload: { headRepo: null },
+    skipLine: forkSkipLine,
+  },
+  {
+    situation: "Dependabot",
+    payload: { login: "dependabot[bot]" },
+    skipLine: "AI review gate SKIPPED: skipped for a Dependabot pull request",
+  },
+])(
+  "pnpm gate ai-review-comment after a skipped review on a pull request from $situation ends green on the review's own SKIPPED line and sends GitHub nothing",
+  async ({ payload, skipLine }) => {
+    vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", undefined);
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    const runnerTemp = scratchDir("runner-temp-");
+    const eventPath = pullRequestEvent(payload);
+    const github = await startFakeGitHub({
+      repository: "o/trading-city",
+      routes: {},
+    });
+    const review = await runGateCli({
+      id: "ai-review",
+      tree: plantTree({ "README.md": "fixture\n" }),
+      env: { GITHUB_EVENT_PATH: eventPath, RUNNER_TEMP: runnerTemp },
+    });
+
+    const { code, lines } = await runGateCli({
+      id: "ai-review-comment",
+      tree: plantTree({ "README.md": "fixture\n" }),
+      env: {
+        ...github.env,
+        GITHUB_EVENT_PATH: eventPath,
+        RUNNER_TEMP: runnerTemp,
+      },
+    });
+
+    expect({ code, lines, review: review.lines }).toEqual({
+      code: 0,
+      lines: [skipLine],
+      review: [skipLine],
+    });
+    expect(github.requests).toEqual([]);
   },
   60_000,
 );

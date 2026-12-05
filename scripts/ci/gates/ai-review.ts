@@ -2,14 +2,14 @@ import { parseAnswer } from "../ai-review/answer.ts";
 import { askReviewer } from "../ai-review/claude.ts";
 import { readChangedFiles, readPullRequestDiff } from "../ai-review/diff.ts";
 import type { Finding } from "../ai-review/review.ts";
-import { reviewFilePath, writeReview } from "../ai-review/review-file.ts";
+import { reviewFilePath, writeReviewRecord } from "../ai-review/review-file.ts";
 import { reviewersFor } from "../ai-review/reviewers.ts";
 import {
   readPullRequestCommits,
   readPullRequestOrigin,
   type PullRequestOrigin,
 } from "../lib/pull-request-event.ts";
-import type { Gate } from "./types.ts";
+import type { Gate, SkippedOutcome } from "./types.ts";
 
 const SKIP_REASONS: {
   readonly [
@@ -27,7 +27,15 @@ export const gate: Gate<"ai-review"> = {
   async check(ctx) {
     const origin = await readPullRequestOrigin(ctx);
     if (origin.kind !== "repository") {
-      return { kind: "skipped", reason: SKIP_REASONS[origin.kind] };
+      const skipped: SkippedOutcome = {
+        kind: "skipped",
+        reason: SKIP_REASONS[origin.kind],
+      };
+      await writeReviewRecord({
+        path: reviewFilePath(ctx.env),
+        record: skipped,
+      });
+      return skipped;
     }
     const oauthToken = ctx.env.CLAUDE_CODE_OAUTH_TOKEN;
     if (!oauthToken) {
@@ -42,11 +50,12 @@ export const gate: Gate<"ai-review"> = {
       const stdout = await askReviewer(ctx, { reviewer, diff, oauthToken });
       findings.push(...parseAnswer({ reviewer: reviewer.id, stdout }));
     }
-    await writeReview(reviewPath, {
-      pullRequest: number,
-      base,
-      head,
-      findings,
+    await writeReviewRecord({
+      path: reviewPath,
+      record: {
+        kind: "reviewed",
+        review: { pullRequest: number, base, head, findings },
+      },
     });
     return { kind: "clean", warnings: [] };
   },

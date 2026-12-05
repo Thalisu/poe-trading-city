@@ -14,3 +14,27 @@ export const plantEventPayload = (payload: unknown): string => {
   writeFileSync(path, JSON.stringify(payload));
   return path;
 };
+
+/**
+ * Plants a pull request event payload into `o/trading-city`, opened by `login` (a non-Dependabot user by default),
+ * whose head lives in `headRepo`: the same repository by default, another repository's `{ full_name }` for a fork, or
+ * `null` for a fork deleted after the pull request was opened. Returns its path, as `plantEventPayload` does.
+ */
+export const pullRequestEvent = ({
+  headRepo = { full_name: "o/trading-city" },
+  login = "an-outside-contributor",
+}: { headRepo?: { full_name: string } | null; login?: string } = {}) =>
+  plantEventPayload({
+    pull_request: {
+      number: 7,
+      user: { login },
+      base: {
+        sha: "1111111111111111111111111111111111111111",
+        repo: { full_name: "o/trading-city" },
+      },
+      head: {
+        sha: "2222222222222222222222222222222222222222",
+        repo: headRepo,
+      },
+    },
+  });
