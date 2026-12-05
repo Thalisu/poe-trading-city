@@ -33,3 +33,22 @@ export type OverviewItem = { readonly itemId: ItemId; readonly detailsId: Detail
 export type HistoryPoint = { readonly day: IsoDay; readonly rate: Rate; readonly volume: Volume };
 
 export type PairHistory = { readonly pair: ItemId; readonly points: readonly HistoryPoint[] };
+
+/** Days elapsed since the League's Day 0; an integer, >= 0. */
+export type LeagueDay = Brand<number, "LeagueDay">;
+
+/** Brands a whole number of days since Day 0; throws a RangeError unless it is an integer >= 0. */
+export function leagueDay(value: number): LeagueDay {
+  if (!Number.isInteger(value) || value < 0) {
+    throw new RangeError(`League day must be an integer >= 0, got ${value}`);
+  }
+  return value as LeagueDay;
+}
+
+/** Brands an average volume; throws a RangeError unless it is finite and >= 0. */
+export function volume(value: number): Volume {
+  if (!Number.isFinite(value) || value < 0) {
+    throw new RangeError(`Volume must be finite and >= 0, got ${value}`);
+  }
+  return value as Volume;
+}

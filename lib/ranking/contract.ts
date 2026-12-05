@@ -1,0 +1,71 @@
+import type { BaseCurrency } from "@/lib/economy/conversion";
+import type { EconomyType } from "@/lib/economy/realms";
+import type { Brand, ItemId, LeagueDay, LeagueName, Rate, Realm, Volume } from "@/lib/economy/types";
+
+/** The "Rank by" League is held apart from the others, so it is always one of the selected Leagues. */
+export type Selection =
+  | { readonly kind: "none" }
+  | { readonly kind: "some"; readonly rankBy: LeagueName; readonly others: readonly LeagueName[] };
+
+export type RankingQuery = {
+  readonly realm: Realm;
+  readonly base: BaseCurrency;
+  readonly type: EconomyType;
+  readonly leagues: Selection;
+  readonly upTo: LeagueDay;
+  readonly lowVolume: "hidden" | "shown";
+  readonly volumeFloor: Volume;
+};
+
+export type Change = Brand<number, "Change">;
+
+export type Rank = Brand<number, "Rank">;
+
+export type Table = "risers" | "fallers";
+
+export type Reach =
+  | { readonly kind: "full" }
+  | { readonly kind: "capped"; readonly last: LeagueDay; readonly of: LeagueDay }
+  | { readonly kind: "unstarted" };
+
+export type LeagueReach = { readonly league: LeagueName; readonly reach: Reach };
+
+export type SeriesPoint =
+  | { readonly kind: "no-data"; readonly day: LeagueDay }
+  | { readonly kind: "rate"; readonly day: LeagueDay; readonly rate: Rate };
+
+export type ItemStart = { readonly kind: "day-zero" } | { readonly kind: "late"; readonly first: LeagueDay };
+
+export type VolumeMark = { readonly kind: "normal" } | { readonly kind: "low" };
+
+export type RankChip =
+  | {
+      readonly kind: "ranked";
+      readonly league: LeagueName;
+      readonly rank: Rank;
+      readonly table: Table;
+      readonly mark: VolumeMark;
+    }
+  | { readonly kind: "under-floor"; readonly league: LeagueName }
+  | { readonly kind: "not-traded"; readonly league: LeagueName };
+
+export type RankedRow = {
+  readonly item: { readonly itemId: ItemId; readonly name: string };
+  readonly rank: Rank;
+  readonly change: Change;
+  readonly volume: Volume;
+  readonly series: readonly SeriesPoint[];
+  readonly start: ItemStart;
+  readonly mark: VolumeMark;
+  readonly chips: readonly RankChip[];
+};
+
+export type RankingAnswer =
+  | { readonly kind: "nothing-selected" }
+  | { readonly kind: "none-synced"; readonly league: LeagueName; readonly type: EconomyType }
+  | {
+      readonly kind: "ranked";
+      readonly leagues: readonly [LeagueReach, ...LeagueReach[]];
+      readonly risers: readonly RankedRow[];
+      readonly fallers: readonly RankedRow[];
+    };
