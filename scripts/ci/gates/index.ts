@@ -9,6 +9,7 @@ import type { Gate } from "./types.ts";
 
 const GATE_IDS = [
   "node-version",
+  "pr-title",
   "format",
   "lint",
   "typecheck",

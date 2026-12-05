@@ -1,7 +1,17 @@
 import { readPullRequestEvent } from "../lib/pull-request-event.ts";
 import type { Gate } from "./types.ts";
 
-const COMMIT_TYPES = ["feat", "fix", "docs", "build", "chore", "refactor", "test", "ci", "perf"] as const;
+const COMMIT_TYPES = [
+  "feat",
+  "fix",
+  "docs",
+  "build",
+  "chore",
+  "refactor",
+  "test",
+  "ci",
+  "perf",
+] as const;
 
 const EXPECTED_FORM = "type(scope): description";
 
@@ -12,6 +22,7 @@ const CONVENTIONAL_TITLE = new RegExp(
 export const gate: Gate<"pr-title"> = {
   id: "pr-title",
   title: "PR title",
+  requires: [],
   async check(ctx) {
     const { title } = await readPullRequestEvent(ctx);
     if (CONVENTIONAL_TITLE.test(title)) return { kind: "clean", warnings: [] };
