@@ -7,7 +7,14 @@ import { gate as prTitle } from "./pr-title.ts";
 import { gate as typecheck } from "./typecheck.ts";
 import type { Gate } from "./types.ts";
 
-export const GATE_IDS = ["node-version", "pr-title"] as const;
+const GATE_IDS = [
+  "node-version",
+  "format",
+  "lint",
+  "typecheck",
+  "dead-code",
+  "duplication",
+] as const;
 
 export type GateId = (typeof GATE_IDS)[number];
 
