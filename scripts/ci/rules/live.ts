@@ -58,8 +58,7 @@ function isEnforcement(value: unknown): value is Enforcement {
   return value === "active" || value === "evaluate" || value === "disabled";
 }
 
-/** Lists the repository's rulesets; throws naming the entry when one has no readable id, name or enforcement. */
-export async function listRulesets({
+async function listRulesets({
   target,
 }: {
   target: GithubTarget;

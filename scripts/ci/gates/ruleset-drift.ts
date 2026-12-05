@@ -185,13 +185,10 @@ function violationOf({
   }
 }
 
-/**
- * Passes when GitHub yields no drift against one side as a whole: the base's files first, then the head's, or the plain checkout on a push.
- * When no side matches, names the drifts of the side with fewer of them: on a pull request with a versioned base, the base's side only when it has strictly fewer than the head's; otherwise the checkout's.
- * Every drift message on a pull request names the side it is counted against.
- * Every outcome also warns, last, of each matched ruleset whose answer carried no bypass_actors for this token, since those bypass actors were not compared.
- */
-export function judgeDrift({
+// Passes when GitHub matches one side as a whole: the base's files first, then the head's, or the checkout on a push.
+// With no match, names the drifts of the side with fewer: the base's only when strictly fewer than the head's, else the checkout's.
+// Last, warns of each matched ruleset whose answer carried no bypass_actors, since those were not compared.
+function judgeDrift({
   live,
   sides,
 }: {
