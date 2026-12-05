@@ -146,32 +146,37 @@ export function sameRuleset({
 }
 
 /**
- * Names, in file order, each versioned setting whose live value differs from the versioned one.
- * Throws when the live answer is not an object or lacks a versioned setting key altogether.
+ * `differing` names, in file order, each versioned setting the live answer carries with another value; `hidden` names each one the answer leaves out, as it does for a token without push access: those were not compared.
  */
+export type SettingsComparison = {
+  readonly differing: readonly SettingKey[];
+  readonly hidden: readonly SettingKey[];
+};
+
+/** Throws when the live answer is not an object. */
 export function compareSettings({
   versioned,
   live,
 }: {
   versioned: RepositorySettings;
   live: unknown;
-}): readonly SettingKey[] {
+}): SettingsComparison {
   if (!isRecord(live)) {
     throw new Error("GitHub's repository answer is not an object");
-  }
-  const absent = SETTING_KEYS.filter((key) => !(key in live));
-  if (absent.length > 0) {
-    throw new Error(`GitHub's repository answer holds no ${absent.join(", ")}`);
   }
   const expected: Record<SettingKey, unknown> = {
     squash_merge_commit_title: versioned.squashMergeCommitTitle,
     squash_merge_commit_message: versioned.squashMergeCommitMessage,
     delete_branch_on_merge: versioned.deleteBranchOnMerge,
   };
-  return SETTING_KEYS.filter((key) => live[key] !== expected[key]);
+  const hidden = SETTING_KEYS.filter((key) => !(key in live));
+  const differing = SETTING_KEYS.filter(
+    (key) => key in live && live[key] !== expected[key],
+  );
+  return { differing, hidden };
 }
 
-/** True when the live repository answer carries the versioned squash and branch-deletion settings. Throws where compareSettings does. */
+/** True when the live repository answer carries the versioned squash and branch-deletion settings. Throws when the answer is not an object or leaves a versioned setting out: the token that applies them sees them all. */
 export function sameSettings({
   versioned,
   live,
@@ -179,5 +184,9 @@ export function sameSettings({
   versioned: RepositorySettings;
   live: unknown;
 }): boolean {
-  return compareSettings({ versioned, live }).length === 0;
+  const { differing, hidden } = compareSettings({ versioned, live });
+  if (hidden.length > 0) {
+    throw new Error(`GitHub's repository answer holds no ${hidden.join(", ")}`);
+  }
+  return differing.length === 0;
 }

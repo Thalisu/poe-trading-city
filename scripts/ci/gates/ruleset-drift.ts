@@ -11,6 +11,7 @@ import {
   type BaseRules,
   type VersionedRules,
 } from "../rules/versioned.ts";
+import type { SettingKey } from "../rules/settings.ts";
 import type { Gate, Outcome, Violation } from "./types.ts";
 
 export type Sides =
@@ -84,6 +85,7 @@ function describe({
 type Drifts = {
   readonly drifts: readonly Drift[];
   readonly hiddenBypassActors: readonly string[];
+  readonly hiddenSettings: readonly SettingKey[];
 };
 
 function driftsOf({
@@ -128,18 +130,32 @@ function driftsOf({
   }
   for (const { name, id } of unversioned)
     drifts.push({ kind: "ruleset-unversioned", ruleset: name, id });
-  for (const key of compareSettings({
+  const { differing, hidden } = compareSettings({
     versioned: settings.settings,
     live: live.repository,
-  }))
+  });
+  for (const key of differing)
     drifts.push({ kind: "setting-differs", path: settings.path, key });
-  return { drifts, hiddenBypassActors };
+  return { drifts, hiddenBypassActors, hiddenSettings: hidden };
 }
 
-function hiddenWarnings(names: readonly string[]): readonly string[] {
-  if (names.length === 0) return [];
+function hiddenWarnings({
+  bypassActors,
+  settings,
+}: {
+  bypassActors: readonly string[];
+  settings: readonly SettingKey[];
+}): readonly string[] {
   return [
-    `GitHub returned no bypass_actors to this token for ruleset ${names.join(", ")}; their bypass actors were not compared`,
+    ...(bypassActors.length === 0
+      ? []
+      : [
+          `GitHub returned no bypass_actors to this token for ruleset ${bypassActors.join(", ")}; their bypass actors were not compared`,
+        ]),
+    ...settings.map(
+      (key) =>
+        `GitHub returned no ${key} to this token; that setting was not compared`,
+    ),
   ];
 }
 
@@ -187,7 +203,7 @@ function violationOf({
 
 // Passes when GitHub matches one side as a whole: the base's files first, then the head's, or the checkout on a push.
 // With no match, names the drifts of the side with fewer: the base's only when strictly fewer than the head's, else the checkout's.
-// Last, warns of each matched ruleset whose answer carried no bypass_actors, since those were not compared.
+// Last, warns of each matched ruleset whose answer carried no bypass_actors and of each versioned setting the repository answer left out, since those were not compared.
 function judgeDrift({
   live,
   sides,
@@ -241,13 +257,20 @@ function judgeDrift({
 function outcomeOf({
   drifts,
   hiddenBypassActors,
+  hiddenSettings,
   against,
   warnings,
 }: Drifts & {
   against: string;
   warnings: readonly string[];
 }): Outcome {
-  const allWarnings = [...warnings, ...hiddenWarnings(hiddenBypassActors)];
+  const allWarnings = [
+    ...warnings,
+    ...hiddenWarnings({
+      bypassActors: hiddenBypassActors,
+      settings: hiddenSettings,
+    }),
+  ];
   const [first, ...rest] = drifts.map((drift) =>
     violationOf({ drift, against }),
   );

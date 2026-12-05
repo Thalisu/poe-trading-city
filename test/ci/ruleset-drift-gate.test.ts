@@ -260,7 +260,7 @@ test("on a push, fails naming the repository setting GitHub holds differently fr
   });
 });
 
-test("on a push, could not run, naming the missing key, when GitHub's repository answer omits a versioned setting", async () => {
+test("on a push, passes and warns naming the setting when GitHub's repository answer omits a versioned setting", async () => {
   const development = readJsonAtRoot(".github/rulesets/development.json");
 
   const run = await runDriftGate({
@@ -271,22 +271,40 @@ test("on a push, could not run, naming the missing key, when GitHub's repository
       squash_merge_commit_message: settings.squash_merge_commit_message,
     },
   });
-  const lastLine = run.lines.at(-1) ?? "";
+
+  expect({ code: run.code, lastLines: run.lines.slice(-2) }).toEqual({
+    code: 0,
+    lastLines: [
+      "GitHub returned no delete_branch_on_merge to this token; that setting was not compared",
+      "Ruleset drift gate PASSED",
+    ],
+  });
+});
+
+test("on a push, still names a present setting that differs when GitHub's repository answer omits another", async () => {
+  const development = readJsonAtRoot(".github/rulesets/development.json");
+
+  const run = await runDriftGate({
+    development,
+    githubDevelopment: development,
+    githubSettings: {
+      squash_merge_commit_title: "COMMIT_OR_PR_TITLE",
+      squash_merge_commit_message: settings.squash_merge_commit_message,
+    },
+  });
 
   expect({
     code: run.code,
-    lastLineCouldNotRun: lastLine.startsWith(
-      "Ruleset drift gate COULD NOT RUN: ",
-    ),
-    lastLineNamesKey: lastLine.includes("delete_branch_on_merge"),
-    passed: run.lines.includes("Ruleset drift gate PASSED"),
     errors: run.lines.filter((line) => line.startsWith("::error")),
+    warned: run.lines.some((line) =>
+      line.includes("that setting was not compared"),
+    ),
   }).toEqual({
-    code: 2,
-    lastLineCouldNotRun: true,
-    lastLineNamesKey: true,
-    passed: false,
-    errors: [],
+    code: 1,
+    errors: [
+      "::error file=.github/repository-settings.json,title=Ruleset drift: setting differs::repository setting squash_merge_commit_title on GitHub differs from the checked-out files",
+    ],
+    warned: true,
   });
 });
 
