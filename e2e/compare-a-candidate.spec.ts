@@ -161,3 +161,59 @@ test("pressing Rate turns the overview's lines from the Index into each League's
   await expect(ranking.coverageLaneValue("item-0", dear.name)).toHaveText("2,000");
   await expect(ranking.coverageLaneValue("item-0", dear.name)).toHaveAttribute("title", "2,000 Divine on day 3");
 });
+
+test('the overview stays on the item through an "Up to day" and a "Rank by" change while it is a row, and a Type switch that drops it closes the overview and gives the tables their full width back', async ({
+  page,
+  seedLeague,
+}) => {
+  // Day 0s older than every other flow's, so they never take over their default selection while all run in parallel.
+  // item-0 rises and item-1 falls in Currency in both Leagues; item-2 and item-3 do the same in Essence, so an Essence ranking holds rows without item-0.
+  const essenceToo = {
+    realm: "poe1",
+    listed: 4,
+    synced: 4,
+    types: ["Currency", "Currency", "Essence", "Essence"],
+    histories: [...oneRiserOneFaller, ...oneRiserOneFaller],
+  } as const;
+  const rankBy = await seedLeague(leagueWithItems({ ...essenceToo, standing: "current", start: known("2090-09-01") }));
+  const other = await seedLeague(leagueWithItems({ ...essenceToo, standing: "ended", start: known("2090-06-01") }));
+  const ranking = new RankingPage(page);
+  const panelOn = async (item: string, after: string) => {
+    await expect(ranking.overview(item).getByRole("heading", { level: 2, name: item, exact: true }), `the overview stays on ${item} after ${after}`).toBeVisible();
+    await expect(page.getByRole("complementary"), `one overview after ${after}`).toHaveCount(1);
+    await expect(ranking.row("Risers", item), `${item} stays selected after ${after}`).toHaveAttribute("aria-selected", "true");
+    await expect(ranking.selectedRows, `one row selected after ${after}`).toHaveCount(1);
+  };
+
+  await ranking.goto({ leagues: [rankBy.name, other.name], rankBy: rankBy.name });
+  await ranking.itemRow("Risers", "item-0").click();
+  await panelOn("item-0", "the click");
+
+  await ranking.upToDay.fill("2");
+  await expect(page).toHaveURL(/[?&]upTo=2(&|$)/);
+  await panelOn("item-0", '"Up to day" 2');
+
+  await ranking.rankByTab(other.name).click();
+  await expect(ranking.activeRankByTab()).toHaveAccessibleName(other.name);
+  await panelOn("item-0", `"Rank by" ${other.name}`);
+
+  await ranking.typeSelect.selectOption({ label: "Essence" });
+
+  await expect(ranking.rowHeaders("Risers")).toHaveText([/item-2/]);
+  await expect(ranking.rowHeaders("Fallers")).toHaveText([/item-3/]);
+  await expect(page.getByRole("complementary")).toHaveCount(0);
+  await expect(ranking.selectedRows).toHaveCount(0);
+  for (const title of ["Risers", "Fallers"] as const) {
+    await expect(ranking.columnHeader(title, "Volume")).toBeVisible();
+    await expect(ranking.columnHeader(title, "Day 0–2")).toBeVisible();
+  }
+
+  const risers = await ranking.table("Risers").boundingBox();
+  const fallers = await ranking.table("Fallers").boundingBox();
+  expect(risers, "the Risers table has no box").not.toBeNull();
+  expect(fallers, "the Fallers table has no box").not.toBeNull();
+  if (risers === null || fallers === null) return;
+  expect(risers.x + risers.width, "Risers ends left of where Fallers starts").toBeLessThanOrEqual(fallers.x);
+  expect(fallers.y, "Fallers sits beside Risers, on the same top").toBeCloseTo(risers.y, 0);
+  expect(fallers.width, "the two tables are equally wide").toBeCloseTo(risers.width, 0);
+});
