@@ -41,6 +41,8 @@ export type LeagueSeed = {
  * `dataChangedAt` defaults to null, a League with no history stored; `start` defaults to a Core pair not read yet.
  * `histories[i]` is the i-th listed item's history, stored only under a known `start`; items past its end have none.
  * `itemPrefix` names the items `{itemPrefix}-{index}`, `item-{index}` by default.
+ * `secondaryHistory` adds the Core secondary as one more listed, synced item with that history against the primary,
+ * so the ranking can read the secondary as Base currency; the secondary then ranks among the items too.
  */
 export function leagueWithItems(args: {
   realm: Realm;
@@ -51,17 +53,22 @@ export function leagueWithItems(args: {
   start?: LeagueStart;
   histories?: readonly (readonly HistoryDay[])[];
   itemPrefix?: string;
+  secondaryHistory?: readonly HistoryDay[];
 }): LeagueSeed {
+  const secondary = args.start !== undefined && args.start.kind !== "unread" ? args.start.corePair.secondary : corePair.secondary;
   return {
     realm: args.realm,
     name: `E2E ${randomUUID()}`,
     standing: args.standing ?? "current",
-    items: Array.from({ length: args.listed }, (_, index) => ({
-      itemId: `${args.itemPrefix ?? "item"}-${index}`,
-      listed: true,
-      historySynced: index < args.synced,
-      history: args.histories?.[index] ?? [],
-    })),
+    items: [
+      ...Array.from({ length: args.listed }, (_, index) => ({
+        itemId: `${args.itemPrefix ?? "item"}-${index}`,
+        listed: true,
+        historySynced: index < args.synced,
+        history: args.histories?.[index] ?? [],
+      })),
+      ...(args.secondaryHistory === undefined ? [] : [{ itemId: secondary, listed: true, historySynced: true, history: args.secondaryHistory }]),
+    ],
     dataChangedAt: args.dataChangedAt ?? null,
     start: args.start ?? { kind: "unread" },
   };

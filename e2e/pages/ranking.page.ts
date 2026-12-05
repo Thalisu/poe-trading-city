@@ -63,6 +63,11 @@ export class RankingPage {
     return this.page.getByRole("region", { name: title, exact: true });
   }
 
+  /** The row headers of the table titled `title`, in rank order. */
+  rowHeaders(title: RankingTableTitle): Locator {
+    return this.table(title).getByRole("rowheader");
+  }
+
   /** The row header of the item named `item` in the table titled `title`. */
   itemRow(title: RankingTableTitle, item: string): Locator {
     return this.table(title).getByRole("rowheader", { name: item });
@@ -73,6 +78,23 @@ export class RankingPage {
     return this.table(title)
       .getByRole("row")
       .filter({ has: this.page.getByRole("rowheader", { name: item }) });
+  }
+
+  /** The sparkline of `item`'s row in the table titled `title`; matched on the name it starts with, since a late item names its first day. */
+  sparkline(title: RankingTableTitle, item: string): Locator {
+    return this.row(title, item).getByRole("img", { name: `${item} rate, day` });
+  }
+
+  /**
+   * How far down its sparkline `item`'s line ends, as a share of the sparkline's height: near 0 when the last day is its
+   * highest rate in the Window, near 1 when it is the lowest. Reads once, so it needs a settle point or `expect.poll`.
+   */
+  async sparklineEnd(title: RankingTableTitle, item: string): Promise<number> {
+    const sparkline = this.sparkline(title, item);
+    const box = await sparkline.boundingBox();
+    const end = await sparkline.locator(".sparkline-end").boundingBox();
+    if (box === null || end === null) throw new Error(`The sparkline of ${item} in ${title} has no box`);
+    return (end.y + end.height / 2 - box.y) / box.height;
   }
 
   /**

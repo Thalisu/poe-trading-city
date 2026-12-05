@@ -1,4 +1,4 @@
-import { known, leagueWithItems, oneRiserOneFaller } from "./data/league";
+import { daily, known, leagueWithItems, oneRiserOneFaller } from "./data/league";
 import { expect, test } from "./fixtures/league-store";
 import { RankingPage } from "./pages/ranking.page";
 
@@ -75,4 +75,52 @@ test("switching the Realm to PoE 2 resets the Leagues to its current and previou
   // A full list of rows, so no PoE 1 item survives whichever PoE 1 Leagues the fresh visit ranked.
   await expect(ranking.table("Risers").getByRole("rowheader")).toHaveText([/poe2-item-0/]);
   await expect(ranking.table("Fallers").getByRole("rowheader")).toHaveText([/poe2-item-1/]);
+});
+
+test("picking Chaos as Base currency recomputes every Change and sparkline in chaos and re-sorts the Risers and the Fallers", async ({
+  page,
+  seedLeague,
+}) => {
+  // A Day 0 older than every League the other flows seed, so it never takes over their fresh-visit default.
+  const league = await seedLeague(
+    leagueWithItems({
+      realm: "poe1",
+      standing: "current",
+      listed: 4,
+      synced: 4,
+      start: known("2095-12-01"),
+      // Rates in divine. Divine doubles against chaos over the Window, so every item gains twice as much in chaos,
+      // except item-1, first traded on day 2, which only catches divine's rise from 160 to 200 chaos.
+      histories: [
+        daily([1, 1.1, 1.2, 1.5]),
+        [
+          { day: 2, rate: 1, volume: 100 },
+          { day: 3, rate: 1.6, volume: 100 },
+        ],
+        daily([1, 0.9, 0.8, 0.75]),
+        daily([1, 0.8, 0.6, 0.4]),
+      ],
+      secondaryHistory: daily([100, 125, 160, 200].map((divineInChaos) => 1 / divineInChaos)),
+    }),
+  );
+  const ranking = new RankingPage(page);
+  // The seeded items only: the chaos item itself ranks among them too.
+  const risers = ranking.rowHeaders("Risers").filter({ hasText: "item-" });
+  const fallers = ranking.rowHeaders("Fallers").filter({ hasText: "item-" });
+
+  await ranking.goto({ leagues: [league.name], rankBy: league.name });
+
+  await expect(risers).toHaveText([/item-1/, /item-0/]);
+  await expect(fallers).toHaveText([/item-3/, /item-2/]);
+
+  await ranking.segment("Base currency", "Chaos").click();
+
+  await expect(risers).toHaveText([/item-0/, /item-1/, /item-2/]);
+  await expect(fallers).toHaveText([/item-3/]);
+  await expect(await ranking.cell("Risers", "item-0", "Change")).toHaveText("+200%");
+  await expect(await ranking.cell("Risers", "item-1", "Change")).toHaveText("+100%");
+  await expect(await ranking.cell("Risers", "item-2", "Change")).toHaveText("+50%");
+  await expect(await ranking.cell("Fallers", "item-3", "Change")).toHaveText("-20%");
+  // item-2 falls in divine yet rises in chaos, so its line now ends at its highest rate.
+  await expect.poll(() => ranking.sparklineEnd("Risers", "item-2")).toBeLessThan(0.5);
 });
