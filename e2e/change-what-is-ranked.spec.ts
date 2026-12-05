@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { daily, known, leagueWithItems, oneRiserOneFaller } from "./data/league";
 import { expect, test } from "./fixtures/league-store";
 import { RankingPage } from "./pages/ranking.page";
@@ -384,4 +385,92 @@ test('unchecking the "Rank by" League moves "Rank by" to the first League still 
 
   await expect(leagues.getByRole("checkbox", { name: leagueA.name, exact: true })).toBeVisible();
   await expect(leagues.getByRole("checkbox", { checked: true })).toHaveCount(0);
+});
+
+test('reloading, going back once or opening the saved address in a new browser shows the same Base currency, "Up to day", Show low volume, "Rank by" tab, Leagues and ranking', async ({
+  browser,
+  page,
+  seedLeague,
+}) => {
+  // Day 0s older than every League the other flows seed, so neither takes over their fresh-visit default.
+  // Eight League days, so "Up to day" reaches 7. Divine doubles against chaos on day 7 only, so every Change up to day 7
+  // reads doubled in chaos. A ranks item-0 over item-1, B the other way round; item-3 trades under the volume floor in both.
+  const divineDoublesOnDay7 = daily([100, 100, 100, 100, 100, 100, 100, 200].map((divineInChaos) => 1 / divineInChaos));
+  const flatTo = (last: number, volume?: number) => daily([1, 1, 1, 1, 1, 1, 1, last], volume);
+  const leagueA = await seedLeague(
+    leagueWithItems({
+      realm: "poe1",
+      standing: "current",
+      listed: 4,
+      synced: 4,
+      start: known("2093-03-01"),
+      histories: [flatTo(1.5), flatTo(1.25), flatTo(0.25), flatTo(1.1, 5)],
+      secondaryHistory: divineDoublesOnDay7,
+    }),
+  );
+  const leagueB = await seedLeague(
+    leagueWithItems({
+      realm: "poe1",
+      standing: "current",
+      listed: 4,
+      synced: 4,
+      start: known("2092-12-01"),
+      histories: [flatTo(1.25), flatTo(1.5), flatTo(0.25), flatTo(1.1, 5)],
+      secondaryHistory: divineDoublesOnDay7,
+    }),
+  );
+  const ranking = new RankingPage(page);
+
+  await ranking.goto({ leagues: [leagueA.name, leagueB.name], rankBy: leagueA.name });
+
+  // Each change writes the address the next one builds on, so each waits for its own to land first.
+  await ranking.segment("Base currency", "Chaos").click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("base") === "chaos");
+  await ranking.upToDay.fill("7");
+  await expect(page).toHaveURL((url) => url.searchParams.get("upTo") === "7");
+  await ranking.toggleLowVolume();
+  await expect(page).toHaveURL((url) => url.searchParams.get("lowVolume") === "shown");
+  await ranking.rankByTab(leagueB.name).click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("rankBy") === leagueB.name);
+  const savedAddress = page.url();
+
+  // Every selection made above, with the tables ranked by `rankBy` in chaos from Day 0 to League day 7, low volume shown.
+  const expectSelection = async (onPage: Page, rankBy: "A" | "B") => {
+    const on = new RankingPage(onPage);
+    const [first, second] = rankBy === "A" ? ["item-0", "item-1"] : ["item-1", "item-0"];
+    await expect(on.segment("Base currency", "Chaos")).toBeChecked();
+    await expect(on.upToDay).toHaveValue("7");
+    await expect(on.lowVolumeSwitch).toBeChecked();
+    await expect(on.activeRankByTab()).toHaveAccessibleName(rankBy === "A" ? leagueA.name : leagueB.name);
+    const leagues = await on.openLeagues();
+    await expect(leagues.getByRole("checkbox", { name: leagueA.name, exact: true })).toBeChecked();
+    await expect(leagues.getByRole("checkbox", { name: leagueB.name, exact: true })).toBeChecked();
+    await expect(leagues.getByRole("checkbox", { checked: true })).toHaveCount(2);
+    await onPage.keyboard.press("Escape");
+    // The seeded items only: the chaos item itself ranks among them too. Full lists of rows, so the low-volume item is in.
+    await expect(on.rowHeaders("Risers").filter({ hasText: "item-" })).toHaveText([new RegExp(first), new RegExp(second), /item-3/]);
+    await expect(on.rowHeaders("Fallers").filter({ hasText: "item-" })).toHaveText([/item-2/]);
+    await expect(on.columnHeader("Risers", "Day 0–7")).toBeVisible();
+    await expect(await on.cell("Risers", first, "Change")).toHaveText("+200%");
+    await expect(await on.cell("Risers", second, "Change")).toHaveText("+150%");
+    await expect(await on.cell("Risers", "item-3", "Change")).toHaveText("+120%");
+    await expect(on.row("Risers", "item-3").getByText("low volume", { exact: true })).toBeVisible();
+    await expect(await on.cell("Fallers", "item-2", "Change")).toHaveText("-50%");
+  };
+
+  await page.reload();
+  await expectSelection(page, "B");
+
+  await page.goBack();
+  await expect(page).toHaveURL((url) => url.searchParams.get("rankBy") === leagueA.name);
+  await expectSelection(page, "A");
+
+  const bookmark = await browser.newContext();
+  try {
+    const bookmarkPage = await bookmark.newPage();
+    await bookmarkPage.goto(savedAddress);
+    await expectSelection(bookmarkPage, "B");
+  } finally {
+    await bookmark.close();
+  }
 });
