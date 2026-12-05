@@ -177,18 +177,61 @@ export async function readSelection({
   };
 }
 
+export type LeagueChange = Extract<SelectionChange, { kind: "check" | "uncheck" | "rank-by" }>;
+
+function selectedNames(query: RankingQuery): readonly LeagueName[] {
+  return query.leagues.kind === "some" ? [query.leagues.rankBy, ...query.leagues.others] : [];
+}
+
+function leaguesAfter(
+  selection: RankingSelection,
+  change: LeagueChange,
+): { readonly names: readonly LeagueName[]; readonly rankBy: LeagueName | undefined } {
+  const current = selectedNames(selection.query);
+  const rankBy = selection.query.leagues.kind === "some" ? selection.query.leagues.rankBy : undefined;
+  switch (change.kind) {
+    case "check":
+      return { names: current.includes(change.league) ? current : [...current, change.league], rankBy: rankBy ?? change.league };
+    case "uncheck": {
+      const names = current.filter((name) => name !== change.league);
+      if (rankBy !== change.league) return { names, rankBy };
+      const next = [...selection.leagues.current, ...selection.leagues.ended].find(({ name }) => names.includes(name));
+      return { names, rankBy: next?.name };
+    }
+    case "rank-by":
+      return { names: [change.league, ...current.filter((name) => name !== change.league)], rankBy: change.league };
+    default: {
+      const _exhaustive: never = change;
+      return _exhaustive;
+    }
+  }
+}
+
+/**
+ * The selection after checking, unchecking or ranking by one League, as the address selectionHref writes for that change reopens it.
+ * The controls show it while that address loads, so a second change made meanwhile builds on the first.
+ */
+export function applyLeagueChange({ selection, change }: { selection: RankingSelection; change: LeagueChange }): RankingSelection {
+  const { names, rankBy } = leaguesAfter(selection, change);
+  const leagues: Selection =
+    rankBy === undefined ? { kind: "none" } : { kind: "some", rankBy, others: names.filter((name) => name !== rankBy) };
+  const mark = (choices: readonly LeagueChoice[]) => choices.map((choice) => ({ ...choice, checked: names.includes(choice.name) }));
+  return {
+    ...selection,
+    query: { ...selection.query, leagues },
+    leagues: { current: mark(selection.leagues.current), ended: mark(selection.leagues.ended) },
+  };
+}
+
 /**
  * The address of the selection after one change. readSelection on it, with the store unchanged, reopens that selection.
  * A Realm switch omits the Leagues and "Rank by", so they read as the new Realm's defaults.
  */
 export function selectionHref({ selection, change }: { selection: RankingSelection; change: SelectionChange }): string {
   const { query } = selection;
-  const current: readonly LeagueName[] =
-    query.leagues.kind === "some" ? [query.leagues.rankBy, ...query.leagues.others] : [];
-  const currentRankBy = query.leagues.kind === "some" ? query.leagues.rankBy : undefined;
   let { realm, base, type, upTo, lowVolume } = query;
-  let names = current;
-  let rankBy = currentRankBy;
+  let names = selectedNames(query);
+  let rankBy = query.leagues.kind === "some" ? query.leagues.rankBy : undefined;
   let writesLeagues = true;
   switch (change.kind) {
     case "realm":
@@ -208,18 +251,9 @@ export function selectionHref({ selection, change }: { selection: RankingSelecti
       lowVolume = change.lowVolume;
       break;
     case "check":
-      if (!current.includes(change.league)) names = [...current, change.league];
-      rankBy ??= change.league;
-      break;
     case "uncheck":
-      names = current.filter((name) => name !== change.league);
-      if (rankBy === change.league) {
-        rankBy = [...selection.leagues.current, ...selection.leagues.ended].find(({ name }) => names.includes(name))?.name;
-      }
-      break;
     case "rank-by":
-      names = [change.league, ...current.filter((name) => name !== change.league)];
-      rankBy = change.league;
+      ({ names, rankBy } = leaguesAfter(selection, change));
       break;
     default: {
       const _exhaustive: never = change;

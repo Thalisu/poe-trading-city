@@ -5,21 +5,38 @@ import { useEffect, useOptimistic, useRef, useState, useTransition } from "react
 import type { BaseCurrency } from "@/lib/economy/conversion";
 import { REALM_TYPES, type EconomyType } from "@/lib/economy/realms";
 import { type LeagueName, leagueDay, type Realm } from "@/lib/economy/types";
-import { checkedLeagues, MAX_UP_TO, rankingHref, searchOf, type RankingSearch } from "@/lib/ranking/search";
-import { selectionHref, type LeagueChoice, type RankingSelection } from "@/lib/ranking/selection";
+import { MAX_UP_TO, rankingHref, searchOf, type RankingSearch } from "@/lib/ranking/search";
+import {
+  applyLeagueChange,
+  selectionHref,
+  type LeagueChange,
+  type RankingSelection,
+  type SelectionChange,
+} from "@/lib/ranking/selection";
 import { BASE_LABELS, REALM_LABELS, typeLabel } from "./format";
+
+type ShownChange = Extract<SelectionChange, { kind: "base" | "type" }> | LeagueChange;
+
+/** The selection as the controls show it once `change` lands; only a Realm switch needs the Realm's Leagues and waits for the server. */
+function applyShown(selection: RankingSelection, change: ShownChange): RankingSelection {
+  switch (change.kind) {
+    case "base":
+      return { ...selection, query: { ...selection.query, base: change.base } };
+    case "type":
+      return { ...selection, query: { ...selection.query, type: change.type } };
+    default:
+      return applyLeagueChange({ selection, change });
+  }
+}
 
 /** Every control writes the selection into the address; the ranking under it reads as busy until the new one arrives. */
 export function ControlsBar(props: { selection: RankingSelection }) {
-  const { selection } = props;
-  const search = searchOf(selection);
-  const selected = checkedLeagues(selection);
-  const leagues = [...selection.leagues.current, ...selection.leagues.ended];
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [realm, setRealm] = useOptimistic(selection.query.realm);
-  const [base, setBase] = useOptimistic(selection.query.base);
-  const [type, setType] = useOptimistic(selection.query.type);
+  const [realm, setRealm] = useOptimistic(props.selection.query.realm);
+  const [selection, show] = useOptimistic(props.selection, applyShown);
+  const search = searchOf(selection);
+  const { base, type } = selection.query;
 
   const visit = (href: string, optimistic?: () => void) => {
     startTransition(() => {
@@ -28,15 +45,9 @@ export function ControlsBar(props: { selection: RankingSelection }) {
     });
   };
 
-  const go = (next: RankingSearch) => visit(rankingHref(next));
+  const change = (next: ShownChange) => visit(selectionHref({ selection, change: next }), () => show(next));
 
-  const toggleLeague = (name: LeagueName, checked: boolean) => {
-    const chosen = new Set(selected);
-    if (checked) chosen.add(name);
-    else chosen.delete(name);
-    const ordered = leagues.map((league) => league.name).filter((league) => chosen.has(league));
-    go({ ...search, leagues: ordered, rankBy: search.rankBy !== null && chosen.has(search.rankBy) ? search.rankBy : null });
-  };
+  const go = (next: RankingSearch) => visit(rankingHref(next));
 
   return (
     <div className="controls" role="group" aria-label="Ranking controls" aria-busy={pending}>
@@ -55,7 +66,7 @@ export function ControlsBar(props: { selection: RankingSelection }) {
         options={(["divine", "chaos", "exalted"] as const).map((base) => ({ value: base, label: BASE_LABELS[base] }))}
         value={base}
         onChange={(next: BaseCurrency) =>
-          visit(selectionHref({ selection, change: { kind: "base", base: next } }), () => setBase(next))
+          change({ kind: "base", base: next })
         }
       />
       <label className="control">
@@ -65,17 +76,20 @@ export function ControlsBar(props: { selection: RankingSelection }) {
           value={type}
           onChange={(event) => {
             const next = event.target.value as EconomyType;
-            visit(selectionHref({ selection, change: { kind: "type", type: next } }), () => setType(next));
+            change({ kind: "type", type: next });
           }}
         >
-          {(realm === selection.query.realm ? selection.types : REALM_TYPES[realm]).map((option) => (
+          {(realm === props.selection.query.realm ? selection.types : REALM_TYPES[realm]).map((option) => (
             <option key={option} value={option}>
               {typeLabel(option)}
             </option>
           ))}
         </select>
       </label>
-      <LeaguePicker groups={selection.leagues} selected={selected} onToggle={toggleLeague} />
+      <LeaguePicker
+        groups={selection.leagues}
+        onToggle={(league, checked) => change({ kind: checked ? "check" : "uncheck", league })}
+      />
       <UpToDay value={search.upTo} onCommit={(upTo) => go({ ...search, upTo: leagueDay(upTo) })} />
       <label className="control switch">
         <input
@@ -120,12 +134,12 @@ function Segmented<V extends string>(props: {
 }
 
 function LeaguePicker(props: {
-  groups: { readonly current: readonly LeagueChoice[]; readonly ended: readonly LeagueChoice[] };
-  selected: readonly LeagueName[];
+  groups: RankingSelection["leagues"];
   onToggle: (name: LeagueName, checked: boolean) => void;
 }) {
-  const { groups, selected, onToggle } = props;
+  const { groups, onToggle } = props;
   const leagues = [...groups.current, ...groups.ended];
+  const selected = leagues.filter((league) => league.checked).map((league) => league.name);
   const summary =
     selected.length === 0 ? "None selected" : selected.length <= 2 ? selected.join(", ") : `${selected.length} selected`;
   return (
@@ -150,7 +164,7 @@ function LeaguePicker(props: {
                   <label key={league.name} className="check">
                     <input
                       type="checkbox"
-                      checked={selected.includes(league.name)}
+                      checked={league.checked}
                       onChange={(event) => onToggle(league.name, event.target.checked)}
                     />
                     <span>{league.name}</span>
