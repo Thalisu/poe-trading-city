@@ -44,6 +44,11 @@ export class RankingPage {
     return this.controls.getByRole("group", { name: "Leagues", exact: true });
   }
 
+  /** The block of the open Leagues `picker` under the `heading` "Current" or "Ended"; the heading is plain text, so the block is the picker's child holding it. */
+  leaguesGroup(picker: Locator, heading: "Current" | "Ended"): Locator {
+    return picker.locator(":scope > *").filter({ has: this.page.getByText(heading, { exact: true }) });
+  }
+
   /** Flips "Show low volume" through its label, as a user does: the drawn track covers the switch's own input, so a click on the input never lands. */
   async toggleLowVolume(): Promise<void> {
     await this.lowVolumeSwitch.locator("xpath=ancestor::label[1]").click();
@@ -54,13 +59,21 @@ export class RankingPage {
     return this.rankByTabs.getByRole("tab", { selected: true });
   }
 
-  /** The "Rank by" tab of `league`; matched on the name it starts with, since a League ranked short of the Window adds its reach to the tab. */
+  /**
+   * The "Rank by" tab of `league`; matched on the name it starts with, since a League ranked short of the Window adds its reach
+   * to the tab, and anchored there, so a "Hardcore {league}" twin's tab never matches.
+   */
   rankByTab(league: string): Locator {
-    return this.rankByTabs.getByRole("tab", { name: league });
+    return this.rankByTabs.getByRole("tab", { name: new RegExp(`^${league.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) });
   }
 
   table(title: RankingTableTitle): Locator {
     return this.page.getByRole("region", { name: title, exact: true });
+  }
+
+  /** The column header named `column` in the table titled `title`, such as "Change" or a chip column's League. */
+  columnHeader(title: RankingTableTitle, column: string): Locator {
+    return this.table(title).getByRole("columnheader", { name: column, exact: true });
   }
 
   /** The row headers of the table titled `title`, in rank order. */
@@ -103,7 +116,7 @@ export class RankingPage {
    */
   async cell(title: RankingTableTitle, item: string, column: string): Promise<Locator> {
     const headers = this.table(title).getByRole("columnheader");
-    await this.table(title).getByRole("columnheader", { name: column, exact: true }).waitFor();
+    await this.columnHeader(title, column).waitFor();
     const index = (await headers.allInnerTexts()).findIndex((text) => text.trim() === column);
     return this.row(title, item).locator(":scope > th, :scope > td").nth(index);
   }
