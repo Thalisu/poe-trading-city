@@ -12,6 +12,8 @@ export const TOOLS = {
   jscpd: "package",
   semgrep: "system",
   pnpm: "system",
+  gitleaks: "system",
+  git: "system",
 } satisfies Readonly<Record<string, ToolKind>>;
 
 export type ToolName = keyof typeof TOOLS;

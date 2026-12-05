@@ -22,6 +22,11 @@ export function report(
                 `::error file=${at.file},title=${gate.title}: ${rule}::${message}`,
                 `${at.file} ${rule} ${message}`,
               ];
+            case "commit":
+              return [
+                `::error file=${at.file},line=${at.line},title=${gate.title}: ${rule}::commit ${at.commit}: ${message}`,
+                `${at.file}:${at.line} ${rule} commit ${at.commit}: ${message}`,
+              ];
             default: {
               const _exhaustive: never = at;
               return _exhaustive;

@@ -3,7 +3,13 @@ import type { GateId } from "./index.ts";
 
 export type Location =
   | { readonly kind: "line"; readonly file: string; readonly line: number }
-  | { readonly kind: "file"; readonly file: string };
+  | { readonly kind: "file"; readonly file: string }
+  | {
+      readonly kind: "commit";
+      readonly commit: string;
+      readonly file: string;
+      readonly line: number;
+    };
 
 export interface Violation {
   readonly at: Location;
