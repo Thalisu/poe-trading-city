@@ -267,7 +267,7 @@ test('reopens the same Realm, Base currency, type, Leagues, "Rank by" League and
   }
 });
 
-test("resets the Leagues on a Realm switch to that Realm's current League plus its previous ended one, ranked by the current one, and keeps the type when the Realm offers it", async () => {
+async function syncBothRealms(store: ReturnType<typeof connectStore>): Promise<void> {
   const realmLeagues = {
     poe1: { current: ["Covens"], ended: ["Affliction", "Mirage"] },
     poe2: { current: ["HC Runes of Aldur", "Runes of Aldur"], ended: ["Dawn of the Hunt", "Rise of the Abyssal"] },
@@ -302,18 +302,22 @@ test("resets the Leagues on a Realm switch to that Realm's current League plus i
   );
 
   const clock = fakeClock();
+  await syncRealms({ realms: [...realms], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
+  for (const realm of realms) {
+    const reports = await store.leagueReports({ realm });
+    for (const [name, firstDay] of Object.entries(firstDays[realm])) {
+      const stored = reports.find(({ league }) => league.name === name);
+      if (stored === undefined) throw new Error(`expected ${name} to be stored in ${realm}`);
+      expect(stored.start).toMatchObject({ kind: "known", dayZero: firstDay });
+    }
+  }
+}
+
+test("resets the Leagues on a Realm switch to that Realm's current League plus its previous ended one, ranked by the current one, and keeps the type when the Realm offers it", async () => {
   const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
   const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
   try {
-    await syncRealms({ realms: [...realms], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
-    for (const realm of realms) {
-      const reports = await store.leagueReports({ realm });
-      for (const [name, firstDay] of Object.entries(firstDays[realm])) {
-        const stored = reports.find(({ league }) => league.name === name);
-        if (stored === undefined) throw new Error(`expected ${name} to be stored in ${realm}`);
-        expect(stored.start).toMatchObject({ kind: "known", dayZero: firstDay });
-      }
-    }
+    await syncBothRealms(store);
 
     const reopen = async (selection: RankingSelection, change: SelectionChange): Promise<RankingSelection> =>
       readSelection({ reader, params: addressParams(selectionHref({ selection, change })) });
@@ -332,6 +336,27 @@ test("resets the Leagues on a Realm switch to that Realm's current League plus i
       type: "Currency",
       leagues: { kind: "some", rankBy: "Runes of Aldur", others: ["Rise of the Abyssal"] },
     });
+  } finally {
+    await reader.close();
+    await store.close();
+  }
+});
+
+test("takes the Realm's first type on a Realm switch when the Realm does not offer the selected type", async () => {
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await syncBothRealms(store);
+
+    const reopen = async (selection: RankingSelection, change: SelectionChange): Promise<RankingSelection> =>
+      readSelection({ reader, params: addressParams(selectionHref({ selection, change })) });
+
+    const essence = await reopen(await readSelection({ reader, params: {} }), { kind: "type", type: "Essence" });
+    expect(essence.query).toMatchObject({ realm: "poe1", type: "Essence" });
+
+    const switched = await reopen(essence, { kind: "realm", realm: "poe2" });
+
+    expect({ realm: switched.query.realm, type: switched.query.type }).toEqual({ realm: "poe2", type: "Currency" });
   } finally {
     await reader.close();
     await store.close();
