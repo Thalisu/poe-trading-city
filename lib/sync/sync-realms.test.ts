@@ -206,3 +206,54 @@ test("stores the history of every item each type of the realm's list serves, cor
   expect(expected.length).toBeGreaterThan(0);
   expect([...stored].sort(byKey)).toEqual(expected.sort(byKey));
 });
+
+test("running the same sync twice stores each history row of a league, item, pair and day once, the second run's served values kept", async () => {
+  const realm: Realm = "poe1";
+  const types = REALM_TYPES[realm];
+  const indexState = {
+    economyLeagues: [indexStateLeague(realm, "Covens")],
+    oldEconomyLeagues: [],
+    buildLeagues: [],
+  };
+  const firstEconomy = leagueEconomy(realm, types, { firstDay: "2026-11-20", days: 3 });
+  const refreshedDay = "2026-11-22";
+  const secondEconomy = leagueEconomy(realm, types, { firstDay: "2026-11-20", days: 4 });
+  for (const { details } of Object.values(secondEconomy)) {
+    for (const { pairs } of Object.values(details)) {
+      for (const pair of pairs) {
+        for (const point of pair.history) {
+          if (point.timestamp.startsWith(refreshedDay)) point.rate *= 1.5;
+        }
+      }
+    }
+  }
+
+  for (const economy of [firstEconomy, secondEconomy]) {
+    const clock = fakeClock();
+    const poeNinja = fakePoeNinjaFetch({ scenario: { [realm]: { indexState, economies: { Covens: economy } } }, clock });
+    const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+    try {
+      await syncRealms({ realms: [realm], fetch: poeNinja.fetch, clock, store });
+    } finally {
+      await store.close();
+    }
+  }
+
+  const database = localDatabase();
+  const stored = await database<HistoryRow[]>`
+    select item_id as "itemId", pair, day::text as day, rate, volume
+    from item_history
+    where realm = ${realm} and league = 'Covens'
+  `;
+  const expected = servedHistory(secondEconomy, types);
+  expect(expected.some(({ day }) => day === "2026-11-23")).toBe(true);
+  expect([...stored].sort(byKey)).toEqual(expected.sort(byKey));
+  const [{ rows }] = await database<{ rows: number }[]>`select count(*)::int as rows from item_history`;
+  expect(rows).toBe(expected.length);
+
+  const leagues = await database<{ realm: string; name: string }[]>`select realm, name from leagues`;
+  expect(leagues).toEqual([{ realm, name: "Covens" }]);
+  const items = await database<{ itemId: string }[]>`select item_id as "itemId" from items where realm = ${realm}`;
+  const servedItemIds = [...new Set(expected.map(({ itemId }) => itemId))].sort();
+  expect(items.map(({ itemId }) => itemId).sort()).toEqual(servedItemIds);
+});
