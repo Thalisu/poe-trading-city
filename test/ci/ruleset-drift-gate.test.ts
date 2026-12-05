@@ -43,10 +43,12 @@ const runDriftGateOnPush = async ({
   development,
   githubDevelopment,
   unversionedGitHubRulesets = [],
+  githubSettings = settings,
 }: {
   development: unknown;
   githubDevelopment: unknown;
   unversionedGitHubRulesets?: GitHubRulesetSummary[];
+  githubSettings?: Record<string, unknown>;
 }) => {
   const tree = plantTree({
     ".github/rulesets/development.json": `${JSON.stringify(development, null, 2)}\n`,
@@ -56,7 +58,7 @@ const runDriftGateOnPush = async ({
     repository: "acme/trading-city",
     routes: {
       "GET /repos/acme/trading-city": {
-        json: Object.assign({}, settings, {
+        json: Object.assign({}, githubSettings, {
           full_name: "acme/trading-city",
         }),
       },
@@ -159,6 +161,30 @@ test("on a push, fails naming an active ruleset on GitHub that has no versioned 
     lastLineIsFailure: true,
     errors: [
       "::error file=.github/rulesets,title=Ruleset drift: ruleset not versioned::ruleset legacy-protection (id 42) is active on GitHub with no file under .github/rulesets",
+    ],
+  });
+});
+
+test("on a push, fails naming the repository setting GitHub holds differently from the versioned file", async () => {
+  const development = readJsonAtRoot(".github/rulesets/development.json");
+
+  const run = await runDriftGateOnPush({
+    development,
+    githubDevelopment: development,
+    githubSettings: { ...settings, delete_branch_on_merge: false },
+  });
+
+  expect({
+    code: run.code,
+    lastLineIsFailure: run.lines
+      .at(-1)
+      ?.startsWith("Ruleset drift gate FAILED"),
+    errors: run.lines.filter((line) => line.startsWith("::error")),
+  }).toEqual({
+    code: 1,
+    lastLineIsFailure: true,
+    errors: [
+      "::error file=.github/repository-settings.json,title=Ruleset drift: setting differs::repository setting delete_branch_on_merge on GitHub differs from the checked-out files",
     ],
   });
 });

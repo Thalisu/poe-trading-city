@@ -9,6 +9,12 @@ import {
 const SQUASH_TITLES = ["PR_TITLE", "COMMIT_OR_PR_TITLE"] as const;
 const SQUASH_MESSAGES = ["PR_BODY", "COMMIT_MESSAGES", "BLANK"] as const;
 
+/** The snake_case keys of .github/repository-settings.json, as GitHub's repository answer names them. */
+export type SettingKey =
+  | "squash_merge_commit_title"
+  | "squash_merge_commit_message"
+  | "delete_branch_on_merge";
+
 export type RepositorySettings = {
   readonly squashMergeCommitTitle: (typeof SQUASH_TITLES)[number];
   readonly squashMergeCommitMessage: (typeof SQUASH_MESSAGES)[number];

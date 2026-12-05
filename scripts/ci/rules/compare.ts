@@ -9,7 +9,13 @@ import {
   parseRule,
   type Ruleset,
 } from "./model.ts";
-import type { RepositorySettings } from "./settings.ts";
+import type { RepositorySettings, SettingKey } from "./settings.ts";
+
+const SETTING_KEYS: readonly SettingKey[] = [
+  "squash_merge_commit_title",
+  "squash_merge_commit_message",
+  "delete_branch_on_merge",
+];
 
 export type RulesetField =
   "target" | "enforcement" | "conditions" | "bypass_actors";
@@ -126,6 +132,23 @@ export function sameRuleset({
   return compareRuleset({ versioned, live }).differences.length === 0;
 }
 
+/** Names, in file order, each versioned setting the live repository answer does not hold. A non-object answer differs on every key. */
+export function compareSettings({
+  versioned,
+  live,
+}: {
+  versioned: RepositorySettings;
+  live: unknown;
+}): readonly SettingKey[] {
+  const answer = isRecord(live) ? live : {};
+  const expected: Record<SettingKey, unknown> = {
+    squash_merge_commit_title: versioned.squashMergeCommitTitle,
+    squash_merge_commit_message: versioned.squashMergeCommitMessage,
+    delete_branch_on_merge: versioned.deleteBranchOnMerge,
+  };
+  return SETTING_KEYS.filter((key) => answer[key] !== expected[key]);
+}
+
 /** True when the live repository answer carries the versioned squash and branch-deletion settings. */
 export function sameSettings({
   versioned,
@@ -134,10 +157,5 @@ export function sameSettings({
   versioned: RepositorySettings;
   live: unknown;
 }): boolean {
-  return (
-    isRecord(live) &&
-    live.squash_merge_commit_title === versioned.squashMergeCommitTitle &&
-    live.squash_merge_commit_message === versioned.squashMergeCommitMessage &&
-    live.delete_branch_on_merge === versioned.deleteBranchOnMerge
-  );
+  return compareSettings({ versioned, live }).length === 0;
 }

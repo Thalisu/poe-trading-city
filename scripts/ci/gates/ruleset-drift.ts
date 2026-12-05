@@ -1,7 +1,7 @@
 import { readGithubTarget } from "../lib/github.ts";
 import {
   compareRuleset,
-  sameSettings,
+  compareSettings,
   type RulesetDifference,
 } from "../rules/compare.ts";
 import { matchRulesets, readLiveRules, type LiveRules } from "../rules/live.ts";
@@ -89,12 +89,14 @@ export function judgeDrift({
       rule: "ruleset not versioned",
       message: `ruleset ${name} (id ${id}) is active on GitHub with no file under .github/rulesets`,
     });
-  if (!sameSettings({ versioned: settings.settings, live: live.repository }))
+  for (const key of compareSettings({
+    versioned: settings.settings,
+    live: live.repository,
+  }))
     violations.push({
       at: { kind: "file", file: settings.path },
       rule: "setting differs",
-      message:
-        "repository settings on GitHub differ from the checked-out files",
+      message: `repository setting ${key} on GitHub differs from the checked-out files`,
     });
   const [first, ...rest] = violations;
   if (first === undefined) return { kind: "clean", warnings: [] };
