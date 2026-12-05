@@ -1,9 +1,10 @@
 // @vitest-environment node
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 
 import { parseVersionedRuleset } from "@/scripts/ci/rules/model";
 import { atRepositoryRoot } from "@/test/helpers/repository-root";
+import { readWorkflow } from "@/test/helpers/workflows";
 
 const readRuleset = (fileName: string) => {
   const path = atRepositoryRoot(`.github/rulesets/${fileName}`);
@@ -12,6 +13,11 @@ const readRuleset = (fileName: string) => {
     : null;
   return parseVersionedRuleset({ json });
 };
+
+const listRulesetFiles = (): string[] =>
+  readdirSync(atRepositoryRoot(".github/rulesets"))
+    .filter((name) => name.endsWith(".json"))
+    .sort();
 
 test("the development ruleset blocks deletion and force pushes, requires a squash-only pull request and every gate, and lets the owner bypass always", () => {
   const parsed = readRuleset("development.json");
@@ -97,4 +103,25 @@ test("the production ruleset blocks deletion and force pushes, requires a merge-
   expect(ruleset.bypassActors).toEqual([
     { actorId: 5, actorType: "RepositoryRole", bypassMode: "always" },
   ]);
+});
+
+test("every required status check of every versioned ruleset is reported by a job of the CI workflow", () => {
+  const jobs = Object.keys(readWorkflow("ci.yml").jobs ?? {});
+  const files = listRulesetFiles();
+  expect(files.length).toBeGreaterThan(0);
+
+  const checksWithNoJob = Object.fromEntries(
+    files.map((fileName) => {
+      const parsed = readRuleset(fileName);
+      if (parsed.kind !== "parsed") return [fileName, parsed];
+      const contexts = parsed.value.rules.flatMap((rule) =>
+        rule.kind === "required_status_checks" ? rule.contexts : [],
+      );
+      return [fileName, contexts.filter((context) => !jobs.includes(context))];
+    }),
+  );
+
+  expect(checksWithNoJob).toEqual(
+    Object.fromEntries(files.map((fileName) => [fileName, []])),
+  );
 });
