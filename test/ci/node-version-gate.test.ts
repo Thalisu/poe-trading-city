@@ -2,6 +2,7 @@
 import { expect, test } from "vitest";
 
 import { plantTree, runGateCli } from "@/test/helpers/gate-cli";
+import { atRepositoryRoot } from "@/test/helpers/repository-root";
 
 const lineOf = (content: string, needle: string) =>
   content.split("\n").findIndex((line) => line.includes(needle)) + 1;
@@ -44,6 +45,24 @@ test(
     expect({ code, lastLine: lines.at(-1) }).toEqual({
       code: 0,
       lastLine: "Node version gate PASSED",
+    });
+  },
+  60_000,
+);
+
+test(
+  "passes on the repository's own .nvmrc, engines.node and workflows",
+  async () => {
+    const { code, lines } = await runGateCli({ id: "node-version", tree: atRepositoryRoot("") });
+
+    expect({
+      code,
+      lastLine: lines.at(-1),
+      annotations: lines.filter((line) => line.startsWith("::error")),
+    }).toEqual({
+      code: 0,
+      lastLine: "Node version gate PASSED",
+      annotations: [],
     });
   },
   60_000,
