@@ -10,3 +10,17 @@ export const BASE_LABELS: { readonly [B in BaseCurrency]: string } = { divine: "
 export function typeLabel(type: EconomyType): string {
   return type.replace(/([a-z])([A-Z])/g, "$1 $2");
 }
+
+const percent = new Intl.NumberFormat("en-US", { style: "percent", signDisplay: "exceptZero", maximumFractionDigits: 0 });
+const smallPercent = new Intl.NumberFormat("en-US", { style: "percent", signDisplay: "exceptZero", maximumFractionDigits: 1 });
+
+/** A Change as a signed percentage: "+184%", "-37%", "+4.2%" under ten percent, "0%" for none. */
+export function formatChange(change: number): string {
+  return (Math.abs(change) < 0.1 ? smallPercent : percent).format(change);
+}
+
+const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+
+export function formatVolume(volume: number): string {
+  return compact.format(volume);
+}

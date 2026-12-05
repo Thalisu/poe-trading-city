@@ -1,9 +1,19 @@
+import type { LeagueName } from "@/lib/economy/types";
 import type { RankedRow, Table } from "@/lib/ranking/contract";
+import { formatChange, formatVolume } from "./format";
+import { ItemIcon } from "./item-icon";
+import { RankChip } from "./rank-chip";
+import { Sparkline } from "./sparkline";
 
 const TITLES: { readonly [T in Table]: string } = { risers: "Risers", fallers: "Fallers" };
 
-export function RankingTable(props: { table: Table; rows: readonly RankedRow[] }) {
-  const { table, rows } = props;
+export function RankingTable(props: {
+  table: Table;
+  rows: readonly RankedRow[];
+  upTo: number;
+  others: readonly LeagueName[];
+}) {
+  const { table, rows, upTo, others } = props;
   const titleId = `${table}-title`;
   return (
     <section className={`ranking ranking-${table}`} aria-labelledby={titleId}>
@@ -13,28 +23,57 @@ export function RankingTable(props: { table: Table; rows: readonly RankedRow[] }
         </h2>
         <span className="ranking-count">{rows.length} items</span>
       </header>
-      <table className="rows" aria-labelledby={titleId}>
-        <thead>
-          <tr>
-            <th scope="col" className="col-rank">
-              #
-            </th>
-            <th scope="col" className="col-item">
-              Item
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.item.itemId}>
-              <td className="col-rank num">{row.rank}</td>
-              <th scope="row" className="col-item">
-                <span className="item-name">{row.item.name}</span>
+      <div className="rows-scroll">
+        <table className="rows" aria-labelledby={titleId}>
+          <thead>
+            <tr>
+              <th scope="col" className="col-rank">
+                #
               </th>
+              <th scope="col" className="col-item">
+                Item
+              </th>
+              <th scope="col" className="col-change" title={`Rate on day ${upTo} over the item's first rate in the Window, minus one`}>
+                Change
+              </th>
+              <th scope="col" className="col-volume" title="Average daily volume over the Window">
+                Volume
+              </th>
+              <th scope="col" className="col-spark">
+                Day 0–{upTo}
+              </th>
+              {others.map((league) => (
+                <th key={league} scope="col" className="col-chip" title={`Rank in ${league}`}>
+                  <span className="chip-head">{league}</span>
+                </th>
+              ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.item.itemId}>
+                <td className="col-rank num">{row.rank}</td>
+                <th scope="row" className="col-item">
+                  <span className="item">
+                    <ItemIcon name={row.item.name} />
+                    <span className="item-name">{row.item.name}</span>
+                  </span>
+                </th>
+                <td className={`col-change num change-${table}`}>{formatChange(row.change)}</td>
+                <td className="col-volume num">{formatVolume(row.volume)}</td>
+                <td className="col-spark">
+                  <Sparkline series={row.series} upTo={upTo} table={table} label={`${row.item.name} rate, day 0 to ${upTo}`} />
+                </td>
+                {row.chips.map((chip) => (
+                  <td key={chip.league} className="col-chip">
+                    <RankChip chip={chip} />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }
