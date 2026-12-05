@@ -1,0 +1,16 @@
+{
+  "minLines": 10,
+  "minTokens": 100,
+  "format": ["typescript", "tsx", "javascript", "jsx"],
+  "gitignore": true,
+  "ignore": [
+    "**/node_modules/**",
+    "**/.next/**",
+    ".claude/**",
+    ".agents/**",
+    ".impeccable/**",
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "test/**"
+  ]
+}

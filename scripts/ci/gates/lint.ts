@@ -1,5 +1,6 @@
 import { relative, sep } from "node:path";
 
+import { isRecord } from "../lib/json.ts";
 import type { Gate, Location } from "./types.ts";
 
 type LintFinding = {
@@ -8,10 +9,6 @@ type LintFinding = {
   rule: string;
   message: string;
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function parseFindings(stdout: string, cwd: string): LintFinding[] | null {
   let parsed: unknown;
@@ -26,7 +23,8 @@ function parseFindings(stdout: string, cwd: string): LintFinding[] | null {
   for (const result of results) {
     if (!isRecord(result)) return null;
     const { filePath, messages: rawMessages } = result;
-    if (typeof filePath !== "string" || !Array.isArray(rawMessages)) return null;
+    if (typeof filePath !== "string" || !Array.isArray(rawMessages))
+      return null;
     const messages: unknown[] = rawMessages;
     const file = relative(cwd, filePath).split(sep).join("/");
     for (const entry of messages) {

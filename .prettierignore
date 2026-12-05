@@ -1,0 +1,13 @@
+node_modules
+.next
+out
+build
+/coverage
+pnpm-lock.yaml
+next-env.d.ts
+.claude
+.agents
+.impeccable
+AGENTS.md
+CLAUDE.md
+skills-lock.json

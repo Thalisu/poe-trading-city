@@ -1,0 +1,13 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "entry": ["scripts/ci/gate.ts", "test/**/*.ts"],
+  "ignore": [".claude/**", ".agents/**", ".impeccable/**"],
+  "include": ["files", "exports", "dependencies", "devDependencies"],
+  "ignoreDependencies": [
+    "prettier",
+    "jscpd",
+    "tailwindcss",
+    "@testing-library/dom",
+    "@testing-library/react"
+  ]
+}

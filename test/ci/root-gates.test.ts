@@ -1,0 +1,27 @@
+// @vitest-environment node
+import { expect, test } from "vitest";
+
+import { runGateCli } from "@/test/helpers/gate-cli";
+import { atRepositoryRoot } from "@/test/helpers/repository-root";
+
+test.each([
+  { id: "format", title: "Format" },
+  { id: "lint", title: "Lint" },
+  { id: "typecheck", title: "Typecheck" },
+  { id: "dead-code", title: "Dead code" },
+  { id: "duplication", title: "Duplication" },
+])(
+  "$id gate passes on the repository's own tree",
+  async ({ id, title }) => {
+    const { code, lines } = await runGateCli({
+      id,
+      tree: atRepositoryRoot(""),
+    });
+
+    expect({ code, lastLine: lines.at(-1) }).toEqual({
+      code: 0,
+      lastLine: expect.stringMatching(new RegExp(`^${title} gate PASSED`)),
+    });
+  },
+  300_000,
+);

@@ -1,5 +1,6 @@
 import { sep } from "node:path";
 
+import { isRecord } from "../lib/json.ts";
 import type { Gate, Location, Violation } from "./types.ts";
 
 type KnipFinding =
@@ -7,15 +8,13 @@ type KnipFinding =
   | { kind: "unused-export"; at: Location; name: string }
   | { kind: "unused-dependency"; at: Location; name: string; dev: boolean };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function toPosix(path: string): string {
   return path.split(sep).join("/");
 }
 
-function namedEntries(value: unknown): { name: string; line: number | null }[] | null {
+function namedEntries(
+  value: unknown,
+): { name: string; line: number | null }[] | null {
   if (value === undefined) return [];
   if (!Array.isArray(value)) return null;
   const entries: unknown[] = value;
@@ -24,7 +23,8 @@ function namedEntries(value: unknown): { name: string; line: number | null }[] |
     if (!isRecord(entry) || typeof entry.name !== "string") return null;
     named.push({
       name: entry.name,
-      line: typeof entry.line === "number" && entry.line >= 1 ? entry.line : null,
+      line:
+        typeof entry.line === "number" && entry.line >= 1 ? entry.line : null,
     });
   }
   return named;
@@ -47,11 +47,19 @@ function parseFindings(stdout: string): KnipFinding[] | null {
     const exports = namedEntries(issue.exports);
     const dependencies = namedEntries(issue.dependencies);
     const devDependencies = namedEntries(issue.devDependencies);
-    if (files === null || exports === null || dependencies === null || devDependencies === null) {
+    if (
+      files === null ||
+      exports === null ||
+      dependencies === null ||
+      devDependencies === null
+    ) {
       return null;
     }
     for (const entry of files) {
-      findings.push({ kind: "unused-file", at: { kind: "file", file: toPosix(entry.name) } });
+      findings.push({
+        kind: "unused-file",
+        at: { kind: "file", file: toPosix(entry.name) },
+      });
     }
     for (const entry of exports) {
       findings.push({
@@ -121,11 +129,15 @@ export const gate: Gate<"dead-code", "knip"> = {
     if (code === 0) return { kind: "clean", warnings: [] };
     const findings = parseFindings(stdout);
     if (findings === null) {
-      throw new Error(`knip printed output that is not a JSON report: ${stderr.trim()}`);
+      throw new Error(
+        `knip printed output that is not a JSON report: ${stderr.trim()}`,
+      );
     }
     const [first, ...rest] = findings.map(toViolation);
     if (first === undefined) {
-      throw new Error(`knip exited with code 1 but reported no findings: ${stderr.trim()}`);
+      throw new Error(
+        `knip exited with code 1 but reported no findings: ${stderr.trim()}`,
+      );
     }
     return { kind: "violations", violations: [first, ...rest], warnings: [] };
   },

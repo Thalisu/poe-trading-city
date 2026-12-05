@@ -2,14 +2,11 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 
+import { isRecord } from "../lib/json.ts";
 import type { Gate, Violation } from "./types.ts";
 
 type Span = { file: string; start: number; end: number };
 type Clone = { first: Span; second: Span; lines: number };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function parseSpan(value: unknown): Span | null {
   if (
@@ -34,7 +31,8 @@ function parseClones(text: string): Clone[] | null {
   const duplicates: unknown[] = parsed.duplicates;
   const clones: Clone[] = [];
   for (const duplicate of duplicates) {
-    if (!isRecord(duplicate) || typeof duplicate.lines !== "number") return null;
+    if (!isRecord(duplicate) || typeof duplicate.lines !== "number")
+      return null;
     const first = parseSpan(duplicate.firstFile);
     const second = parseSpan(duplicate.secondFile);
     if (first === null || second === null) return null;
@@ -70,19 +68,32 @@ export const gate: Gate<"duplication", "jscpd"> = {
     try {
       const { code, stderr } = await ctx.exec({
         tool: "jscpd",
-        args: ["--silent", "--absolute", "--reporters", "json", "--output", outDir],
+        args: [
+          "--silent",
+          "--absolute",
+          "--reporters",
+          "json",
+          "--output",
+          outDir,
+        ],
       });
       let text: string;
       try {
         text = await readFile(join(outDir, "jscpd-report.json"), "utf8");
       } catch {
-        throw new Error(`jscpd exited with code ${code} and wrote no report: ${stderr.trim()}`);
+        throw new Error(
+          `jscpd exited with code ${code} and wrote no report: ${stderr.trim()}`,
+        );
       }
       const clones = parseClones(text);
       if (clones === null) {
-        throw new Error(`jscpd wrote a report that is not readable: ${stderr.trim()}`);
+        throw new Error(
+          `jscpd wrote a report that is not readable: ${stderr.trim()}`,
+        );
       }
-      const [first, ...rest] = clones.flatMap((clone) => toViolations(clone, ctx.cwd));
+      const [first, ...rest] = clones.flatMap((clone) =>
+        toViolations(clone, ctx.cwd),
+      );
       if (first === undefined) return { kind: "clean", warnings: [] };
       return { kind: "violations", violations: [first, ...rest], warnings: [] };
     } finally {
