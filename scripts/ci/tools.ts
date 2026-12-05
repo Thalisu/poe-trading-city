@@ -10,6 +10,7 @@ export const TOOLS = {
   tsc: "package",
   knip: "package",
   jscpd: "package",
+  playwright: "package",
   semgrep: "system",
   pnpm: "system",
   gitleaks: "system",
