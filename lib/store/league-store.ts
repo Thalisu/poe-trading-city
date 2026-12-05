@@ -1,10 +1,11 @@
 import postgres from "postgres";
-import type { EconomyType } from "@/lib/economy/realms";
+import { REALM_TYPES, type EconomyType } from "@/lib/economy/realms";
 import type {
   CorePair,
   DetailsId,
   IsoDay,
   ItemId,
+  LeagueStart,
   LeagueName,
   LeagueRef,
   LeagueStanding,
@@ -24,6 +25,7 @@ export type LeagueSyncState = {
   readonly league: LeagueRef;
   readonly standing: LeagueStanding;
   readonly pass: LeaguePass;
+  readonly start: LeagueStart;
 };
 
 export type TypeCursor =
@@ -56,6 +58,13 @@ export type LeagueStore = {
   completePass(args: { league: LeagueRef; at: Date }): Promise<void>;
   close(): Promise<void>;
 };
+
+function startOf(corePrimary: ItemId | null, coreSecondary: ItemId | null, dayZero: IsoDay | null): LeagueStart {
+  if (corePrimary === null || coreSecondary === null) return { kind: "unread" };
+  const corePair = { primary: corePrimary, secondary: coreSecondary };
+  if (dayZero === null) return { kind: "awaiting-day-zero", corePair };
+  return { kind: "known", corePair, dayZero };
+}
 
 function passOf(startedAt: Date | null, completedAt: Date | null): LeaguePass {
   if (startedAt === null) return { kind: "unstarted" };
@@ -94,15 +103,25 @@ export function connectStore(args: { databaseUrl: string }): LeagueStore {
     },
     async leagueStates({ realm }) {
       const rows = await sql<
-        { name: LeagueName; standing: LeagueStanding; startedAt: Date | null; completedAt: Date | null }[]
+        {
+          name: LeagueName;
+          standing: LeagueStanding;
+          startedAt: Date | null;
+          completedAt: Date | null;
+          corePrimary: ItemId | null;
+          coreSecondary: ItemId | null;
+          dayZero: IsoDay | null;
+        }[]
       >`
-        select name, standing, pass_started_at as "startedAt", pass_completed_at as "completedAt"
+        select name, standing, pass_started_at as "startedAt", pass_completed_at as "completedAt",
+          core_primary as "corePrimary", core_secondary as "coreSecondary", to_char(day_zero, 'YYYY-MM-DD') as "dayZero"
         from leagues where realm = ${realm} order by name
       `;
-      return rows.map(({ name, standing, startedAt, completedAt }) => ({
+      return rows.map(({ name, standing, startedAt, completedAt, corePrimary, coreSecondary, dayZero }) => ({
         league: { realm, name },
         standing,
         pass: passOf(startedAt, completedAt),
+        start: startOf(corePrimary, coreSecondary, dayZero),
       }));
     },
     async recordDayZero({ league, corePair, dayZero }) {
@@ -183,6 +202,15 @@ export function connectStore(args: { databaseUrl: string }): LeagueStore {
           where realm = ${league.realm} and league = ${league.name} and type = ${type}
             and item_id <> all(${items.map(({ itemId }) => itemId)}::text[])
         `;
+        if (type === REALM_TYPES[league.realm][0]) {
+          const { primary, secondary } = answer.value.corePair;
+          await tx`
+            update leagues
+            set day_zero = case when core_primary = ${primary} and core_secondary = ${secondary} then day_zero end,
+                core_primary = ${primary}, core_secondary = ${secondary}
+            where realm = ${league.realm} and name = ${league.name}
+          `;
+        }
         await tx`
           insert into type_cursors (realm, league, type, overview_etag, state, after_item_id)
           values (${league.realm}, ${league.name}, ${type}, ${answer.etag}, 'items', null)

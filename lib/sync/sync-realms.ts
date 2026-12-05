@@ -1,6 +1,6 @@
 import type { Clock } from "@/lib/clock";
 import { REALM_TYPES } from "@/lib/economy/realms";
-import type { IsoDay, LeagueRef, ListedLeague, Realm } from "@/lib/economy/types";
+import type { CorePair, IsoDay, LeagueRef, ListedLeague, Realm } from "@/lib/economy/types";
 import { createPoeNinjaClient, type Conditional, type Fetch } from "@/lib/poe-ninja/client";
 import type { IndexState, ItemDetails, Overview } from "@/lib/poe-ninja/schemas";
 import type { LeagueStore } from "@/lib/store/league-store";
@@ -17,10 +17,10 @@ function selectLeagues(indexState: IndexState): ListedLeague[] {
     .map(({ league, standing }) => ({ name: league.name, standing }));
 }
 
-function dayZeroOf(overview: Overview, details: ItemDetails): IsoDay | undefined {
+function dayZeroOf(corePair: CorePair, details: ItemDetails): IsoDay | undefined {
   let earliest: IsoDay | undefined;
   for (const pair of details.pairs) {
-    if (pair.pair !== overview.corePair.primary) continue;
+    if (pair.pair !== corePair.primary) continue;
     for (const { day } of pair.points) if (earliest === undefined || day < earliest) earliest = day;
   }
   return earliest;
@@ -68,6 +68,11 @@ export async function syncRealms(args: {
           cursor = await store.typeCursor({ league, type });
         }
         if (cursor.kind === "items") {
+          let corePair: CorePair | undefined;
+          if (position === 0) {
+            const start = (await store.leagueStates({ realm })).find(({ league: { name } }) => name === league.name)?.start;
+            if (start !== undefined && start.kind !== "unread") corePair = start.corePair;
+          }
           for (const item of cursor.pending) {
             const details = await client.details({
               realm,
@@ -76,12 +81,9 @@ export async function syncRealms(args: {
               detailsId: item.detailsId,
               etag: item.etag,
             });
-            if (position === 0 && overview?.kind === "fresh" && details.kind === "fresh") {
-              const { corePair } = overview.value;
-              if (item.itemId === corePair.secondary) {
-                const dayZero = dayZeroOf(overview.value, details.value);
-                if (dayZero !== undefined) await store.recordDayZero({ league, corePair, dayZero });
-              }
+            if (corePair !== undefined && item.itemId === corePair.secondary && details.kind === "fresh") {
+              const dayZero = dayZeroOf(corePair, details.value);
+              if (dayZero !== undefined) await store.recordDayZero({ league, corePair, dayZero });
             }
             await store.recordItem({ league, type, itemId: item.itemId, answer: details, at: new Date(args.clock.now()) });
           }

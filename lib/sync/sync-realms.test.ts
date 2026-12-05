@@ -667,3 +667,53 @@ test("a run cut short is resumed by the next run, which requests none of the ite
   `;
   expect([...stored].sort(byKey)).toEqual(servedHistory(economy, types).sort(byKey));
 });
+
+test("a run cut short after the Currency overview and before the Core pair item still stores the league's Day 0 on the next run", async () => {
+  const realm: Realm = "poe1";
+  const economy = leagueEconomy(realm, REALM_TYPES[realm], { firstDay: "2026-11-20", firstDayByItem: { alch: "2026-11-23" } });
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Covens")],
+        oldEconomyLeagues: [],
+        buildLeagues: [],
+      },
+      economies: { Covens: economy },
+    },
+  };
+  const { core } = economy.Currency.overview;
+  const coreSecondaryDetailsId = core.items.find(({ id }) => id === core.secondary)?.detailsId;
+  const cut: Interruption = {
+    matches: (url) =>
+      url.pathname.endsWith("/details") &&
+      url.searchParams.get("type") === "Currency" &&
+      url.searchParams.get("id") === coreSecondaryDetailsId,
+    status: 404,
+    times: 1,
+  };
+  const storedLeagues = () =>
+    localDatabase()<{ realm: string; name: string; dayZero: string | null }[]>`
+      select realm, name, day_zero::text as "dayZero" from leagues order by realm, name
+    `;
+
+  const clock = fakeClock();
+  const poeNinja = fakePoeNinjaFetch({ scenario, clock, interruptions: [cut], etags: true });
+  const firstStore = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await expect(syncRealms({ realms: [realm], fetch: poeNinja.fetch, clock, store: firstStore })).rejects.toThrow(
+      PoeNinjaError,
+    );
+  } finally {
+    await firstStore.close();
+  }
+  expect(await storedLeagues()).toEqual([{ realm, name: "Covens", dayZero: null }]);
+
+  const secondStore = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await syncRealms({ realms: [realm], fetch: poeNinja.fetch, clock, store: secondStore });
+  } finally {
+    await secondStore.close();
+  }
+
+  expect(await storedLeagues()).toEqual([{ realm, name: "Covens", dayZero: "2026-11-20" }]);
+});

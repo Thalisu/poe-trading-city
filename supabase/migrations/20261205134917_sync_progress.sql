@@ -1,3 +1,10 @@
+alter table leagues drop constraint leagues_check;
+alter table leagues add constraint leagues_core_pair_day_zero
+  check (
+    (core_primary is null) = (core_secondary is null)
+    and (day_zero is null or core_primary is not null)
+  );
+
 create table realm_listings (
   realm text primary key check (realm in ('poe1', 'poe2')),
   index_etag text null
