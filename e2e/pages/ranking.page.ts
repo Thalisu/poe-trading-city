@@ -4,6 +4,15 @@ export type RankingTableTitle = "Risers" | "Fallers";
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/** A stretch of the overview's League-day axis, as shares of its width: 0 at Day 0, 1 at day N. */
+export type AxisSpan = { readonly from: number; readonly to: number };
+
+async function spanWithin(first: Locator, last: Locator, frame: Locator): Promise<AxisSpan> {
+  const [start, end, box] = await Promise.all([first.boundingBox(), last.boundingBox(), frame.boundingBox()]);
+  if (start === null || end === null || box === null) throw new Error("A span on the overview's axis has no box");
+  return { from: (start.x - box.x) / box.width, to: (end.x + end.width - box.x) / box.width };
+}
+
 /** The ranking screen at `/`, reached by role only, so the pages `cacheComponents` keeps hidden stay out of reach. */
 export class RankingPage {
   readonly controls: Locator;
@@ -115,6 +124,36 @@ export class RankingPage {
    */
   coverageLaneValue(item: string, league: string): Locator {
     return this.coverageLane(item, league).getByTitle(/ on day \d+$/);
+  }
+
+  /**
+   * The line of `league` in `item`'s overlay chart, the one drawn in the colour of that League's lane swatch. Both are hidden
+   * from assistive technology, so the colour is matched through the `series-{n}` class they share.
+   */
+  async chartLine(item: string, league: string): Promise<Locator> {
+    const swatch = await this.coverageLane(item, league).locator(".lane-swatch").getAttribute("class");
+    const series = swatch?.match(/\bseries-\d+\b/)?.[0];
+    if (series === undefined) throw new Error(`The coverage lane of ${league} in the overview of ${item} has no colour`);
+    return this.overviewChart(item).locator(`svg path.chart-line.${series}`);
+  }
+
+  /**
+   * Where the line of `league` starts and ends along `item`'s chart, as shares of the plot's width: 0 at Day 0, 1 at day N.
+   * Reads once, so it needs a settle point.
+   */
+  async chartLineSpan(item: string, league: string): Promise<AxisSpan> {
+    const line = await this.chartLine(item, league);
+    return spanWithin(line, line, this.overviewChart(item).locator("svg.chart-svg"));
+  }
+
+  /**
+   * Where the coverage lane of `league` in `item`'s overview is drawn, from its first run's start to its last run's end, as
+   * shares of the lane's track: 0 at Day 0, 1 at day N. Reads once, so it needs a settle point.
+   */
+  async coverageLaneSpan(item: string, league: string): Promise<AxisSpan> {
+    const lane = this.coverageLane(item, league);
+    const runs = lane.locator(".lane-run");
+    return spanWithin(runs.first(), runs.last(), lane.locator(".lane-track"));
   }
 
   /** The facts table of `item`'s overview, one row per selected League. */

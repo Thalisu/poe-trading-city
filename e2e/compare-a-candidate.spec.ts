@@ -246,3 +246,63 @@ test('Esc or "×" closes the overview, gives the tables their full width back wi
 
   await closedOn("Risers", "item-0", 'the "×"');
 });
+
+test('a late item\'s lane reads "no data" before its first point, a short League\'s line and lane end at its last day marked "day 2 of 3", and a League where the item is not traded has no line and a lane reading "Not traded"', async ({
+  page,
+  seedLeague,
+}) => {
+  // Day 0s older than every other flow's, so they never take over their default selection while all run in parallel.
+  // item-0 rises from Day 0 through day 3 in `rankBy`; item-1 sets each other League's days, so its reach never hangs on item-0.
+  const rankBy = await seedLeague(
+    leagueWithItems({ realm: "poe1", standing: "current", listed: 2, synced: 2, start: known("2090-02-15"), histories: oneRiserOneFaller }),
+  );
+  const late = await seedLeague(
+    leagueWithItems({
+      realm: "poe1",
+      standing: "ended",
+      listed: 2,
+      synced: 2,
+      start: known("2090-02-01"),
+      histories: [
+        [
+          { day: 2, rate: 1, volume: 100 },
+          { day: 3, rate: 1.4, volume: 100 },
+        ],
+        daily([1, 0.9, 0.7, 0.5]),
+      ],
+    }),
+  );
+  const short = await seedLeague(
+    leagueWithItems({
+      realm: "poe1",
+      standing: "ended",
+      listed: 2,
+      synced: 2,
+      start: known("2090-01-15"),
+      histories: [daily([1, 1.2, 1.5]), daily([1, 0.9, 0.7])],
+    }),
+  );
+  const notTraded = await seedLeague(
+    leagueWithItems({ realm: "poe1", standing: "ended", listed: 2, synced: 2, start: known("2090-01-01"), histories: [[], daily([1, 0.9, 0.7, 0.5])] }),
+  );
+  const ranking = new RankingPage(page);
+
+  await ranking.goto({ leagues: [rankBy.name, late.name, short.name, notTraded.name], rankBy: rankBy.name });
+  await ranking.itemRow("Risers", "item-0").click();
+
+  await expect(ranking.coverageLanes("item-0")).toHaveCount(4);
+  await expect(ranking.coverageLane("item-0", late.name)).toContainText("no data");
+  await expect(ranking.coverageLane("item-0", short.name)).toContainText("day 2 of 3");
+  await expect(ranking.coverageLane("item-0", notTraded.name)).toContainText("Not traded");
+  await expect(ranking.coverageLane("item-0", rankBy.name)).not.toContainText(/no data|day \d+ of \d+|Not traded/);
+  await expect(ranking.chartLines("item-0")).toHaveCount(3);
+  await expect(await ranking.chartLine("item-0", notTraded.name), "no line where item-0 is not traded").toHaveCount(0);
+
+  const full = await ranking.chartLineSpan("item-0", rankBy.name);
+  expect(full.from, `the line of ${rankBy.name} starts on Day 0`).toBeCloseTo(0, 1);
+  expect(full.to, `the line of ${rankBy.name} runs to day 3`).toBeCloseTo(1, 1);
+  expect((await ranking.chartLineSpan("item-0", late.name)).from, "the late line starts at its first point, day 2").toBeCloseTo(2 / 3, 1);
+  expect((await ranking.coverageLaneSpan("item-0", late.name)).from, "the late lane is drawn from day 2, after its no data").toBeCloseTo(2 / 3, 1);
+  expect((await ranking.coverageLaneSpan("item-0", short.name)).to, "the short lane ends at its last day, day 2").toBeCloseTo(2 / 3, 1);
+  expect((await ranking.chartLineSpan("item-0", short.name)).to, "the short line ends at its last day, day 2").toBeCloseTo(2 / 3, 1);
+});
