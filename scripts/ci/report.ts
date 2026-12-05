@@ -30,6 +30,8 @@ export function report(
         }),
         `${gate.title} gate FAILED: ${outcome.violations.length} violation(s) in ${new Set(outcome.violations.map((v) => v.at.file)).size} file(s)`,
       ].join("\n");
+    case "rejected":
+      return `${gate.title} gate FAILED: ${outcome.reason}`;
     case "cannot-run":
       return `${gate.title} gate COULD NOT RUN: ${outcome.cause}`;
     case "rejected":
