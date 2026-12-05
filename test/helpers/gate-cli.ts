@@ -183,3 +183,58 @@ export const runGateCli = ({
       }),
     );
   });
+
+const runPnpmAtRoot = ({
+  args,
+  env,
+  stdin,
+}: {
+  args: readonly string[];
+  env: Readonly<Record<string, string>>;
+  stdin: "pipe" | "ignore";
+}): Promise<GateRun> =>
+  new Promise((resolve, reject) => {
+    const options = {
+      cwd: atRepositoryRoot(""),
+      env: {
+        ...withoutRunnerVariables(process.env),
+        ...env,
+        FORCE_COLOR: "0",
+        NO_COLOR: "1",
+      },
+    };
+    const child =
+      stdin === "ignore"
+        ? spawn("pnpm", args, { ...options, stdio: ["ignore", "pipe", "pipe"] })
+        : spawn("pnpm", args, options);
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk) => (stdout += chunk));
+    child.stderr.on("data", (chunk) => (stderr += chunk));
+    child.on("error", reject);
+    child.on("close", (code) =>
+      resolve({
+        code: code ?? 1,
+        lines: nonEmptyLines(stdout),
+        stderr: nonEmptyLines(stderr),
+      }),
+    );
+  });
+
+/**
+ * Runs `pnpm rulesets:apply --cwd <tree>` from the repository root, the way the maintainer applies the versioned
+ * rulesets and repository settings. Output and environment are as for `runGateCli`; stdin is closed, so a command
+ * that asks for confirmation fails instead of hanging.
+ */
+export const runRulesetsApply = ({
+  tree,
+  env = {},
+}: {
+  tree: string;
+  env?: Readonly<Record<string, string>>;
+}): Promise<GateRun> =>
+  runPnpmAtRoot({
+    args: ["rulesets:apply", "--cwd", tree],
+    env,
+    stdin: "ignore",
+  });
