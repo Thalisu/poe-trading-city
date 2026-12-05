@@ -3,16 +3,19 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 
 import { parseVersionedRuleset } from "@/scripts/ci/rules/model";
+import { parseRepositorySettings } from "@/scripts/ci/rules/settings";
 import { atRepositoryRoot } from "@/test/helpers/repository-root";
 import { readWorkflow } from "@/test/helpers/workflows";
 
-const readRuleset = (fileName: string) => {
-  const path = atRepositoryRoot(`.github/rulesets/${fileName}`);
-  const json: unknown = existsSync(path)
-    ? JSON.parse(readFileSync(path, "utf8"))
-    : null;
-  return parseVersionedRuleset({ json });
+const readJsonAtRoot = (name: string): unknown => {
+  const path = atRepositoryRoot(name);
+  return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
 };
+
+const readRuleset = (fileName: string) =>
+  parseVersionedRuleset({
+    json: readJsonAtRoot(`.github/rulesets/${fileName}`),
+  });
 
 const listRulesetFiles = (): string[] =>
   readdirSync(atRepositoryRoot(".github/rulesets"))
@@ -124,4 +127,19 @@ test("every required status check of every versioned ruleset is reported by a jo
   expect(checksWithNoJob).toEqual(
     Object.fromEntries(files.map((fileName) => [fileName, []])),
   );
+});
+
+test("the versioned repository settings make squash commits take the pull request title and body, and delete head branches after merge", () => {
+  const parsed = parseRepositorySettings({
+    json: readJsonAtRoot(".github/repository-settings.json"),
+  });
+
+  expect(parsed).toEqual({
+    kind: "parsed",
+    value: {
+      squashMergeCommitTitle: "PR_TITLE",
+      squashMergeCommitMessage: "PR_BODY",
+      deleteBranchOnMerge: true,
+    },
+  });
 });

@@ -64,7 +64,7 @@ export type Parsed<T> =
   | { readonly kind: "parsed"; readonly value: T }
   | { readonly kind: "invalid"; readonly reason: string };
 
-const parsed = <T>(value: T): Parsed<T> => ({ kind: "parsed", value });
+export const parsed = <T>(value: T): Parsed<T> => ({ kind: "parsed", value });
 const invalid = (reason: string): Parsed<never> => ({
   kind: "invalid",
   reason,
@@ -77,18 +77,20 @@ function join(path: string, key: string): string {
 function asObject(
   value: unknown,
   path: string,
+  subject = "ruleset",
 ): Parsed<Record<string, unknown>> {
   return isRecord(value)
     ? parsed(value)
-    : invalid(`${path === "" ? "ruleset" : path} must be an object`);
+    : invalid(`${path === "" ? subject : path} must be an object`);
 }
 
-function asExactObject(
+export function asExactObject(
   value: unknown,
   path: string,
   keys: readonly string[],
+  subject?: string,
 ): Parsed<Record<string, unknown>> {
-  const object = asObject(value, path);
+  const object = asObject(value, path, subject);
   if (object.kind === "invalid") return object;
   for (const key of Object.keys(object.value)) {
     if (!keys.includes(key)) {
@@ -107,7 +109,7 @@ function asString(value: unknown, path: string): Parsed<string> {
     : invalid(`${path} must be a string`);
 }
 
-function asBoolean(value: unknown, path: string): Parsed<boolean> {
+export function asBoolean(value: unknown, path: string): Parsed<boolean> {
   return typeof value === "boolean"
     ? parsed(value)
     : invalid(`${path} must be a boolean`);
@@ -119,7 +121,7 @@ function asInteger(value: unknown, path: string): Parsed<number> {
     : invalid(`${path} must be an integer`);
 }
 
-function asOneOf<T extends string>(
+export function asOneOf<T extends string>(
   value: unknown,
   path: string,
   options: readonly T[],
