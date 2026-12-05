@@ -36,8 +36,8 @@ test("reads an address with no selections as PoE 1, Divine, Currency, the curren
         buildLeagues: [],
       },
       economies: {
-        Covens: leagueEconomy(realm, REALM_TYPES[realm]),
-        Mirage: leagueEconomy(realm, REALM_TYPES[realm]),
+        Covens: leagueEconomy(realm, REALM_TYPES[realm], { days: 4 }),
+        Mirage: leagueEconomy(realm, REALM_TYPES[realm], { days: 4 }),
       },
     },
   };
@@ -357,6 +357,53 @@ test("takes the Realm's first type on a Realm switch when the Realm does not off
     const switched = await reopen(essence, { kind: "realm", realm: "poe2" });
 
     expect({ realm: switched.query.realm, type: switched.query.type }).toEqual({ realm: "poe2", type: "Currency" });
+  } finally {
+    await reader.close();
+    await store.close();
+  }
+});
+
+test('bounds "Up to day" from League day 1 to the last League day of the longest selected League', async () => {
+  const realm: Realm = "poe1";
+  const histories: Record<string, { firstDay: string; days: number }> = {
+    Covens: { firstDay: "2026-11-20", days: 6 },
+    Mirage: { firstDay: "2026-06-01", days: 12 },
+    Affliction: { firstDay: "2026-01-10", days: 20 },
+  };
+  const economies = Object.fromEntries(
+    Object.entries(histories).map(([name, history]) => [name, leagueEconomy(realm, REALM_TYPES[realm], history)]),
+  );
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Covens")],
+        oldEconomyLeagues: [indexStateLeague(realm, "Affliction"), indexStateLeague(realm, "Mirage")],
+        buildLeagues: [],
+      },
+      economies,
+    },
+  };
+
+  const clock = fakeClock();
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
+    const reports = await store.leagueReports({ realm });
+    for (const [name, { firstDay }] of Object.entries(histories)) {
+      const stored = reports.find(({ league }) => league.name === name);
+      if (stored === undefined) throw new Error(`expected ${name} to be stored`);
+      expect(stored.start).toMatchObject({ kind: "known", dayZero: firstDay });
+    }
+
+    const selection = await readSelection({ reader, params: {} });
+    expect(selection.query.leagues).toEqual({ kind: "some", rankBy: "Covens", others: ["Mirage"] });
+
+    expect(selection.upToRange).toEqual({ first: leagueDay(1), last: leagueDay(11) });
+
+    const beyond = await readSelection({ reader, params: { upTo: "40" } });
+
+    expect(beyond.query.upTo).toBe(leagueDay(11));
   } finally {
     await reader.close();
     await store.close();

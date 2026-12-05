@@ -148,12 +148,20 @@ export async function readSelection({
   const realm = address.realm;
   const types = REALM_TYPES[realm];
   const reports = await reader.leagueReports({ realm });
+  const leagues = readLeagues({ league: address.league, rankBy: address.rankBy, realm, reports });
+  const selectedNames = leagues.kind === "some" ? [leagues.rankBy, ...leagues.others] : [];
+  const longest = Math.max(
+    1,
+    ...reports.filter(({ league }) => selectedNames.includes(league.name)).map(({ lastLeagueDay }) => lastLeagueDay),
+  );
+  const first = leagueDay(1);
+  const last = leagues.kind === "some" ? leagueDay(longest) : leagueDay(address.upTo);
   const query: RankingQuery = {
     realm,
     base: address.base,
     type: types.find((type) => type === address.type) ?? types[0],
-    leagues: readLeagues({ league: address.league, rankBy: address.rankBy, realm, reports }),
-    upTo: leagueDay(address.upTo),
+    leagues,
+    upTo: leagueDay(Math.min(Math.max(address.upTo, first), last)),
     lowVolume: address.lowVolume,
     volumeFloor: VOLUME_FLOOR,
   };
@@ -165,7 +173,7 @@ export async function readSelection({
     query,
     types,
     leagues: { current: choicesOf("current"), ended: choicesOf("ended") },
-    upToRange: { first: leagueDay(1), last: query.upTo },
+    upToRange: { first, last },
   };
 }
 

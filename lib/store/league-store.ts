@@ -1,6 +1,7 @@
 import postgres from "postgres";
 import type { BaseInPivot } from "@/lib/economy/conversion";
 import { REALM_TYPES, type EconomyType } from "@/lib/economy/realms";
+import { leagueDay } from "@/lib/economy/types";
 import type {
   CorePair,
   DetailsId,
@@ -41,7 +42,11 @@ export type LeagueProgress = {
 };
 
 /** A League's progress and its start, as one read of the League's row. */
-export type LeagueReport = LeagueProgress & Pick<LeagueSyncState, "start">;
+export type LeagueReport = LeagueProgress &
+  Pick<LeagueSyncState, "start"> & {
+    /** League days from Day 0 to the latest day the store holds for the League, any item; 0 when Day 0 is unknown or nothing is held. */
+    readonly lastLeagueDay: LeagueDay;
+  };
 
 export type TypeCursor =
   | { readonly kind: "unread"; readonly overviewEtag: Etag | null }
@@ -134,11 +139,14 @@ async function queryLeagueReports(sql: postgres.Sql, realm: Realm): Promise<read
       corePrimary: ItemId | null;
       coreSecondary: ItemId | null;
       dayZero: IsoDay | null;
+      lastLeagueDay: number;
     }[]
   >`
     select l.name, l.standing, l.data_changed_at as "changedAt",
       l.core_primary as "corePrimary", l.core_secondary as "coreSecondary",
       to_char(l.day_zero, 'YYYY-MM-DD') as "dayZero",
+      coalesce((select max(m.day) - l.day_zero from item_history m
+        where m.realm = l.realm and m.league = l.name), 0)::int as "lastLeagueDay",
       count(i.item_id) filter (where i.history_synced_at is not null)::int as synced,
       count(i.item_id)::int as found
     from leagues l
@@ -147,12 +155,13 @@ async function queryLeagueReports(sql: postgres.Sql, realm: Realm): Promise<read
     group by l.realm, l.name
     order by l.name
   `;
-  return rows.map(({ name, standing, synced, found, changedAt, corePrimary, coreSecondary, dayZero }) => ({
+  return rows.map(({ name, standing, synced, found, changedAt, corePrimary, coreSecondary, dayZero, lastLeagueDay }) => ({
     league: { realm, name },
     standing,
     items: { synced, found },
     lastUpdated: changedAt === null ? { kind: "never" } : { kind: "at", at: changedAt },
     start: startOf(corePrimary, coreSecondary, dayZero),
+    lastLeagueDay: leagueDay(lastLeagueDay),
   }));
 }
 
