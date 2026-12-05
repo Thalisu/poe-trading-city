@@ -53,13 +53,14 @@ function violationOf(pin: NodePin, reference: string): Violation | null {
 export const gate: Gate<"node-version"> = {
   id: "node-version",
   title: "Node version",
+  requires: [],
   async check(ctx) {
     const nvmrcPath = ctx.treeFile(".nvmrc");
     if (nvmrcPath === null) return { kind: "cannot-run", cause: ".nvmrc is missing" };
     const reference = (await readFile(nvmrcPath, "utf8")).trim();
 
     const pins: NodePin[] = [
-      { source: "nvmrc", version: reference, at: { file: ".nvmrc", line: 1 } },
+      { source: "nvmrc", version: reference, at: { kind: "line", file: ".nvmrc", line: 1 } },
     ];
 
     const packagePath = ctx.treeFile("package.json");
@@ -76,7 +77,7 @@ export const gate: Gate<"node-version"> = {
         pins.push({
           source: "engines",
           version: engines.value,
-          at: { file: "package.json", line: engines.line },
+          at: { kind: "line", file: "package.json", line: engines.line },
         });
       }
     }
@@ -90,18 +91,18 @@ export const gate: Gate<"node-version"> = {
             pins.push({
               source: "setup-node-file",
               file: versionFile.value,
-              at: { file: workflow.file, line: versionFile.line },
+              at: { kind: "line", file: workflow.file, line: versionFile.line },
             });
             continue;
           }
           const literal = step.with.get("node-version");
           pins.push(
             literal === undefined
-              ? { source: "setup-node-unpinned", at: { file: workflow.file, line: step.line } }
+              ? { source: "setup-node-unpinned", at: { kind: "line", file: workflow.file, line: step.line } }
               : {
                   source: "setup-node-literal",
                   version: literal.value,
-                  at: { file: workflow.file, line: literal.line },
+                  at: { kind: "line", file: workflow.file, line: literal.line },
                 },
           );
         }

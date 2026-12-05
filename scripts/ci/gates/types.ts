@@ -1,9 +1,8 @@
 import type { GateId } from "./index.ts";
 
-export interface Location {
-  readonly file: string;
-  readonly line: number;
-}
+export type Location =
+  | { readonly kind: "line"; readonly file: string; readonly line: number }
+  | { readonly kind: "file"; readonly file: string };
 
 export interface Violation {
   readonly at: Location;
@@ -25,16 +24,25 @@ export type Outcome =
       readonly reason: string;
     };
 
-export interface GateContext {
+export interface ToolRun {
+  readonly code: number;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+export interface GateContext<Tool extends string = string> {
   readonly cwd: string;
   readonly repoRoot: string;
   readonly env: Readonly<Record<string, string | undefined>>;
   treeFile(name: string): string | null;
   files(patterns: readonly string[]): Promise<readonly string[]>;
+  /** Runs `<cwd>/node_modules/.bin/<tool>` without a shell; resolves whatever the exit code, rejects when the process cannot start or dies on a signal. */
+  exec(options: { tool: Tool; args: readonly string[] }): Promise<ToolRun>;
 }
 
-export interface Gate<Id extends GateId = GateId> {
+export interface Gate<Id extends GateId = GateId, Tool extends string = string> {
   readonly id: Id;
   readonly title: string;
-  check(ctx: GateContext): Promise<Outcome>;
+  readonly requires: readonly Tool[];
+  check(ctx: GateContext<Tool>): Promise<Outcome>;
 }

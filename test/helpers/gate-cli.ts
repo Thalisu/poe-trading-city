@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { onTestFinished } from "vitest";
@@ -29,6 +29,17 @@ export const plantTree = (files: Record<string, string>): string => {
   git("add", "--all");
   git("commit", "--quiet", "--no-verify", "--message", "fixture");
   return tree;
+};
+
+/**
+ * Links the repository root's `node_modules` into `tree` as `node_modules`, so the gates find the repository's
+ * toolchain in the tree's own `node_modules/.bin`, and lists it in the tree's `.git/info/exclude` so git never sees it.
+ * A tree planted without this call is a tree where every tool is missing.
+ */
+export const linkToolchain = ({ tree }: { tree: string }): void => {
+  symlinkSync(atRepositoryRoot("node_modules"), join(tree, "node_modules"), "dir");
+  mkdirSync(join(tree, ".git", "info"), { recursive: true });
+  appendFileSync(join(tree, ".git", "info", "exclude"), "/node_modules\n");
 };
 
 const nonEmptyLines = (text: string) => text.split(/\r?\n/).filter((line) => line.trim() !== "");

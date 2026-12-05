@@ -1,4 +1,4 @@
-import { execFile, execFileSync } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -40,6 +40,30 @@ export function createContext(options: {
         { cwd },
       );
       return stdout.split("\n").filter((line) => line !== "");
+    },
+    exec({ tool, args }) {
+      return new Promise((resolve, reject) => {
+        const child = spawn(join(cwd, "node_modules", ".bin", tool), args, {
+          cwd,
+          stdio: ["ignore", "pipe", "pipe"],
+        });
+        const stdout: Buffer[] = [];
+        const stderr: Buffer[] = [];
+        child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
+        child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
+        child.on("error", reject);
+        child.on("close", (code, signal) => {
+          if (code === null) {
+            reject(new Error(`${tool} died on signal ${signal}`));
+            return;
+          }
+          resolve({
+            code,
+            stdout: Buffer.concat(stdout).toString("utf8"),
+            stderr: Buffer.concat(stderr).toString("utf8"),
+          });
+        });
+      });
     },
   };
 }

@@ -7,10 +7,24 @@ export function report(gate: Pick<Gate, "id" | "title">, outcome: Outcome): stri
     case "violations":
       return [
         ...outcome.warnings,
-        ...outcome.violations.flatMap(({ at, rule, message }) => [
-          `::error file=${at.file},line=${at.line},title=${gate.title}: ${rule}::${message}`,
-          `${at.file}:${at.line} ${rule} ${message}`,
-        ]),
+        ...outcome.violations.flatMap(({ at, rule, message }) => {
+          switch (at.kind) {
+            case "line":
+              return [
+                `::error file=${at.file},line=${at.line},title=${gate.title}: ${rule}::${message}`,
+                `${at.file}:${at.line} ${rule} ${message}`,
+              ];
+            case "file":
+              return [
+                `::error file=${at.file},title=${gate.title}: ${rule}::${message}`,
+                `${at.file} ${rule} ${message}`,
+              ];
+            default: {
+              const _exhaustive: never = at;
+              return _exhaustive;
+            }
+          }
+        }),
         `${gate.title} gate FAILED: ${outcome.violations.length} violation(s) in ${new Set(outcome.violations.map((v) => v.at.file)).size} file(s)`,
       ].join("\n");
     case "cannot-run":
