@@ -16,6 +16,7 @@ export type WorkflowPermissions = Record<string, string> | string;
 
 export type WorkflowJob = {
   if?: string;
+  environment?: string | { name?: string; url?: string };
   needs?: string | string[];
   permissions?: WorkflowPermissions;
   "runs-on"?: unknown;
