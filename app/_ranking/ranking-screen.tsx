@@ -2,7 +2,7 @@ import { readRanking } from "@/lib/ranking/ranking";
 import { listedLeagues, parseRankingSearch, rankingQuery, selectedLeagues, type SearchParams } from "@/lib/ranking/search";
 import { siteReader } from "@/lib/store/site-reader";
 import { ControlsBar } from "./controls-bar";
-import { typeLabel } from "./format";
+import { baseUnsyncedNote, typeLabel } from "./format";
 import { RankByTabs } from "./rank-by-tabs";
 import { RankingTable } from "./ranking-table";
 
@@ -37,6 +37,10 @@ export async function RankingScreen(props: { searchParams: Promise<SearchParams>
             No {typeLabel(answer.type)} items synced for {answer.league} yet.
           </p>
           <p className="empty-note">The sync stores each league type by type, Currency first. Pick another type or league meanwhile.</p>
+        </div>
+      ) : answer.kind === "base-unsynced" ? (
+        <div className="empty" id="ranking-tables" role="tabpanel" aria-labelledby="rank-by-active">
+          <p className="empty-title">{baseUnsyncedNote(answer.base, answer.league)}</p>
         </div>
       ) : (
         <div className="empty">

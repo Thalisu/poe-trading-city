@@ -301,3 +301,26 @@ test("a type with no items synced for the Rank by League replaces the Risers and
   await expect(ranking.table("Risers")).toHaveCount(0);
   await expect(ranking.table("Fallers")).toHaveCount(0);
 });
+
+test("switching the Base currency to Exalted while the Rank by League holds no Exalted Orb history replaces the Risers and Fallers tables with Exalted Orb history not synced for {league} yet.", async ({
+  page,
+  seedLeague,
+}) => {
+  // Day 0 in the future yet older than the other scenarios', so the first one's default selection holds while all run in parallel.
+  // Only item-0 and item-1 are stored, so no Exalted Orb history is synced in this League.
+  const league = await seedLeague(
+    leagueWithItems({ realm: "poe1", standing: "current", listed: 2, synced: 2, start: known("2096-09-01"), histories }),
+  );
+  const ranking = new RankingPage(page);
+
+  await ranking.goto({ leagues: [league.name], rankBy: league.name });
+
+  await ranking.segment("Base currency", "Exalted").click();
+
+  await expect(
+    page.getByText(`Exalted Orb history not synced for ${league.name} yet.`, { exact: true }).filter({ visible: true }),
+  ).toBeVisible();
+  await expect(page.getByText("Select a league to see its ranking.", { exact: true }).filter({ visible: true })).toHaveCount(0);
+  await expect(ranking.table("Risers")).toHaveCount(0);
+  await expect(ranking.table("Fallers")).toHaveCount(0);
+});
