@@ -2,7 +2,9 @@ import { createServer } from "node:http";
 import { onTestFinished } from "vitest";
 
 /** JSON bodies keyed `"GET <pathname>"`, each answered 200. */
-export type FakeGitHubRoutes = Record<`GET /${string}`, unknown>;
+export type FakeGitHubRoutes = Record<`GET /${string}`, unknown> & {
+  routes?: never;
+};
 
 /** A canned answer: a JSON body, or raw bytes (an artifact zip) served as `application/octet-stream` by default. */
 export type FakeGitHubResponse =
@@ -31,7 +33,7 @@ export type FakeGitHub = {
 
 const isOptions = (
   input: FakeGitHubRoutes | FakeGitHubOptions,
-): input is FakeGitHubOptions => "routes" in input;
+): input is FakeGitHubOptions => input.routes !== undefined;
 
 const asResponses = (
   routes: FakeGitHubRoutes,
@@ -49,12 +51,6 @@ const asResponses = (
  * `routes` as a function of the server's URL when an answer must link back to the server (an artifact's
  * `archive_download_url`).
  */
-export async function startFakeGitHub(
-  routes: FakeGitHubRoutes,
-): Promise<FakeGitHub>;
-export async function startFakeGitHub(
-  options: FakeGitHubOptions,
-): Promise<FakeGitHub>;
 export async function startFakeGitHub(
   input: FakeGitHubRoutes | FakeGitHubOptions,
 ): Promise<FakeGitHub> {
