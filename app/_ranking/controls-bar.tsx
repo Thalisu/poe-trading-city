@@ -19,6 +19,7 @@ export function ControlsBar(props: { selection: RankingSelection }) {
   const [pending, startTransition] = useTransition();
   const [realm, setRealm] = useOptimistic(selection.query.realm);
   const [base, setBase] = useOptimistic(selection.query.base);
+  const [type, setType] = useOptimistic(selection.query.type);
 
   const visit = (href: string, optimistic?: () => void) => {
     startTransition(() => {
@@ -61,12 +62,15 @@ export function ControlsBar(props: { selection: RankingSelection }) {
         <span className="control-label">Type</span>
         <select
           className="select"
-          value={search.type}
-          onChange={(event) => go({ ...search, type: event.target.value as EconomyType })}
+          value={type}
+          onChange={(event) => {
+            const next = event.target.value as EconomyType;
+            visit(selectionHref({ selection, change: { kind: "type", type: next } }), () => setType(next));
+          }}
         >
-          {REALM_TYPES[realm].map((type) => (
-            <option key={type} value={type}>
-              {typeLabel(type)}
+          {(realm === selection.query.realm ? selection.types : REALM_TYPES[realm]).map((option) => (
+            <option key={option} value={option}>
+              {typeLabel(option)}
             </option>
           ))}
         </select>
