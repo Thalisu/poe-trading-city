@@ -61,3 +61,44 @@ test(
   },
   60_000,
 );
+
+test(
+  "fails a pull request into production from a fork's branch named development, naming the head as owner/name:development",
+  async () => {
+    const { gate, judgeSourceBranch } = await import("@/scripts/ci/gates/production-source-guard");
+    const outcome = judgeSourceBranch({
+      head: { repository: "someone/trading-city", ref: "development" },
+      base: { repository: "o/trading-city", ref: "production" },
+    });
+    const github = await startFakeGitHub({
+      "GET /repos/o/trading-city/pulls/7": {
+        head: { ref: "development", repo: { full_name: "someone/trading-city" } },
+        base: { ref: "production", repo: { full_name: "o/trading-city" } },
+        changed_files: 1,
+      },
+    });
+    const eventPath = plantEventPayload({
+      repository: { full_name: "o/trading-city" },
+      pull_request: { number: 7 },
+    });
+    const tree = plantTree({ "README.md": "fixture\n" });
+
+    const cli = await runGateCli({
+      id: "production-source-guard",
+      tree,
+      env: { ...github.env, GITHUB_EVENT_PATH: eventPath },
+    });
+
+    const failedNamingForkHead = expect.stringMatching(
+      /^Production source guard gate FAILED.*someone\/trading-city:development/,
+    );
+    expect({
+      inProcess: { code: exitCodeOf(outcome), lastLine: report(gate, outcome).split("\n").at(-1) },
+      cli: { code: cli.code, lastLine: cli.lines.at(-1) },
+    }).toEqual({
+      inProcess: { code: 1, lastLine: failedNamingForkHead },
+      cli: { code: 1, lastLine: failedNamingForkHead },
+    });
+  },
+  60_000,
+);
