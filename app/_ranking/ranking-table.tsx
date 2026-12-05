@@ -51,12 +51,17 @@ export function RankingTable(props: {
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr key={row.item.itemId}>
+              <tr key={row.item.itemId} className={row.mark.kind === "low" ? "row-low" : undefined}>
                 <td className="col-rank num">{row.rank}</td>
                 <th scope="row" className="col-item">
                   <span className="item">
                     <ItemIcon name={row.item.name} />
                     <span className="item-name">{row.item.name}</span>
+                    {row.mark.kind === "low" ? (
+                      <span className="tag tag-low" title="Traded under the volume floor over the Window">
+                        low volume
+                      </span>
+                    ) : null}
                   </span>
                 </th>
                 <td className={`col-change num change-${table}`}>{formatChange(row.change)}</td>

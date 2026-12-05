@@ -672,6 +672,26 @@ select.select {
   color: var(--ink-faint);
 }
 
+.tag {
+  flex: none;
+  padding: 0.05rem 0.4rem;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--line);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tag-low {
+  border-style: dashed;
+  color: var(--ink-muted);
+}
+
+.row-low .item-name,
+.row-low .col-change {
+  opacity: 0.78;
+}
+
 /* Loading */
 
 .skeleton-bar {
