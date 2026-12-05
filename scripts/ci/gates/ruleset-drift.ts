@@ -5,13 +5,44 @@ import {
   type RulesetDifference,
 } from "../rules/compare.ts";
 import { matchRulesets, readLiveRules, type LiveRules } from "../rules/live.ts";
-import { readVersionedRules, type VersionedRules } from "../rules/versioned.ts";
+import {
+  fetchVersionedRules,
+  readVersionedRules,
+  type BaseRules,
+  type VersionedRules,
+} from "../rules/versioned.ts";
 import type { Gate, Outcome, Violation } from "./types.ts";
 
-export type Sides = {
-  readonly kind: "checkout";
-  readonly checkout: VersionedRules;
-};
+export type Sides =
+  | { readonly kind: "checkout"; readonly checkout: VersionedRules }
+  | {
+      readonly kind: "pull-request";
+      readonly base: BaseRules;
+      readonly checkout: VersionedRules;
+    };
+
+type Drift =
+  | {
+      readonly kind: "ruleset-missing-on-github";
+      readonly path: string;
+      readonly ruleset: string;
+    }
+  | {
+      readonly kind: "ruleset-unversioned";
+      readonly ruleset: string;
+      readonly id: number;
+    }
+  | {
+      readonly kind: "ruleset-differs";
+      readonly path: string;
+      readonly ruleset: string;
+      readonly difference: RulesetDifference;
+    }
+  | {
+      readonly kind: "setting-differs";
+      readonly path: string;
+      readonly key: string;
+    };
 
 function describe({
   name,
@@ -48,28 +79,26 @@ function describe({
   }
 }
 
-/** Compares GitHub's active rulesets (matched by name) and repository settings with the versioned files. */
-export function judgeDrift({
+function driftsOf({
   live,
-  sides,
+  rules,
 }: {
   live: LiveRules;
-  sides: Sides;
-}): Outcome {
-  const { rulesets, settings } = sides.checkout;
+  rules: VersionedRules;
+}): readonly Drift[] {
+  const { rulesets, settings } = rules;
   const { matched, missingOnGithub, unversioned } = matchRulesets({
     versioned: rulesets,
     listed: live.rulesets,
   });
-  const violations: Violation[] = [];
+  const drifts: Drift[] = [];
   for (const file of rulesets) {
-    const at = { kind: "file", file: file.path } as const;
     const { ruleset } = file;
     if (missingOnGithub.includes(file)) {
-      violations.push({
-        at,
-        rule: "ruleset missing on GitHub",
-        message: `ruleset ${ruleset.name} is in the checked-out files and not active on GitHub`,
+      drifts.push({
+        kind: "ruleset-missing-on-github",
+        path: file.path,
+        ruleset: ruleset.name,
       });
       continue;
     }
@@ -79,27 +108,78 @@ export function judgeDrift({
       versioned: ruleset,
       live: pair.live.answer,
     });
-    for (const difference of differences) {
-      violations.push({ at, ...describe({ name: ruleset.name, difference }) });
-    }
+    for (const difference of differences)
+      drifts.push({
+        kind: "ruleset-differs",
+        path: file.path,
+        ruleset: ruleset.name,
+        difference,
+      });
   }
   for (const { name, id } of unversioned)
-    violations.push({
-      at: { kind: "file", file: ".github/rulesets" },
-      rule: "ruleset not versioned",
-      message: `ruleset ${name} (id ${id}) is active on GitHub with no file under .github/rulesets`,
-    });
+    drifts.push({ kind: "ruleset-unversioned", ruleset: name, id });
   for (const key of compareSettings({
     versioned: settings.settings,
     live: live.repository,
   }))
-    violations.push({
-      at: { kind: "file", file: settings.path },
-      rule: "setting differs",
-      message: `repository setting ${key} on GitHub differs from the checked-out files`,
-    });
-  const [first, ...rest] = violations;
-  if (first === undefined) return { kind: "clean", warnings: [] };
+    drifts.push({ kind: "setting-differs", path: settings.path, key });
+  return drifts;
+}
+
+function violationOf(drift: Drift): Violation {
+  switch (drift.kind) {
+    case "ruleset-missing-on-github":
+      return {
+        at: { kind: "file", file: drift.path },
+        rule: "ruleset missing on GitHub",
+        message: `ruleset ${drift.ruleset} is in the checked-out files and not active on GitHub`,
+      };
+    case "ruleset-unversioned":
+      return {
+        at: { kind: "file", file: ".github/rulesets" },
+        rule: "ruleset not versioned",
+        message: `ruleset ${drift.ruleset} (id ${drift.id}) is active on GitHub with no file under .github/rulesets`,
+      };
+    case "ruleset-differs":
+      return {
+        at: { kind: "file", file: drift.path },
+        ...describe({ name: drift.ruleset, difference: drift.difference }),
+      };
+    case "setting-differs":
+      return {
+        at: { kind: "file", file: drift.path },
+        rule: "setting differs",
+        message: `repository setting ${drift.key} on GitHub differs from the checked-out files`,
+      };
+    default: {
+      const _exhaustive: never = drift;
+      return _exhaustive;
+    }
+  }
+}
+
+/** Compares GitHub's active rulesets (matched by name) and repository settings with the versioned files: the base's on a pull request whose base has some, the checkout's otherwise. */
+export function judgeDrift({
+  live,
+  sides,
+}: {
+  live: LiveRules;
+  sides: Sides;
+}): Outcome {
+  const base =
+    sides.kind === "pull-request" && sides.base.kind === "versioned"
+      ? sides.base
+      : undefined;
+  const rules = base?.rules ?? sides.checkout;
+  const [first, ...rest] = driftsOf({ live, rules }).map(violationOf);
+  if (first === undefined)
+    return {
+      kind: "clean",
+      warnings:
+        base === undefined
+          ? []
+          : [`GitHub matches the base's files (${base.ref})`],
+    };
   return { kind: "violations", violations: [first, ...rest], warnings: [] };
 }
 
@@ -110,7 +190,18 @@ export const gate: Gate<"ruleset-drift"> = {
   async check(ctx) {
     const target = readGithubTarget(ctx.env);
     const checkout = await readVersionedRules({ root: ctx.repoRoot });
+    let sides: Sides = { kind: "checkout", checkout };
+    if (ctx.env["GITHUB_EVENT_NAME"] === "pull_request") {
+      const ref = ctx.env["GITHUB_BASE_REF"];
+      if (ref === undefined || ref === "")
+        throw new Error("GITHUB_BASE_REF is empty on a pull_request run");
+      sides = {
+        kind: "pull-request",
+        base: await fetchVersionedRules({ target, ref }),
+        checkout,
+      };
+    }
     const live = await readLiveRules({ target });
-    return judgeDrift({ live, sides: { kind: "checkout", checkout } });
+    return judgeDrift({ live, sides });
   },
 };

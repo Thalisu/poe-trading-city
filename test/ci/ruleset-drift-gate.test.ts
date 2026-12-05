@@ -39,24 +39,68 @@ const withRuleParameters = (
 
 type GitHubRulesetSummary = { id: number; name: string; enforcement: string };
 
-const runDriftGateOnPush = async ({
+const asFileText = (json: unknown): string =>
+  `${JSON.stringify(json, null, 2)}\n`;
+
+const gitDataRoutesForBase = (development: unknown) => ({
+  "GET /repos/acme/trading-city/git/trees/development": {
+    json: {
+      sha: "base-tree-sha",
+      truncated: false,
+      tree: [
+        { path: ".github", type: "tree", sha: "github-dir-sha" },
+        {
+          path: ".github/rulesets/development.json",
+          type: "blob",
+          sha: "base-development-sha",
+        },
+        {
+          path: ".github/repository-settings.json",
+          type: "blob",
+          sha: "base-settings-sha",
+        },
+        { path: "package.json", type: "blob", sha: "base-package-sha" },
+      ],
+    },
+  },
+  "GET /repos/acme/trading-city/git/blobs/base-development-sha": {
+    json: {
+      encoding: "base64",
+      content: Buffer.from(asFileText(development)).toString("base64"),
+    },
+  },
+  "GET /repos/acme/trading-city/git/blobs/base-settings-sha": {
+    json: {
+      encoding: "base64",
+      content: Buffer.from(asFileText(settings)).toString("base64"),
+    },
+  },
+});
+
+/** Without `baseDevelopment` the gate runs on a push; with it, on a pull request into `development`, whose files GitHub's Git Data API answers. */
+const runDriftGate = async ({
   development,
   githubDevelopment,
   unversionedGitHubRulesets = [],
   githubSettings = settings,
+  baseDevelopment,
 }: {
   development: unknown;
   githubDevelopment: unknown;
   unversionedGitHubRulesets?: GitHubRulesetSummary[];
   githubSettings?: Record<string, unknown>;
+  baseDevelopment?: unknown;
 }) => {
   const tree = plantTree({
-    ".github/rulesets/development.json": `${JSON.stringify(development, null, 2)}\n`,
-    ".github/repository-settings.json": `${JSON.stringify(settings, null, 2)}\n`,
+    ".github/rulesets/development.json": asFileText(development),
+    ".github/repository-settings.json": asFileText(settings),
   });
   const github = await startFakeGitHub({
     repository: "acme/trading-city",
     routes: {
+      ...(baseDevelopment === undefined
+        ? {}
+        : gitDataRoutesForBase(baseDevelopment)),
       "GET /repos/acme/trading-city": {
         json: Object.assign({}, githubSettings, {
           full_name: "acme/trading-city",
@@ -88,14 +132,22 @@ const runDriftGateOnPush = async ({
   return runGateCli({
     id: "ruleset-drift",
     tree,
-    env: { ...github.env, GITHUB_EVENT_NAME: "push" },
+    env: {
+      ...github.env,
+      ...(baseDevelopment === undefined
+        ? { GITHUB_EVENT_NAME: "push" }
+        : {
+            GITHUB_EVENT_NAME: "pull_request",
+            GITHUB_BASE_REF: "development",
+          }),
+    },
   });
 };
 
 test("on a push, passes when GitHub's active rulesets and repository settings match the versioned files", async () => {
   const development = readJsonAtRoot(".github/rulesets/development.json");
 
-  const run = await runDriftGateOnPush({
+  const run = await runDriftGate({
     development,
     githubDevelopment: development,
   });
@@ -121,7 +173,7 @@ test("on a push, fails naming the ruleset and each rule GitHub holds differently
     },
   );
 
-  const run = await runDriftGateOnPush({ development, githubDevelopment });
+  const run = await runDriftGate({ development, githubDevelopment });
 
   expect({
     code: run.code,
@@ -142,7 +194,7 @@ test("on a push, fails naming the ruleset and each rule GitHub holds differently
 test("on a push, fails naming an active ruleset on GitHub that has no versioned file", async () => {
   const development = readJsonAtRoot(".github/rulesets/development.json");
 
-  const run = await runDriftGateOnPush({
+  const run = await runDriftGate({
     development,
     githubDevelopment: development,
     unversionedGitHubRulesets: [
@@ -168,7 +220,7 @@ test("on a push, fails naming an active ruleset on GitHub that has no versioned 
 test("on a push, fails naming the repository setting GitHub holds differently from the versioned file", async () => {
   const development = readJsonAtRoot(".github/rulesets/development.json");
 
-  const run = await runDriftGateOnPush({
+  const run = await runDriftGate({
     development,
     githubDevelopment: development,
     githubSettings: { ...settings, delete_branch_on_merge: false },
@@ -185,6 +237,27 @@ test("on a push, fails naming the repository setting GitHub holds differently fr
     lastLineIsFailure: true,
     errors: [
       "::error file=.github/repository-settings.json,title=Ruleset drift: setting differs::repository setting delete_branch_on_merge on GitHub differs from the checked-out files",
+    ],
+  });
+});
+
+test("on a pull request that edits a rule, passes while GitHub still matches the base's versioned files", async () => {
+  const development = readJsonAtRoot(".github/rulesets/development.json");
+  const editedDevelopment = withRuleParameters(development, "pull_request", {
+    required_approving_review_count: 1,
+  });
+
+  const run = await runDriftGate({
+    development: editedDevelopment,
+    githubDevelopment: development,
+    baseDevelopment: development,
+  });
+
+  expect({ code: run.code, lastLines: run.lines.slice(-2) }).toEqual({
+    code: 0,
+    lastLines: [
+      "GitHub matches the base's files (development)",
+      "Ruleset drift gate PASSED",
     ],
   });
 });
