@@ -166,6 +166,18 @@ export class RankingPage {
     return this.factsTable(item).getByRole("rowheader");
   }
 
+  /** The column headers of `item`'s facts table, in order. */
+  factsColumns(item: string): Locator {
+    return this.factsTable(item).getByRole("columnheader");
+  }
+
+  /** The row of `league` in `item`'s facts table; its League name is the row header, its values are the cells after it. */
+  factsRow(item: string, league: string): Locator {
+    return this.factsTable(item)
+      .getByRole("row")
+      .filter({ has: this.page.getByRole("rowheader", { name: league, exact: true }) });
+  }
+
   table(title: RankingTableTitle): Locator {
     return this.page.getByRole("region", { name: title, exact: true });
   }

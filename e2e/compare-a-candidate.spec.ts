@@ -325,3 +325,54 @@ test('with one League selected, the verdict reads "Only {league} selected" inste
   await expect(panel.getByText(/\b(Rose|Fell) in \d+ of \d+ leagues\b/)).toHaveCount(0);
   await expect(ranking.chartLines("item-0")).toHaveCount(1);
 });
+
+test('a faller\'s verdict reads "Fell in {k} of {n} leagues", and the facts table holds one row per selected League with its Day 0, first data day, first rate, rate on day N, Change, rank and volume', async ({
+  page,
+  seedLeague,
+}) => {
+  // Day 0s older than every other flow's, so they never take over their default selection while all run in parallel.
+  // item-1 falls in `rankBy` and `alsoFell` and rises in `rose`, each time from a different rate, at a different volume and to a different rank.
+  const rankBy = await seedLeague(
+    leagueWithItems({
+      realm: "poe1",
+      standing: "current",
+      listed: 2,
+      synced: 2,
+      start: known("2089-09-01"),
+      histories: [daily([1, 1.2, 1.5, 2]), daily([4, 3.5, 3, 2], 1500)],
+    }),
+  );
+  // item-2 falls harder here, so item-1 ranks second among the fallers.
+  const alsoFell = await seedLeague(
+    leagueWithItems({
+      realm: "poe1",
+      standing: "ended",
+      listed: 3,
+      synced: 3,
+      start: known("2089-06-01"),
+      histories: [daily([1, 1.2, 1.5, 2]), daily([10, 9, 8, 7.5], 250), daily([1, 0.8, 0.5, 0.25])],
+    }),
+  );
+  // item-0 rises harder here, so item-1 ranks second among the risers.
+  const rose = await seedLeague(
+    leagueWithItems({
+      realm: "poe1",
+      standing: "ended",
+      listed: 2,
+      synced: 2,
+      start: known("2089-03-01"),
+      histories: [daily([1, 1.5, 1.8, 2]), daily([0.5, 0.6, 0.7, 0.8])],
+    }),
+  );
+  const ranking = new RankingPage(page);
+
+  await ranking.goto({ leagues: [rankBy.name, alsoFell.name, rose.name], rankBy: rankBy.name });
+  await ranking.itemRow("Fallers", "item-1").click();
+
+  await expect(ranking.overview("item-1").getByText("Fell in 2 of 3 leagues", { exact: true })).toBeVisible();
+  await expect(ranking.factsColumns("item-1")).toHaveText(["League", "Day 0", "First data day", "First rate", "Rate on day 3", "Change", "Rank", "Volume"]);
+  await expect(ranking.factsLeagues("item-1")).toHaveCount(3);
+  await expect(ranking.factsRow("item-1", rankBy.name).getByRole("cell")).toHaveText(["Sep 1, 2089", "day 0", "4", "2", "-50%", "▼1", "1.5K"]);
+  await expect(ranking.factsRow("item-1", alsoFell.name).getByRole("cell")).toHaveText(["Jun 1, 2089", "day 0", "10", "7.5", "-25%", "▼2", "250"]);
+  await expect(ranking.factsRow("item-1", rose.name).getByRole("cell")).toHaveText(["Mar 1, 2089", "day 0", "0.5", "0.8", "+60%", "▲2", "100"]);
+});
