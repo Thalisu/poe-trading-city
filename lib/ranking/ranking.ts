@@ -1,3 +1,4 @@
+import { BASE_CURRENCY_ITEMS, toBaseCurrency } from "@/lib/economy/conversion";
 import { type IsoDay, type LeagueDay, leagueDay, volume } from "@/lib/economy/types";
 import type { Change, Rank, RankedRow, RankingAnswer, RankingQuery } from "@/lib/ranking/contract";
 import type { LeagueStore, PivotHistory } from "@/lib/store/league-store";
@@ -17,11 +18,18 @@ export async function readRanking(args: {
         league: { realm: query.realm, name: leagues.rankBy },
         type: query.type,
         throughDay: query.upTo,
+        base: BASE_CURRENCY_ITEMS[query.base],
       });
-      if (inputs.kind === "unstarted" || inputs.items.length === 0) {
+      if (inputs.kind === "unstarted") {
         return { kind: "none-synced", league: leagues.rankBy, type: query.type };
       }
-      const rows = inputs.items.map((item) => unrankedRow(inputs.dayZero, item));
+      const converted = inputs.items
+        .map((item) => ({ ...item, points: toBaseCurrency({ item: item.points, base: inputs.base }) }))
+        .filter(({ points }) => points.length > 0);
+      if (converted.length === 0) {
+        return { kind: "none-synced", league: leagues.rankBy, type: query.type };
+      }
+      const rows = converted.map((item) => unrankedRow(inputs.dayZero, item));
       const byChange = rows.toSorted((a, b) => b.change - a.change);
       return {
         kind: "ranked",

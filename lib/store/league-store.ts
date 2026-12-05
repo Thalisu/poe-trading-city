@@ -1,4 +1,5 @@
 import postgres from "postgres";
+import type { BaseInPivot } from "@/lib/economy/conversion";
 import { REALM_TYPES, type EconomyType } from "@/lib/economy/realms";
 import type {
   CorePair,
@@ -63,6 +64,7 @@ export type RankingInputs =
       readonly kind: "read";
       readonly dayZero: IsoDay;
       readonly pivot: ItemId;
+      readonly base: BaseInPivot;
       /** The type's items with at least one point; empty when none are synced. */
       readonly items: readonly PivotHistory[];
     };
@@ -82,8 +84,8 @@ export type LeagueStore = {
   leagueProgress(args: { realm: Realm }): Promise<readonly LeagueProgress[]>;
   /** Per League of the Realm, ordered by name: its progress and its start, read in one statement. */
   leagueReports(args: { realm: Realm }): Promise<readonly LeagueReport[]>;
-  /** For one League, in one statement: Day 0, the Pivot currency and the type's items with their points against the Pivot from Day 0 through Day 0 + throughDay. */
-  rankingInputs(args: { league: LeagueRef; type: EconomyType; throughDay: LeagueDay }): Promise<RankingInputs>;
+  /** For one League, in one statement: Day 0, the Pivot currency, the type's items with their points against the Pivot and the Base currency's own points against the Pivot, from Day 0 through Day 0 + throughDay. */
+  rankingInputs(args: { league: LeagueRef; type: EconomyType; throughDay: LeagueDay; base: ItemId }): Promise<RankingInputs>;
   recordDayZero(args: { league: LeagueRef; corePair: CorePair; dayZero: IsoDay }): Promise<void>;
   beginPass(args: { league: LeagueRef; at: Date }): Promise<void>;
   typeCursor(args: { league: LeagueRef; type: EconomyType }): Promise<TypeCursor>;
@@ -154,7 +156,7 @@ async function queryLeagueReports(sql: postgres.Sql, realm: Realm): Promise<read
 
 async function queryRankingInputs(
   sql: postgres.Sql,
-  { league, type, throughDay }: { league: LeagueRef; type: EconomyType; throughDay: LeagueDay },
+  { league, type, throughDay, base }: { league: LeagueRef; type: EconomyType; throughDay: LeagueDay; base: ItemId },
 ): Promise<RankingInputs> {
   const rows = await sql<
     {
@@ -165,10 +167,15 @@ async function queryRankingInputs(
       day: IsoDay | null;
       rate: Rate | null;
       volume: Volume | null;
+      basePoints: { day: IsoDay; rate: Rate; volume: Volume }[];
     }[]
   >`
     select l.core_primary as pivot, to_char(l.day_zero, 'YYYY-MM-DD') as "dayZero",
-      i.item_id as "itemId", i.name, to_char(h.day, 'YYYY-MM-DD') as day, h.rate, h.volume
+      i.item_id as "itemId", i.name, to_char(h.day, 'YYYY-MM-DD') as day, h.rate, h.volume,
+      (select coalesce(json_agg(json_build_object('day', to_char(b.day, 'YYYY-MM-DD'), 'rate', b.rate, 'volume', b.volume) order by b.day), '[]'::json)
+        from item_history b
+        where b.realm = l.realm and b.league = l.name and b.item_id = ${base} and b.pair = l.core_primary
+          and b.day between l.day_zero and l.day_zero + ${throughDay}::int) as "basePoints"
     from leagues l
     left join items i on i.realm = l.realm and i.league = l.name and i.type = ${type}
     left join item_history h on h.realm = i.realm and h.league = i.league and h.item_id = i.item_id
@@ -185,7 +192,9 @@ async function queryRankingInputs(
     item.points.push({ day, rate, volume });
     items.set(itemId, item);
   }
-  return { kind: "read", dayZero: first.dayZero, pivot: first.pivot, items: [...items.values()] };
+  const baseInPivot: BaseInPivot =
+    base === first.pivot ? { kind: "is-pivot" } : { kind: "rates", points: first.basePoints };
+  return { kind: "read", dayZero: first.dayZero, pivot: first.pivot, base: baseInPivot, items: [...items.values()] };
 }
 
 /**

@@ -226,3 +226,65 @@ test("answers an item's Change as its rate on League day N over its rate at its 
     await store.close();
   }
 });
+
+test("converts every rate to the Base currency through the Pivot currency with same-day rates, never through a direct pair the item holds with the Base currency", async () => {
+  const realm: Realm = "poe1";
+  const type = "Fossil";
+  const divineInChaos = [100, 150, 200];
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Dawn")],
+        oldEconomyLeagues: [],
+        buildLeagues: [],
+      },
+      economies: {
+        Dawn: {
+          ...leagueEconomy(realm, REALM_TYPES[realm], { dailyRatesByItem: { divine: divineInChaos } }),
+          ...typeEconomy(realm, type, {
+            dailyRatesByItem: {
+              divine: divineInChaos,
+              "fossil-first": { byPair: { chaos: [10, 30, 40], divine: [0.5, 0.6, 0.7] } },
+            },
+          }),
+        },
+      },
+    },
+  };
+
+  const clock = fakeClock();
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
+    const dawn = (await store.leagueStates({ realm })).find(({ league }) => league.name === "Dawn");
+    if (dawn === undefined) throw new Error("expected Dawn to be stored");
+
+    const answer = await readRanking({
+      reader,
+      query: {
+        realm,
+        base: "divine",
+        type,
+        leagues: { kind: "some", rankBy: dawn.league.name, others: [] },
+        upTo: leagueDay(2),
+        lowVolume: "shown",
+        volumeFloor: volume(0),
+      },
+    });
+
+    expect(answer.kind).toBe("ranked");
+    if (answer.kind !== "ranked") return;
+    const row = [...answer.risers, ...answer.fallers].find(({ item }) => item.itemId === "fossil-first");
+    expect({
+      change: row?.change,
+      series: row?.series.map((point) => (point.kind === "rate" ? point.rate : point.kind)),
+    }).toEqual({
+      change: expect.closeTo(1),
+      series: [expect.closeTo(0.1), expect.closeTo(0.2), expect.closeTo(0.2)],
+    });
+  } finally {
+    await reader.close();
+    await store.close();
+  }
+});

@@ -124,20 +124,28 @@ function dailyHistory(firstDay: string, days: number, rate: number, dailyRates?:
   })).reverse();
 }
 
+/** An item's daily rates, oldest first: one history for every pair, or `byPair` giving the pairs it names (by pair id) a history of their own. */
+export type DailyRates = readonly number[] | { readonly byPair: Readonly<Record<string, readonly number[]>> };
+
+function ratesOfPair(dailyRates: DailyRates | undefined, pairId: string): readonly number[] | undefined {
+  if (dailyRates === undefined) return undefined;
+  return "byPair" in dailyRates ? dailyRates.byPair[pairId] : dailyRates;
+}
+
 function itemDetails(
   item: ExchangeItem,
   core: ExchangeCore,
   firstDay: string,
   days: number,
   rate: number,
-  dailyRates?: readonly number[],
+  dailyRates?: DailyRates,
 ): ExchangeDetails {
   return {
     item,
     pairs: [core.primary, core.secondary]
       .filter((pairId) => pairId !== item.id)
       .map((pairId) => {
-        const history = dailyHistory(firstDay, days, rate, dailyRates);
+        const history = dailyHistory(firstDay, days, rate, ratesOfPair(dailyRates, pairId));
         return { id: pairId, rate: history[0].rate, volumePrimaryValue: history[0].volumePrimaryValue, history };
       }),
     core,
@@ -162,7 +170,14 @@ export function currencyEconomy(
   const extras = (options.extraItems ?? []).map(({ id, name, detailsId }) => exchangeItem(id, name, detailsId));
   const details: Record<string, ExchangeDetails> = {};
   for (const item of [...core.items, alch]) {
-    details[item.detailsId] = itemDetails(item, core, options.firstDayByItem?.[item.id] ?? firstDay, days, 0.0009211);
+    details[item.detailsId] = itemDetails(
+      item,
+      core,
+      options.firstDayByItem?.[item.id] ?? firstDay,
+      days,
+      0.0009211,
+      options.dailyRatesByItem?.[item.id],
+    );
   }
   extras.forEach((item, index) => {
     details[item.detailsId] = itemDetails(item, core, options.firstDayByItem?.[item.id] ?? firstDay, days, 0.003 * (index + 1));
@@ -200,8 +215,11 @@ type EconomyOptions = {
   firstDay?: string;
   days?: number;
   firstDayByItem?: Record<string, string>;
-  /** Replaces the history of the type's own items it names (by item id) with these daily rates, oldest first, one day each from the item's first day. */
-  dailyRatesByItem?: Record<string, readonly number[]>;
+  /**
+   * Replaces the history of the items it names (by item id), the type's own and the core items alike, with these
+   * daily rates, oldest first, one day each from the item's first day; `byPair` gives each named pair its own rates.
+   */
+  dailyRatesByItem?: Record<string, DailyRates>;
 };
 
 /**
@@ -228,7 +246,14 @@ export function typeEconomy(
   ];
   const details: Record<string, ExchangeDetails> = {};
   for (const item of core.items) {
-    details[item.detailsId] = itemDetails(item, core, options.firstDayByItem?.[item.id] ?? firstDay, days, 0.0009211);
+    details[item.detailsId] = itemDetails(
+      item,
+      core,
+      options.firstDayByItem?.[item.id] ?? firstDay,
+      days,
+      0.0009211,
+      options.dailyRatesByItem?.[item.id],
+    );
   }
   own.forEach((item, index) => {
     details[item.detailsId] = itemDetails(
