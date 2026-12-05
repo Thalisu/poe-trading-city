@@ -376,3 +376,24 @@ test("runs ai-review only on pull requests into development, once every other jo
     needs: jobsItWaitsFor,
   });
 });
+
+test("reviews each new pull request head again, checking out that head commit with full history and no persisted credentials instead of GitHub's merge ref", () => {
+  const workflow = readWorkflow("ci.yml");
+  const checkout = (workflow.jobs?.["ai-review"]?.steps ?? []).find((step) =>
+    step.uses?.startsWith("actions/checkout@"),
+  );
+
+  expect({
+    rerunsOnNewHead: (workflow.on?.pull_request?.types ?? []).includes(
+      "synchronize",
+    ),
+    ref: checkout?.with?.ref,
+    fetchDepth: checkout?.with?.["fetch-depth"],
+    persistCredentials: checkout?.with?.["persist-credentials"],
+  }).toEqual({
+    rerunsOnNewHead: true,
+    ref: "${{ github.event.pull_request.head.sha }}",
+    fetchDepth: 0,
+    persistCredentials: false,
+  });
+});
