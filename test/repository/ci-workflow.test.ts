@@ -469,7 +469,7 @@ test("checks out the whole history and puts semgrep, zizmor and gitleaks on PATH
   const unitSteps = jobs["unit-tests"]?.steps ?? [];
   const run = (step: { run?: string }) => (step.run ?? "").trim();
   const usesSecurityTools = (step: { uses?: string }) =>
-    step.uses === "./.github/actions/security-tools";
+    step.uses === "$/.github/actions/security-tools";
   const toolsIndex = staticSteps.findIndex(usesSecurityTools);
   const installIndex = staticSteps.findIndex(
     (step) => run(step) === "pnpm install --frozen-lockfile",

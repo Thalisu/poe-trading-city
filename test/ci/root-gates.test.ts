@@ -10,6 +10,11 @@ test.each([
   { id: "typecheck", title: "Typecheck" },
   { id: "dead-code", title: "Dead code" },
   { id: "duplication", title: "Duplication" },
+  { id: "sast", title: "SAST" },
+  { id: "dependency-audit", title: "Dependency audit" },
+  { id: "secret-scan", title: "Secret scan" },
+  { id: "workflow-lint", title: "Workflow lint" },
+  { id: "public-env", title: "Public env" },
 ])(
   "$id gate passes on the repository's own tree",
   async ({ id, title }) => {

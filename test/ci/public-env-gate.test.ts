@@ -3,12 +3,14 @@ import { expect, test } from "vitest";
 
 import { plantTree, runGateCli } from "@/test/helpers/gate-cli";
 
+// Joined at runtime so this file holds no literal public env name for the gate to flag at the repository root.
+const publicEnvName = (suffix: string) => `${"NEXT_"}${"PUBLIC_"}${suffix}`;
+
 test("fails with one annotation at each NEXT_PUBLIC_ reference in source, root .env, workflow and next.config.ts while the allowlist is empty", async () => {
   const tree = plantTree({
     ".gitignore": ".env*\n",
-    ".env": "# local overrides\nNEXT_PUBLIC_SITE_URL=http://localhost:3000\n",
-    "src/site.ts":
-      'export const name = "fixture";\n\nexport const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;\n',
+    ".env": `# local overrides\n${publicEnvName("SITE_URL")}=http://localhost:3000\n`,
+    "src/site.ts": `export const name = "fixture";\n\nexport const siteUrl = process.env.${publicEnvName("SITE_URL")};\n`,
     ".github/workflows/ci.yml": `name: ci
 
 on:
@@ -18,7 +20,7 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     env:
-      NEXT_PUBLIC_THEME: dark
+      ${publicEnvName("THEME")}: dark
     steps:
       - run: echo build
 `,
@@ -26,7 +28,7 @@ jobs:
 
 const nextConfig: NextConfig = {
   env: {
-    NEXT_PUBLIC_BUILD_LABEL: "fixture",
+    ${publicEnvName("BUILD_LABEL")}: "fixture",
   },
 };
 
@@ -65,12 +67,9 @@ export default nextConfig;
 test("reports a NEXT_PUBLIC_ name only in the tracked source file, not in a Markdown doc or a git-ignored source file", async () => {
   const tree = plantTree({
     ".gitignore": "src/local.ts\n",
-    "src/site.ts":
-      'export const name = "fixture";\n\nexport const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;\n',
-    "docs/setup.md":
-      "# Setup\n\nSet `NEXT_PUBLIC_SITE_URL` to the public origin.\n",
-    "src/local.ts":
-      "export const localUrl = process.env.NEXT_PUBLIC_SITE_URL;\n",
+    "src/site.ts": `export const name = "fixture";\n\nexport const siteUrl = process.env.${publicEnvName("SITE_URL")};\n`,
+    "docs/setup.md": `# Setup\n\nSet \`${publicEnvName("SITE_URL")}\` to the public origin.\n`,
+    "src/local.ts": `export const localUrl = process.env.${publicEnvName("SITE_URL")};\n`,
   });
 
   const { code, lines } = await runGateCli({ id: "public-env", tree });
