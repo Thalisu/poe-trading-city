@@ -1,0 +1,103 @@
+import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import type { GateContext } from "../gates/types.ts";
+import type { Reviewer } from "./reviewers.ts";
+
+const REPOSITORY_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
+
+const CLAUDE_ARGS = [
+  "-p",
+  "--output-format",
+  "json",
+  "--model",
+  "claude-opus-5-5",
+  "--tools",
+  "",
+  "--setting-sources",
+  "",
+  "--strict-mcp-config",
+  "--disable-slash-commands",
+  "--no-session-persistence",
+];
+
+function run(options: {
+  reviewer: Reviewer;
+  cwd: string;
+  env: Record<string, string | undefined>;
+  stdin: string;
+}): Promise<string> {
+  const { reviewer, cwd, env, stdin } = options;
+  return new Promise((resolve, reject) => {
+    const child: ChildProcessWithoutNullStreams = spawn("claude", CLAUDE_ARGS, {
+      cwd,
+      // Next's type augmentation makes NODE_ENV mandatory on ProcessEnv; the reviewer's env carries only three variables.
+      env: env as NodeJS.ProcessEnv,
+    });
+    const out: Buffer[] = [];
+    const err: Buffer[] = [];
+    child.stdout.on("data", (chunk: Buffer) => out.push(chunk));
+    child.stderr.on("data", (chunk: Buffer) => err.push(chunk));
+    child.stdin.on("error", () => {});
+    child.on("error", (error) => {
+      reject(
+        new Error(
+          `reviewer ${reviewer.id} could not start claude: ${error.message}`,
+        ),
+      );
+    });
+    child.on("close", (code, signal) => {
+      if (signal !== null) {
+        reject(new Error(`reviewer ${reviewer.id} was killed by ${signal}`));
+        return;
+      }
+      if (code !== 0) {
+        const lastLine =
+          Buffer.concat(err).toString("utf8").trimEnd().split("\n").at(-1) ??
+          "";
+        reject(
+          new Error(
+            `reviewer ${reviewer.id} exited with code ${code}: ${lastLine}`,
+          ),
+        );
+        return;
+      }
+      resolve(Buffer.concat(out).toString("utf8"));
+    });
+    child.stdin.end(stdin);
+  });
+}
+
+/** Runs the `claude` CLI on the reviewer's prompt followed by the diff and resolves its stdout; rejects on a non-zero exit, a spawn error or a signal. */
+export async function askReviewer(
+  ctx: Pick<GateContext, "cwd" | "env">,
+  options: {
+    readonly reviewer: Reviewer;
+    readonly diff: string;
+    readonly oauthToken: string;
+  },
+): Promise<string> {
+  const { reviewer, diff, oauthToken } = options;
+  const instructions = await readFile(
+    join(REPOSITORY_ROOT, reviewer.prompt),
+    "utf8",
+  );
+  const home = await mkdtemp(join(tmpdir(), "ai-review-home-"));
+  try {
+    return await run({
+      reviewer,
+      cwd: ctx.cwd,
+      env: {
+        PATH: ctx.env.PATH,
+        HOME: home,
+        CLAUDE_CODE_OAUTH_TOKEN: oauthToken,
+      },
+      stdin: `${instructions}\n${diff}`,
+    });
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+}

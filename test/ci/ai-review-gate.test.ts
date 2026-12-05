@@ -1,14 +1,17 @@
 // @vitest-environment node
+import { execFileSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import { plantTree, runGateCli } from "@/test/helpers/gate-cli";
@@ -20,20 +23,65 @@ const scratchDir = (prefix: string): string => {
   return dir;
 };
 
-const plantFakeClaude = () => {
+/**
+ * Plants a fake `claude` CLI that prints `answer` on stdout and exits 0, and keeps the stdin of every start
+ * (one file per start, in start order) so a test can read what each run handed the reviewer.
+ */
+const plantFakeClaude = ({ answer = "{}" }: { answer?: string } = {}) => {
   const dir = scratchDir("fake-claude-");
   const bin = join(dir, "bin");
+  const stdins = join(dir, "stdins");
   const marker = join(dir, "claude-was-started");
+  const answerFile = join(dir, "answer");
   mkdirSync(bin);
+  mkdirSync(stdins);
+  writeFileSync(answerFile, `${answer}\n`);
   writeFileSync(
     join(bin, "claude"),
-    `#!/bin/sh\ntouch '${marker}'\necho '{}'\n`,
+    [
+      "#!/bin/sh",
+      `touch '${marker}'`,
+      `n=$(ls '${stdins}' | wc -l)`,
+      `cat > '${stdins}/'$(printf '%04d' "$n")`,
+      `cat '${answerFile}'`,
+      "",
+    ].join("\n"),
   );
   chmodSync(join(bin, "claude"), 0o755);
   return {
     path: `${bin}${delimiter}${process.env.PATH ?? ""}`,
     wasStarted: () => existsSync(marker),
+    receivedStdins: () =>
+      readdirSync(stdins)
+        .sort()
+        .map((name) => readFileSync(join(stdins, name), "utf8")),
   };
+};
+
+const commitOnTop = (
+  tree: string,
+  files: Record<string, string>,
+): { base: string; head: string } => {
+  const git = (...args: string[]) =>
+    execFileSync(
+      "git",
+      [
+        "-c",
+        "user.name=gate-test",
+        "-c",
+        "user.email=gate-test@example.invalid",
+        ...args,
+      ],
+      { cwd: tree, encoding: "utf8" },
+    ).trim();
+  const base = git("rev-parse", "HEAD");
+  for (const [path, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(tree, path)), { recursive: true });
+    writeFileSync(join(tree, path), content);
+  }
+  git("add", "--all");
+  git("commit", "--quiet", "--no-verify", "--message", "head");
+  return { base, head: git("rev-parse", "HEAD") };
 };
 
 const pullRequestEvent = () =>
@@ -79,6 +127,62 @@ test.each([
         /^AI review gate COULD NOT RUN:.*CLAUDE_CODE_OAUTH_TOKEN/,
       ),
       reviewerAsked: false,
+    });
+  },
+  60_000,
+);
+
+test.each([
+  { touched: "README.md", content: "fixture, edited\n" },
+  {
+    touched: "app/page.tsx",
+    content: "export default function Page() {\n  return null;\n}\n",
+  },
+])(
+  "pnpm gate ai-review asks the deploy-readiness reviewer for the Supabase migration, Vercel environment variable and repository secret a Release needs, on a diff touching only $touched",
+  async ({ touched, content }) => {
+    vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", undefined);
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    const claude = plantFakeClaude({
+      answer: JSON.stringify({
+        type: "result",
+        is_error: false,
+        result: "No findings.",
+      }),
+    });
+    const tree = plantTree({
+      "README.md": "fixture\n",
+      "app/page.tsx": "export default function Page() {}\n",
+    });
+    const { base, head } = commitOnTop(tree, { [touched]: content });
+
+    const { code, lines } = await runGateCli({
+      id: "ai-review",
+      tree,
+      env: {
+        PATH: claude.path,
+        CLAUDE_CODE_OAUTH_TOKEN: "fixture-oauth-token",
+        GITHUB_EVENT_PATH: plantEventPayload({
+          pull_request: { number: 7, base: { sha: base }, head: { sha: head } },
+        }),
+        RUNNER_TEMP: scratchDir("runner-temp-"),
+      },
+    });
+
+    expect({
+      code,
+      lastLine: lines.at(-1),
+      reviewerPrompts: claude.receivedStdins(),
+    }).toEqual({
+      code: 0,
+      lastLine: "AI review gate PASSED",
+      reviewerPrompts: [
+        expect.stringMatching(
+          /^(?=[\s\S]*supabase migration)(?=[\s\S]*vercel environment variable)(?=[\s\S]*repository secret)/i,
+        ),
+      ],
     });
   },
   60_000,

@@ -42,10 +42,9 @@ export type PullRequestIdentity = {
   readonly number: number;
 };
 
-/** Reads the pull request identity from the event payload at `GITHUB_EVENT_PATH`; throws an Error with the cause on failure. */
-export async function readPullRequestIdentity(
+async function readEventPayload(
   ctx: Pick<GateContext, "env">,
-): Promise<PullRequestIdentity> {
+): Promise<{ readonly path: string; readonly payload: unknown }> {
   const path = ctx.env.GITHUB_EVENT_PATH;
   if (path === undefined || path === "")
     throw new Error("GITHUB_EVENT_PATH is not set");
@@ -57,13 +56,18 @@ export async function readPullRequestIdentity(
     const cause = thrown instanceof Error ? thrown.message : String(thrown);
     throw new Error(`cannot read the event payload at ${path}: ${cause}`);
   }
-  let payload: unknown;
   try {
-    payload = JSON.parse(text);
+    return { path, payload: JSON.parse(text) };
   } catch {
     throw new Error(`the event payload at ${path} is not JSON`);
   }
+}
 
+/** Reads the pull request identity from the event payload at `GITHUB_EVENT_PATH`; throws an Error with the cause on failure. */
+export async function readPullRequestIdentity(
+  ctx: Pick<GateContext, "env">,
+): Promise<PullRequestIdentity> {
+  const { path, payload } = await readEventPayload(ctx);
   const repository =
     isRecord(payload) && isRecord(payload.repository)
       ? payload.repository.full_name
@@ -79,4 +83,38 @@ export async function readPullRequestIdentity(
     throw new Error(`the event payload at ${path} has no pull_request.number`);
   }
   return { repository, number };
+}
+
+export type PullRequestCommits = {
+  readonly number: number;
+  readonly base: string;
+  readonly head: string;
+};
+
+/** Reads the pull request number and its base and head commits from the event payload at `GITHUB_EVENT_PATH`; throws an Error naming what is missing. */
+export async function readPullRequestCommits(
+  ctx: Pick<GateContext, "env">,
+): Promise<PullRequestCommits> {
+  const { path, payload } = await readEventPayload(ctx);
+  const pullRequest =
+    isRecord(payload) && isRecord(payload.pull_request)
+      ? payload.pull_request
+      : undefined;
+  const number = pullRequest?.number;
+  const base = isRecord(pullRequest?.base) ? pullRequest.base.sha : undefined;
+  const head = isRecord(pullRequest?.head) ? pullRequest.head.sha : undefined;
+  if (typeof number !== "number" || !Number.isInteger(number)) {
+    throw new Error(`the event payload at ${path} has no pull_request.number`);
+  }
+  if (typeof base !== "string" || base === "") {
+    throw new Error(
+      `the event payload at ${path} has no pull_request.base.sha`,
+    );
+  }
+  if (typeof head !== "string" || head === "") {
+    throw new Error(
+      `the event payload at ${path} has no pull_request.head.sha`,
+    );
+  }
+  return { number, base, head };
 }
