@@ -2,27 +2,48 @@ import postgres from "postgres";
 import type { EconomyType } from "@/lib/economy/realms";
 import type {
   CorePair,
+  DetailsId,
   IsoDay,
   ItemId,
+  LeagueName,
   LeagueRef,
+  LeagueStanding,
   ListedLeague,
-  OverviewItem,
-  PairHistory,
   Realm,
 } from "@/lib/economy/types";
+import type { Conditional, Etag } from "@/lib/poe-ninja/client";
+import type { ItemDetails, Overview } from "@/lib/poe-ninja/schemas";
 
+export type LeagueSyncState = { readonly league: LeagueRef; readonly standing: LeagueStanding };
+
+export type PendingItem = { readonly itemId: ItemId; readonly detailsId: DetailsId; readonly etag: Etag | null };
+
+/**
+ * Every `record*` method that takes an answer stores the answer's rows and its etag in one transaction,
+ * so a stored etag always stands for rows that are stored; an `unchanged` answer writes nothing.
+ */
 export type LeagueStore = {
-  recordListing(args: { realm: Realm; leagues: readonly ListedLeague[] }): Promise<void>;
+  listingEtag(args: { realm: Realm }): Promise<Etag | null>;
+  recordListing(args: { realm: Realm; leagues: readonly ListedLeague[]; etag: Etag | null }): Promise<void>;
+  leagueStates(args: { realm: Realm }): Promise<readonly LeagueSyncState[]>;
   recordDayZero(args: { league: LeagueRef; corePair: CorePair; dayZero: IsoDay }): Promise<void>;
-  upsertItems(args: { league: LeagueRef; type: EconomyType; items: readonly OverviewItem[] }): Promise<void>;
-  upsertItemHistory(args: { league: LeagueRef; itemId: ItemId; pairs: readonly PairHistory[] }): Promise<void>;
+  overviewEtag(args: { league: LeagueRef; type: EconomyType }): Promise<Etag | null>;
+  recordOverview(args: { league: LeagueRef; type: EconomyType; answer: Conditional<Overview> }): Promise<void>;
+  typeItems(args: { league: LeagueRef; type: EconomyType }): Promise<readonly PendingItem[]>;
+  recordItem(args: { league: LeagueRef; itemId: ItemId; answer: Conditional<ItemDetails> }): Promise<void>;
   close(): Promise<void>;
 };
 
 export function connectStore(args: { databaseUrl: string }): LeagueStore {
   const sql = postgres(args.databaseUrl, { onnotice: () => {} });
   return {
-    async recordListing({ realm, leagues }) {
+    async listingEtag({ realm }) {
+      const [row] = await sql<{ etag: Etag | null }[]>`
+        select index_etag as etag from realm_listings where realm = ${realm}
+      `;
+      return row?.etag ?? null;
+    },
+    async recordListing({ realm, leagues, etag }) {
       const rows = leagues.map(({ name, standing }) => ({ realm, name, standing }));
       const names = leagues.map(({ name }) => name);
       await sql.begin(async (tx) => {
@@ -36,7 +57,17 @@ export function connectStore(args: { databaseUrl: string }): LeagueStore {
           update leagues set standing = 'ended'
           where realm = ${realm} and name <> all(${names}::text[])
         `;
+        await tx`
+          insert into realm_listings (realm, index_etag) values (${realm}, ${etag})
+          on conflict (realm) do update set index_etag = excluded.index_etag
+        `;
       });
+    },
+    async leagueStates({ realm }) {
+      const rows = await sql<{ name: LeagueName; standing: LeagueStanding }[]>`
+        select name, standing from leagues where realm = ${realm} order by name
+      `;
+      return rows.map(({ name, standing }) => ({ league: { realm, name }, standing }));
     },
     async recordDayZero({ league, corePair, dayZero }) {
       await sql`
@@ -45,8 +76,16 @@ export function connectStore(args: { databaseUrl: string }): LeagueStore {
         where realm = ${league.realm} and name = ${league.name}
       `;
     },
-    async upsertItems({ league, type, items }) {
-      if (items.length === 0) return;
+    async overviewEtag({ league, type }) {
+      const [row] = await sql<{ etag: Etag | null }[]>`
+        select overview_etag as etag from type_cursors
+        where realm = ${league.realm} and league = ${league.name} and type = ${type}
+      `;
+      return row?.etag ?? null;
+    },
+    async recordOverview({ league, type, answer }) {
+      if (answer.kind === "unchanged") return;
+      const items = answer.value.items;
       const rows = items.map(({ itemId, detailsId, name }) => ({
         realm: league.realm,
         league: league.name,
@@ -54,28 +93,60 @@ export function connectStore(args: { databaseUrl: string }): LeagueStore {
         details_id: detailsId,
         type,
         name,
+        listed: true,
       }));
-      await sql`
-        insert into items ${sql(rows, "realm", "league", "item_id", "details_id", "type", "name")}
-        on conflict (realm, league, item_id) do update
-        set details_id = excluded.details_id, type = excluded.type, name = excluded.name
-      `;
+      await sql.begin(async (tx) => {
+        if (rows.length > 0) {
+          await tx`
+            insert into items ${tx(rows, "realm", "league", "item_id", "details_id", "type", "name", "listed")}
+            on conflict (realm, league, item_id) do update
+            set details_id = excluded.details_id, type = excluded.type, name = excluded.name, listed = true
+          `;
+        }
+        await tx`
+          update items set listed = false
+          where realm = ${league.realm} and league = ${league.name} and type = ${type}
+            and item_id <> all(${items.map(({ itemId }) => itemId)}::text[])
+        `;
+        await tx`
+          insert into type_cursors (realm, league, type, overview_etag)
+          values (${league.realm}, ${league.name}, ${type}, ${answer.etag})
+          on conflict (realm, league, type) do update set overview_etag = excluded.overview_etag
+        `;
+      });
     },
-    async upsertItemHistory({ league, itemId, pairs }) {
-      const points = pairs.flatMap(({ pair, points }) => points.map((point) => ({ pair, ...point })));
-      if (points.length === 0) return;
-      await sql`
-        insert into item_history (realm, league, item_id, pair, day, rate, volume)
-        select ${league.realm}, ${league.name}, ${itemId}, pair, day, rate, volume
-        from unnest(
-          ${points.map((point) => point.pair)}::text[],
-          ${points.map((point) => point.day)}::date[],
-          ${points.map((point) => point.rate)}::float8[],
-          ${points.map((point) => point.volume)}::float8[]
-        ) as t(pair, day, rate, volume)
-        on conflict (realm, league, item_id, pair, day) do update
-        set rate = excluded.rate, volume = excluded.volume
+    async typeItems({ league, type }) {
+      const rows = await sql<{ itemId: ItemId; detailsId: DetailsId; etag: Etag | null }[]>`
+        select item_id as "itemId", details_id as "detailsId", details_etag as etag
+        from items
+        where realm = ${league.realm} and league = ${league.name} and type = ${type} and listed
+        order by item_id
       `;
+      return rows;
+    },
+    async recordItem({ league, itemId, answer }) {
+      if (answer.kind === "unchanged") return;
+      const points = answer.value.pairs.flatMap(({ pair, points }) => points.map((point) => ({ pair, ...point })));
+      await sql.begin(async (tx) => {
+        if (points.length > 0) {
+          await tx`
+            insert into item_history (realm, league, item_id, pair, day, rate, volume)
+            select ${league.realm}, ${league.name}, ${itemId}, pair, day, rate, volume
+            from unnest(
+              ${points.map((point) => point.pair)}::text[],
+              ${points.map((point) => point.day)}::date[],
+              ${points.map((point) => point.rate)}::float8[],
+              ${points.map((point) => point.volume)}::float8[]
+            ) as t(pair, day, rate, volume)
+            on conflict (realm, league, item_id, pair, day) do update
+            set rate = excluded.rate, volume = excluded.volume
+          `;
+        }
+        await tx`
+          update items set details_etag = ${answer.etag}
+          where realm = ${league.realm} and league = ${league.name} and item_id = ${itemId}
+        `;
+      });
     },
     close: () => sql.end(),
   };

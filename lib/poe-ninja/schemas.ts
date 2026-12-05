@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Etag } from "@/lib/poe-ninja/client";
 import type {
   CorePair,
   DetailsId,
@@ -92,3 +93,8 @@ export const detailsSchema = z
   .transform(
     ({ pairs }): ItemDetails => ({ pairs: pairs.map(({ id, history }) => ({ pair: id, points: history })) }),
   );
+
+export const etagSchema = z
+  .string()
+  .min(1)
+  .transform((etag) => etag as Etag);

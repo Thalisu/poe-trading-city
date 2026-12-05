@@ -1,9 +1,10 @@
 import type { Clock } from "@/lib/clock";
 import { z } from "zod";
 import type { EconomyType } from "@/lib/economy/realms";
-import type { DetailsId, LeagueName, Realm } from "@/lib/economy/types";
+import type { Brand, DetailsId, LeagueName, Realm } from "@/lib/economy/types";
 import {
   detailsSchema,
+  etagSchema,
   indexStateSchema,
   overviewSchema,
   type IndexState,
@@ -43,10 +44,36 @@ export class PoeNinjaError extends Error {
   }
 }
 
+/** The validator poe.ninja names an answer with in its `ETag` header. */
+export type Etag = Brand<string, "Etag">;
+
+/**
+ * What a request answered: a `fresh` answer with the `ETag` it came with (null when poe.ninja sent none),
+ * or `unchanged` when poe.ninja answered 304 to the `If-None-Match` the request carried.
+ */
+export type Conditional<T> =
+  | { readonly kind: "fresh"; readonly value: T; readonly etag: Etag | null }
+  | { readonly kind: "unchanged" };
+
+/**
+ * Each call takes the `etag` stored for an answer to its URL, or null when none is stored; a non-null
+ * `etag` is sent as `If-None-Match`.
+ */
 export type PoeNinjaClient = {
-  indexState(args: { realm: Realm }): Promise<IndexState>;
-  overview(args: { realm: Realm; league: LeagueName; type: EconomyType }): Promise<Overview>;
-  details(args: { realm: Realm; league: LeagueName; type: EconomyType; detailsId: DetailsId }): Promise<ItemDetails>;
+  indexState(args: { realm: Realm; etag: Etag | null }): Promise<Conditional<IndexState>>;
+  overview(args: {
+    realm: Realm;
+    league: LeagueName;
+    type: EconomyType;
+    etag: Etag | null;
+  }): Promise<Conditional<Overview>>;
+  details(args: {
+    realm: Realm;
+    league: LeagueName;
+    type: EconomyType;
+    detailsId: DetailsId;
+    etag: Etag | null;
+  }): Promise<Conditional<ItemDetails>>;
 };
 
 export const REQUEST_INTERVAL_MS = 1000;
@@ -71,19 +98,22 @@ function retryAfterMs(header: string | null, attemptStartedAt: number): number |
  * answer is retried on the same turn of the queue after waits that start at `BACKOFF.initialDelayMs`
  * and double each time, or at the wait a `Retry-After` header names (delta-seconds or HTTP-date) when the
  * answer carries a valid one; the wait replaces the pacing gap. It throws an `exhausted` `PoeNinjaError`
- * after `BACKOFF.maxAttempts` attempts or once a wait would exceed `BACKOFF.maxDelayMs`.
+ * after `BACKOFF.maxAttempts` attempts or once a wait would exceed `BACKOFF.maxDelayMs`. A retry re-sends
+ * the same `If-None-Match`. A 304 to a request sent with an etag reads as `unchanged`; a 304 to one sent
+ * without an etag throws an `http` `PoeNinjaError`.
  */
 export function createPoeNinjaClient(deps: { fetch: Fetch; clock: Clock }): PoeNinjaClient {
   let queueTail: Promise<unknown> = Promise.resolve();
   let lastStartedAt: number | undefined;
 
-  function read<Output>(url: URL, schema: z.ZodType<Output>): Promise<Output> {
-    const result = queueTail.then(() => paced(url, schema));
+  function read<Output>(url: URL, schema: z.ZodType<Output>, etag: Etag | null): Promise<Conditional<Output>> {
+    const result = queueTail.then(() => paced(url, schema, etag));
     queueTail = result.catch(() => undefined);
     return result;
   }
 
-  async function paced<Output>(url: URL, schema: z.ZodType<Output>): Promise<Output> {
+  async function paced<Output>(url: URL, schema: z.ZodType<Output>, etag: Etag | null): Promise<Conditional<Output>> {
+    const headers: Record<string, string> = etag === null ? {} : { "If-None-Match": etag };
     let gapMs = REQUEST_INTERVAL_MS;
     let response: Response;
     for (let attempt = 1; ; attempt++) {
@@ -92,7 +122,8 @@ export function createPoeNinjaClient(deps: { fetch: Fetch; clock: Clock }): PoeN
         if (remaining > 0) await deps.clock.sleep(remaining);
       }
       lastStartedAt = deps.clock.now();
-      response = await deps.fetch(url);
+      response = await deps.fetch(url, { headers });
+      if (response.status === 304 && etag !== null) return { kind: "unchanged" };
       if (response.ok) break;
       if (!isRetryable(response.status)) {
         throw new PoeNinjaError({ kind: "http", url: url.toString(), status: response.status });
@@ -112,23 +143,24 @@ export function createPoeNinjaClient(deps: { fetch: Fetch; clock: Clock }): PoeN
         issues: parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`),
       });
     }
-    return parsed.data;
+    const answered = etagSchema.safeParse(response.headers.get("ETag"));
+    return { kind: "fresh", value: parsed.data, etag: answered.success ? answered.data : null };
   }
 
   return {
-    indexState: ({ realm }) => read(new URL(`https://poe.ninja/${realm}/api/data/index-state`), indexStateSchema),
-    overview({ realm, league, type }) {
+    indexState: ({ realm, etag }) => read(new URL(`https://poe.ninja/${realm}/api/data/index-state`), indexStateSchema, etag),
+    overview({ realm, league, type, etag }) {
       const url = new URL(`https://poe.ninja/${realm}/api/economy/exchange/current/overview`);
       url.searchParams.set("league", league);
       url.searchParams.set("type", type);
-      return read(url, overviewSchema);
+      return read(url, overviewSchema, etag);
     },
-    details({ realm, league, type, detailsId }) {
+    details({ realm, league, type, detailsId, etag }) {
       const url = new URL(`https://poe.ninja/${realm}/api/economy/exchange/current/details`);
       url.searchParams.set("league", league);
       url.searchParams.set("type", type);
       url.searchParams.set("id", detailsId);
-      return read(url, detailsSchema);
+      return read(url, detailsSchema, etag);
     },
   };
 }

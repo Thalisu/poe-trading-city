@@ -30,6 +30,9 @@ function dayZeroOf(overview: Overview, details: ItemDetails): IsoDay | undefined
  * Reads each realm's poe.ninja index-state and stores its economy and old economy leagues,
  * leaving out private leagues and the permanent Standard and Hardcore leagues. For each stored
  * league it also stores its Day 0 and the history of every item of every type of the realm's list.
+ * Every request is sent with the etag the store holds for an answer to its URL; an answer of
+ * "unchanged" leaves what is stored as it is, and the sync goes on with the stored rows. The sync
+ * hands answers, etags included, to the store, which writes them with the rows they validate.
  */
 export async function syncRealms(args: {
   realms: readonly Realm[];
@@ -37,29 +40,47 @@ export async function syncRealms(args: {
   clock: Clock;
   store: LeagueStore;
 }): Promise<void> {
+  const { store } = args;
   const client = createPoeNinjaClient({ fetch: args.fetch, clock: args.clock });
   for (const realm of args.realms) {
-    const indexState = await client.indexState({ realm });
-    const leagues = selectLeagues(indexState);
-    await args.store.recordListing({ realm, leagues });
-    for (const { name } of leagues) {
-      const league: LeagueRef = { realm, name };
+    const listing = await client.indexState({ realm, etag: await store.listingEtag({ realm }) });
+    let leagues: readonly LeagueRef[];
+    if (listing.kind === "fresh") {
+      const listed = selectLeagues(listing.value);
+      await store.recordListing({ realm, leagues: listed, etag: listing.etag });
+      leagues = listed.map(({ name }) => ({ realm, name }));
+    } else {
+      leagues = (await store.leagueStates({ realm })).map(({ league }) => league);
+    }
+    for (const league of leagues) {
       const synced = new Set<ItemId>();
       for (const [position, type] of REALM_TYPES[realm].entries()) {
-        const overview = await client.overview({ realm, league: name, type });
-        let secondaryDetails: ItemDetails | undefined;
-        for (const item of overview.items) {
+        const overview = await client.overview({
+          realm,
+          league: league.name,
+          type,
+          etag: await store.overviewEtag({ league, type }),
+        });
+        await store.recordOverview({ league, type, answer: overview });
+        for (const item of await store.typeItems({ league, type })) {
           if (synced.has(item.itemId)) continue;
           synced.add(item.itemId);
-          const details = await client.details({ realm, league: name, type, detailsId: item.detailsId });
-          await args.store.upsertItems({ league, type, items: [item] });
-          await args.store.upsertItemHistory({ league, itemId: item.itemId, pairs: details.pairs });
-          if (item.itemId === overview.corePair.secondary) secondaryDetails = details;
+          const details = await client.details({
+            realm,
+            league: league.name,
+            type,
+            detailsId: item.detailsId,
+            etag: item.etag,
+          });
+          if (position === 0 && overview.kind === "fresh" && details.kind === "fresh") {
+            const { corePair } = overview.value;
+            if (item.itemId === corePair.secondary) {
+              const dayZero = dayZeroOf(overview.value, details.value);
+              if (dayZero !== undefined) await store.recordDayZero({ league, corePair, dayZero });
+            }
+          }
+          await store.recordItem({ league, itemId: item.itemId, answer: details });
         }
-        if (position !== 0 || !secondaryDetails) continue;
-        const dayZero = dayZeroOf(overview, secondaryDetails);
-        if (dayZero === undefined) continue;
-        await args.store.recordDayZero({ league, corePair: overview.corePair, dayZero });
       }
     }
   }

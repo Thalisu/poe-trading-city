@@ -6,6 +6,8 @@ export type ServedRequest = {
   startedAt: number;
   /** How many earlier requests had not answered yet when this one started; 0 means it did not overlap any. */
   inFlightAtStart: number;
+  /** The request's `If-None-Match` header, or null when it sent none. */
+  ifNoneMatch: string | null;
 };
 
 export type FakePoeNinja = {
@@ -29,6 +31,15 @@ export type Interruption = {
   times: number;
 };
 
+/** The `ETag` the fake answers `url` with when `etags` is on: deterministic, distinct per URL. */
+export function etagFor(url: string): string {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < url.length; index += 1) {
+    hash = Math.imul(hash ^ url.charCodeAt(index), 0x01000193) >>> 0;
+  }
+  return `"${hash.toString(16).padStart(8, "0")}-${url.length}"`;
+}
+
 function notFound(): Response {
   return new Response("Not Found", { status: 404 });
 }
@@ -36,24 +47,27 @@ function notFound(): Response {
 /**
  * Stands in for poe.ninja's HTTP API, answering from `scenario` by URL.
  * Any URL the scenario does not cover answers 404 so a stray request shows.
+ * With `etags`, each 200 answer carries `etagFor(url)`, and a request whose `If-None-Match` matches it answers 304 with no body.
  */
 export function fakePoeNinjaFetch(args: {
   scenario: PoeNinjaScenario;
   clock: FakeClock;
   interruptions?: readonly Interruption[];
+  etags?: boolean;
 }): FakePoeNinja {
   const requests: ServedRequest[] = [];
   let inFlight = 0;
   const pending = (args.interruptions ?? []).map((interruption) => ({ ...interruption, left: interruption.times }));
 
-  const fetch = async (input: URL): Promise<Response> => {
+  const fetch = async (input: URL, init?: RequestInit): Promise<Response> => {
     const url = new URL(input.toString());
-    requests.push({ url: url.toString(), startedAt: args.clock.now(), inFlightAtStart: inFlight });
+    const ifNoneMatch = new Headers(init?.headers).get("if-none-match");
+    requests.push({ url: url.toString(), startedAt: args.clock.now(), inFlightAtStart: inFlight, ifNoneMatch });
     inFlight += 1;
     try {
       // Answers on a later macrotask, like a real response, so a request started concurrently shows as in flight.
       await new Promise((resolve) => setTimeout(resolve, 0));
-      return answer(url);
+      return conditional(url, ifNoneMatch, answer(url));
     } finally {
       inFlight -= 1;
     }
@@ -85,6 +99,14 @@ export function fakePoeNinjaFetch(args: {
       return details ? json(details) : notFound();
     }
     return notFound();
+  };
+
+  const conditional = (url: URL, ifNoneMatch: string | null, response: Response): Response => {
+    if (!args.etags || response.status !== 200) return response;
+    const etag = etagFor(url.toString());
+    if (ifNoneMatch === etag) return new Response(null, { status: 304, headers: { etag } });
+    response.headers.set("etag", etag);
+    return response;
   };
 
   return { fetch, requests };

@@ -12,7 +12,7 @@ import {
   type TypeEconomy,
 } from "@/test/factories/poe-ninja";
 import { fakeClock } from "@/test/mocks/clock";
-import { fakePoeNinjaFetch, type Interruption } from "@/test/mocks/poe-ninja";
+import { etagFor, fakePoeNinjaFetch, type Interruption } from "@/test/mocks/poe-ninja";
 import {
   closeLocalDatabase,
   emptyLeagueTables,
@@ -537,3 +537,55 @@ test.each([
     expect([...stored].sort(byKey)).toEqual(expected.sort(byKey));
   },
 );
+
+test("a request whose answer was stored before sends If-None-Match with its ETag, and a 304 answer leaves every stored history row and Day 0 as they were", async () => {
+  const realm: Realm = "poe1";
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Covens")],
+        oldEconomyLeagues: [],
+        buildLeagues: [],
+      },
+      economies: { Covens: leagueEconomy(realm, REALM_TYPES[realm], { firstDay: "2026-11-20" }) },
+    },
+  };
+  const database = localDatabase();
+  const storedState = async () => ({
+    leagues: await database<{ realm: string; name: string; dayZero: string | null }[]>`
+      select realm, name, day_zero::text as "dayZero" from leagues order by realm, name
+    `,
+    history: [
+      ...(await database<HistoryRow[]>`
+        select item_id as "itemId", pair, day::text as day, rate, volume
+        from item_history
+        where realm = ${realm} and league = 'Covens'
+      `),
+    ].sort(byKey),
+  });
+
+  const runs = [];
+  for (let run = 0; run < 2; run += 1) {
+    const clock = fakeClock();
+    const poeNinja = fakePoeNinjaFetch({ scenario, clock, etags: true });
+    const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+    try {
+      await syncRealms({ realms: [realm], fetch: poeNinja.fetch, clock, store });
+    } finally {
+      await store.close();
+    }
+    runs.push({ requests: poeNinja.requests, stored: await storedState() });
+  }
+  const [first, second] = runs;
+
+  const answeredFirst = new Set(first.requests.map(({ url }) => url));
+  const revisited = second.requests.filter(({ url }) => answeredFirst.has(url));
+  expect(revisited.length).toBeGreaterThan(0);
+  expect(revisited.map(({ url, ifNoneMatch }) => ({ url, ifNoneMatch }))).toEqual(
+    revisited.map(({ url }) => ({ url, ifNoneMatch: etagFor(url) })),
+  );
+
+  expect(first.stored.leagues).toEqual([{ realm, name: "Covens", dayZero: "2026-11-20" }]);
+  expect(first.stored.history.length).toBeGreaterThan(0);
+  expect(second.stored).toEqual(first.stored);
+});

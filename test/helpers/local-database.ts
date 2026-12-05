@@ -16,10 +16,10 @@ export function localDatabase(): postgres.Sql {
   return connection;
 }
 
-/** Empties `item_history`, `items` and `leagues`; a database that is not running fails as infrastructure. */
+/** Empties `item_history`, `items`, `leagues` and `realm_listings`; a database that is not running fails as infrastructure. */
 export async function emptyLeagueTables(): Promise<void> {
   try {
-    await localDatabase()`truncate item_history, items, leagues cascade`;
+    await localDatabase()`truncate item_history, items, leagues, realm_listings cascade`;
   } catch (error) {
     throw new Error(
       `Local Supabase database unreachable at ${localSupabaseDatabaseUrl} (start it with \`pnpm db:start\`): ${String(error)}`,
