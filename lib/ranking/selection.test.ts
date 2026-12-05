@@ -1,7 +1,16 @@
 // @vitest-environment node
 import { afterAll, beforeEach, describe, expect, test } from "vitest";
 import { REALM_TYPES } from "@/lib/economy/realms";
-import { defaultLeagues, readSelection } from "@/lib/ranking/selection";
+import type { RankingQuery } from "@/lib/ranking/contract";
+import { leagueDay } from "@/lib/economy/types";
+import {
+  defaultLeagues,
+  readSelection,
+  selectionHref,
+  type AddressParams,
+  type RankingSelection,
+  type SelectionChange,
+} from "@/lib/ranking/selection";
 import { syncRealms } from "@/lib/sync/sync-realms";
 import { connectReader, connectStore } from "@/lib/store/league-store";
 import { indexStateLeague, leagueEconomy, type PoeNinjaScenario, type Realm } from "@/test/factories/poe-ninja";
@@ -120,4 +129,82 @@ describe("takes as the default Leagues the current League without the Realm's ha
       await store.close();
     }
   });
+});
+
+function addressParams(href: string): AddressParams {
+  const search = new URLSearchParams(href.slice(href.indexOf("?") + 1));
+  const params: Record<string, string | readonly string[]> = {};
+  for (const key of new Set(search.keys())) {
+    const values = search.getAll(key);
+    params[key] = values.length === 1 ? values[0] : values;
+  }
+  return params;
+}
+
+function withOthersAsSet(query: RankingQuery): RankingQuery {
+  if (query.leagues.kind === "none") return query;
+  return { ...query, leagues: { ...query.leagues, others: [...query.leagues.others].sort() } };
+}
+
+test('reopens the same Realm, Base currency, type, Leagues, "Rank by" League and League day N from the address written for a selection', async () => {
+  const realm: Realm = "poe1";
+  const firstDays: Record<string, string> = { Covens: "2026-11-20", Mirage: "2026-06-01", Affliction: "2026-01-10" };
+  const economies = Object.fromEntries(
+    Object.entries(firstDays).map(([name, firstDay]) => [name, leagueEconomy(realm, REALM_TYPES[realm], { firstDay, days: 10 })]),
+  );
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Covens")],
+        oldEconomyLeagues: [indexStateLeague(realm, "Affliction"), indexStateLeague(realm, "Mirage")],
+        buildLeagues: [],
+      },
+      economies,
+    },
+  };
+
+  const clock = fakeClock();
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
+    const reports = await store.leagueReports({ realm });
+    for (const [name, firstDay] of Object.entries(firstDays)) {
+      const stored = reports.find(({ league }) => league.name === name);
+      if (stored === undefined) throw new Error(`expected ${name} to be stored`);
+      expect(stored.start).toMatchObject({ kind: "known", dayZero: firstDay });
+    }
+
+    const reopen = async (selection: RankingSelection, change: SelectionChange): Promise<RankingSelection> =>
+      readSelection({ reader, params: addressParams(selectionHref({ selection, change })) });
+
+    let selection = await readSelection({ reader, params: {} });
+    const unselected = [...selection.leagues.current, ...selection.leagues.ended].find(({ checked }) => !checked);
+    if (unselected === undefined) throw new Error("expected a League left out of the default selection");
+    if (selection.query.leagues.kind === "none") throw new Error("expected default Leagues to be selected");
+    const { rankBy: defaultRankBy, others: defaultOthers } = selection.query.leagues;
+
+    const steps: readonly { change: SelectionChange; applied: Partial<RankingQuery> }[] = [
+      { change: { kind: "base", base: "chaos" }, applied: { base: "chaos" } },
+      { change: { kind: "type", type: "Essence" }, applied: { type: "Essence" } },
+      {
+        change: { kind: "check", league: unselected.name },
+        applied: { leagues: { kind: "some", rankBy: defaultRankBy, others: [...defaultOthers, unselected.name] } },
+      },
+      {
+        change: { kind: "rank-by", league: unselected.name },
+        applied: { leagues: { kind: "some", rankBy: unselected.name, others: [...defaultOthers, defaultRankBy] } },
+      },
+      { change: { kind: "up-to", day: leagueDay(7) }, applied: { upTo: leagueDay(7) } },
+      { change: { kind: "low-volume", lowVolume: "shown" }, applied: { lowVolume: "shown" } },
+    ];
+    for (const { change, applied } of steps) {
+      const previous = selection.query;
+      selection = await reopen(selection, change);
+      expect(withOthersAsSet(selection.query), change.kind).toEqual(withOthersAsSet({ ...previous, ...applied }));
+    }
+  } finally {
+    await reader.close();
+    await store.close();
+  }
 });

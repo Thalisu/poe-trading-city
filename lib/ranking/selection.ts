@@ -1,3 +1,5 @@
+import { z } from "zod";
+import type { BaseCurrency } from "@/lib/economy/conversion";
 import { REALM_TYPES, type EconomyType } from "@/lib/economy/realms";
 import { leagueDay, volume, type LeagueDay, type LeagueName, type Realm, type Volume } from "@/lib/economy/types";
 import type { RankingQuery, Selection } from "@/lib/ranking/contract";
@@ -61,23 +63,80 @@ function isSelected(selection: Selection, name: LeagueName): boolean {
   return selection.kind === "some" && (selection.rankBy === name || selection.others.includes(name));
 }
 
+/** One change to a selection, written into the address by selectionHref. */
+export type SelectionChange =
+  | { readonly kind: "realm"; readonly realm: Realm }
+  | { readonly kind: "base"; readonly base: BaseCurrency }
+  | { readonly kind: "type"; readonly type: EconomyType }
+  | { readonly kind: "check"; readonly league: LeagueName }
+  | { readonly kind: "uncheck"; readonly league: LeagueName }
+  | { readonly kind: "up-to"; readonly day: LeagueDay }
+  | { readonly kind: "rank-by"; readonly league: LeagueName }
+  | { readonly kind: "low-volume"; readonly lowVolume: RankingQuery["lowVolume"] };
+
+const firstOf = (value: unknown): unknown => (Array.isArray(value) ? value[0] : value);
+
+const addressSchema = z.object({
+  realm: z.preprocess(firstOf, z.enum(["poe1", "poe2"]).catch("poe1")),
+  base: z.preprocess(firstOf, z.enum(["divine", "chaos", "exalted"]).catch("divine")),
+  type: z.preprocess(firstOf, z.string().optional().catch(undefined)),
+  league: z.union([z.string(), z.array(z.string())]).optional().catch(undefined),
+  rankBy: z.preprocess(firstOf, z.string().optional().catch(undefined)),
+  upTo: z.preprocess(
+    firstOf,
+    z
+      .string()
+      .regex(/^[0-9]+$/)
+      .transform(Number)
+      .pipe(z.number().int().min(1))
+      .catch(DEFAULT_UP_TO),
+  ),
+  lowVolume: z.preprocess(firstOf, z.enum(["hidden", "shown"]).catch("hidden")),
+});
+
+function readLeagues({
+  league,
+  rankBy,
+  realm,
+  reports,
+}: {
+  league: string | string[] | undefined;
+  rankBy: string | undefined;
+  realm: Realm;
+  reports: readonly LeagueReport[];
+}): Selection {
+  if (league === undefined) return defaultLeagues({ realm, reports });
+  const given = typeof league === "string" ? [league] : league;
+  const kept: LeagueName[] = [];
+  for (const name of given) {
+    const held = reports.find((report) => report.league.name === name);
+    if (held !== undefined && !kept.includes(held.league.name)) kept.push(held.league.name);
+  }
+  const first = kept[0];
+  if (first === undefined) return { kind: "none" };
+  const ranked = kept.find((name) => name === rankBy) ?? first;
+  return { kind: "some", rankBy: ranked, others: kept.filter((name) => name !== ranked) };
+}
+
 /** Resolves an address against the Realm's stored Leagues into the query to rank and the controls' options. */
 export async function readSelection({
   reader,
+  params,
 }: {
   reader: Pick<LeagueStore, "leagueReports">;
   params: AddressParams;
 }): Promise<RankingSelection> {
-  const realm: Realm = "poe1";
+  const address = addressSchema.parse(params);
+  const realm = address.realm;
   const types = REALM_TYPES[realm];
   const reports = await reader.leagueReports({ realm });
   const query: RankingQuery = {
     realm,
-    base: "divine",
-    type: types[0],
-    leagues: defaultLeagues({ realm, reports }),
-    upTo: DEFAULT_UP_TO,
-    lowVolume: "hidden",
+    base: address.base,
+    type: types.find((type) => type === address.type) ?? types[0],
+    leagues: readLeagues({ league: address.league, rankBy: address.rankBy, realm, reports }),
+    upTo: leagueDay(address.upTo),
+    lowVolume: address.lowVolume,
     volumeFloor: VOLUME_FLOOR,
   };
   const choicesOf = (standing: LeagueReport["standing"]): readonly LeagueChoice[] =>
@@ -90,4 +149,55 @@ export async function readSelection({
     leagues: { current: choicesOf("current"), ended: choicesOf("ended") },
     upToRange: { first: leagueDay(1), last: query.upTo },
   };
+}
+
+/** The address of the selection after one change. readSelection on it, with the store unchanged, reopens that selection. */
+export function selectionHref({ selection, change }: { selection: RankingSelection; change: SelectionChange }): string {
+  const { query } = selection;
+  const current: readonly LeagueName[] =
+    query.leagues.kind === "some" ? [query.leagues.rankBy, ...query.leagues.others] : [];
+  const currentRankBy = query.leagues.kind === "some" ? query.leagues.rankBy : undefined;
+  let { realm, base, type, upTo, lowVolume } = query;
+  let names = current;
+  let rankBy = currentRankBy;
+  switch (change.kind) {
+    case "realm":
+      realm = change.realm;
+      break;
+    case "base":
+      base = change.base;
+      break;
+    case "type":
+      type = change.type;
+      break;
+    case "up-to":
+      upTo = change.day;
+      break;
+    case "low-volume":
+      lowVolume = change.lowVolume;
+      break;
+    case "check":
+      if (!current.includes(change.league)) names = [...current, change.league];
+      rankBy ??= change.league;
+      break;
+    case "uncheck":
+      names = current.filter((name) => name !== change.league);
+      if (rankBy === change.league) rankBy = undefined;
+      break;
+    case "rank-by":
+      names = [change.league, ...current.filter((name) => name !== change.league)];
+      rankBy = change.league;
+      break;
+    default: {
+      const _exhaustive: never = change;
+      return _exhaustive;
+    }
+  }
+  const search = new URLSearchParams({ realm, base, type });
+  if (names.length === 0) search.append("league", "");
+  for (const name of names) search.append("league", name);
+  if (rankBy !== undefined) search.set("rankBy", rankBy);
+  search.set("upTo", String(upTo));
+  search.set("lowVolume", lowVolume);
+  return `?${search}`;
 }
