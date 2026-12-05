@@ -1,4 +1,6 @@
+import type { BaseCurrency } from "@/lib/economy/conversion";
 import type { RankChip as Chip, Reach } from "@/lib/ranking/contract";
+import { baseUnsyncedNote } from "./format";
 
 function tierOf(rank: number): "top" | "near" | "far" {
   if (rank <= 3) return "top";
@@ -12,7 +14,7 @@ export function reachLabel(reach: Reach | undefined): string | null {
 }
 
 /** The item's standing in another selected League: "▲3" third among its risers, "▼12" twelfth among its fallers, "–" unranked there. */
-export function RankChip(props: { chip: Chip; reach: Reach | undefined }) {
+export function RankChip(props: { chip: Chip; reach: Reach | undefined; base: BaseCurrency }) {
   const { chip } = props;
   const capped = reachLabel(props.reach);
   const reach = capped === null ? null : <span className="chip-reach">{capped}</span>;
@@ -26,6 +28,12 @@ export function RankChip(props: { chip: Chip; reach: Reach | undefined }) {
     case "under-floor":
       return (
         <span className="chip chip-none" title={`Under the volume floor in ${chip.league}`}>
+          –{reach}
+        </span>
+      );
+    case "base-unsynced":
+      return (
+        <span className="chip chip-none" title={baseUnsyncedNote(props.base, chip.league)}>
           –{reach}
         </span>
       );

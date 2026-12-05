@@ -1,3 +1,4 @@
+import type { BaseCurrency } from "@/lib/economy/conversion";
 import type { LeagueName } from "@/lib/economy/types";
 import type { LeagueReach, RankedRow, Table } from "@/lib/ranking/contract";
 import { formatChange, formatVolume } from "./format";
@@ -13,8 +14,9 @@ export function RankingTable(props: {
   upTo: number;
   others: readonly LeagueName[];
   reaches: readonly LeagueReach[];
+  base: BaseCurrency;
 }) {
-  const { table, rows, upTo, others, reaches } = props;
+  const { table, rows, upTo, others, reaches, base } = props;
   const reachOf = (league: LeagueName) => reaches.find((entry) => entry.league === league)?.reach;
   const titleId = `${table}-title`;
   return (
@@ -78,7 +80,7 @@ export function RankingTable(props: {
                 </td>
                 {row.chips.map((chip) => (
                   <td key={chip.league} className="col-chip">
-                    <RankChip chip={chip} reach={reachOf(chip.league)} />
+                    <RankChip chip={chip} reach={reachOf(chip.league)} base={base} />
                   </td>
                 ))}
               </tr>

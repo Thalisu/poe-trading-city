@@ -28,8 +28,8 @@ export async function RankingScreen(props: { searchParams: Promise<SearchParams>
       ) : null}
       {answer.kind === "ranked" && query.leagues.kind === "some" ? (
         <div className="tables" id="ranking-tables" role="tabpanel" aria-labelledby="rank-by-active">
-          <RankingTable table="risers" rows={answer.risers} upTo={query.upTo} others={query.leagues.others} reaches={answer.leagues} />
-          <RankingTable table="fallers" rows={answer.fallers} upTo={query.upTo} others={query.leagues.others} reaches={answer.leagues} />
+          <RankingTable table="risers" rows={answer.risers} upTo={query.upTo} others={query.leagues.others} reaches={answer.leagues} base={query.base} />
+          <RankingTable table="fallers" rows={answer.fallers} upTo={query.upTo} others={query.leagues.others} reaches={answer.leagues} base={query.base} />
         </div>
       ) : answer.kind === "none-synced" ? (
         <div className="empty" id="ranking-tables" role="tabpanel" aria-labelledby="rank-by-active">
