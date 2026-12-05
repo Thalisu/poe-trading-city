@@ -36,3 +36,39 @@ export async function readPullRequestEvent(
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
+
+export type PullRequestIdentity = { readonly repository: string; readonly number: number };
+
+/** Reads the pull request identity from the event payload at `GITHUB_EVENT_PATH`; throws an Error with the cause on failure. */
+export async function readPullRequestIdentity(
+  ctx: Pick<GateContext, "env">,
+): Promise<PullRequestIdentity> {
+  const path = ctx.env.GITHUB_EVENT_PATH;
+  if (path === undefined || path === "") throw new Error("GITHUB_EVENT_PATH is not set");
+
+  let text: string;
+  try {
+    text = await readFile(path, "utf8");
+  } catch (thrown) {
+    const cause = thrown instanceof Error ? thrown.message : String(thrown);
+    throw new Error(`cannot read the event payload at ${path}: ${cause}`);
+  }
+  let payload: unknown;
+  try {
+    payload = JSON.parse(text);
+  } catch {
+    throw new Error(`the event payload at ${path} is not JSON`);
+  }
+
+  const repository =
+    isRecord(payload) && isRecord(payload.repository) ? payload.repository.full_name : undefined;
+  const number =
+    isRecord(payload) && isRecord(payload.pull_request) ? payload.pull_request.number : undefined;
+  if (typeof repository !== "string" || repository === "") {
+    throw new Error(`the event payload at ${path} has no repository.full_name`);
+  }
+  if (typeof number !== "number" || !Number.isInteger(number)) {
+    throw new Error(`the event payload at ${path} has no pull_request.number`);
+  }
+  return { repository, number };
+}
