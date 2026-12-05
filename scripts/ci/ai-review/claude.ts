@@ -71,7 +71,7 @@ function run(options: {
   });
 }
 
-/** Runs the `claude` CLI on the reviewer's prompt followed by the diff and resolves its stdout; rejects on a non-zero exit, a spawn error or a signal. */
+/** Runs the `claude` CLI on the reviewer's prompt, then each of its references read from the scripts' checkout, then the diff, and resolves its stdout; rejects on a non-zero exit, a spawn error, a signal or an unreadable prompt or reference. */
 export async function askReviewer(
   ctx: Pick<GateContext, "cwd" | "env">,
   options: {
@@ -85,6 +85,11 @@ export async function askReviewer(
     join(REPOSITORY_ROOT, reviewer.prompt),
     "utf8",
   );
+  const references = await Promise.all(
+    reviewer.references.map((path) =>
+      readFile(join(REPOSITORY_ROOT, path), "utf8"),
+    ),
+  );
   const home = await mkdtemp(join(tmpdir(), "ai-review-home-"));
   try {
     return await run({
@@ -95,7 +100,7 @@ export async function askReviewer(
         HOME: home,
         CLAUDE_CODE_OAUTH_TOKEN: oauthToken,
       },
-      stdin: `${instructions}\n${diff}`,
+      stdin: [instructions, ...references, diff].join("\n"),
     });
   } finally {
     await rm(home, { recursive: true, force: true });
