@@ -58,9 +58,14 @@ const plantFakeClaude = ({ answer = "{}" }: { answer?: string } = {}) => {
   };
 };
 
+/**
+ * Commits `files` on top of the checked-out commit, or on top of `onto` (checked out detached first) when given,
+ * and leaves the new commit checked out.
+ */
 const commitOnTop = (
   tree: string,
   files: Record<string, string>,
+  { onto }: { onto?: string } = {},
 ): { base: string; head: string } => {
   const git = (...args: string[]) =>
     execFileSync(
@@ -74,6 +79,7 @@ const commitOnTop = (
       ],
       { cwd: tree, encoding: "utf8" },
     ).trim();
+  if (onto !== undefined) git("checkout", "--quiet", "--detach", onto);
   const base = git("rev-parse", "HEAD");
   for (const [path, content] of Object.entries(files)) {
     mkdirSync(dirname(join(tree, path)), { recursive: true });
@@ -187,3 +193,58 @@ test.each([
   },
   60_000,
 );
+
+test("pnpm gate ai-review reviews the diff from the pull request's base to the payload's head, not the checked-out commit, and records that head in the review it hands to the comment step", async () => {
+  vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", undefined);
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  const claude = plantFakeClaude({
+    answer: JSON.stringify({
+      type: "result",
+      is_error: false,
+      result: "No findings.",
+    }),
+  });
+  const tree = plantTree({ "README.md": "fixture\n" });
+  const { base, head } = commitOnTop(tree, {
+    "README.md": "fixture\nhead-change\n",
+  });
+  const { head: checkedOut } = commitOnTop(
+    tree,
+    { "README.md": "fixture\nmerge-ref-change\n" },
+    { onto: base },
+  );
+  const runnerTemp = scratchDir("runner-temp-");
+
+  const { code, lines } = await runGateCli({
+    id: "ai-review",
+    tree,
+    env: {
+      PATH: claude.path,
+      CLAUDE_CODE_OAUTH_TOKEN: "fixture-oauth-token",
+      GITHUB_EVENT_PATH: plantEventPayload({
+        pull_request: { number: 7, base: { sha: base }, head: { sha: head } },
+      }),
+      RUNNER_TEMP: runnerTemp,
+    },
+  });
+
+  expect(checkedOut).not.toBe(head);
+  expect({
+    code,
+    lastLine: lines.at(-1),
+    reviewerPrompts: claude.receivedStdins(),
+  }).toEqual({
+    code: 0,
+    lastLine: "AI review gate PASSED",
+    reviewerPrompts: [
+      expect.stringMatching(
+        /^(?=[\s\S]*head-change)(?![\s\S]*merge-ref-change)/,
+      ),
+    ],
+  });
+  expect(
+    JSON.parse(readFileSync(join(runnerTemp, "ai-review.json"), "utf8")),
+  ).toEqual({ pullRequest: 7, base, head, findings: [] });
+}, 60_000);
