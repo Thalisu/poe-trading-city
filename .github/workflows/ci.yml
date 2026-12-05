@@ -81,6 +81,11 @@ jobs:
       - name: public-env
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm gate public-env
+      - name: ruleset-drift
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm gate ruleset-drift
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
   pr-title:
     if: github.event_name == 'pull_request' && github.base_ref == 'development'

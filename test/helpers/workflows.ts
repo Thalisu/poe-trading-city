@@ -17,6 +17,7 @@ export type WorkflowJob = {
   if?: string;
   "runs-on"?: unknown;
   needs?: string | string[];
+  permissions?: Record<string, string>;
   env?: Record<string, string>;
   steps?: WorkflowStep[];
 };

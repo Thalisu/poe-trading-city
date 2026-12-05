@@ -198,7 +198,7 @@ test("never skips a job on a title edit, so a newer run cancelling the old one c
   ).toEqual([]);
 });
 
-test("gives every pull request a verdict per static gate from its own static-gates step, running format, lint, typecheck, dead-code, duplication, sast, dependency-audit, secret-scan, workflow-lint and public-env after node-version", () => {
+test("gives every pull request a verdict per static gate from its own static-gates step, running format, lint, typecheck, dead-code, duplication, sast, dependency-audit, secret-scan, workflow-lint, public-env and ruleset-drift after node-version", () => {
   const steps = readWorkflow("ci.yml").jobs?.["static-gates"]?.steps ?? [];
   const gateRuns = steps
     .map((step) => (step.run ?? "").trim())
@@ -216,6 +216,7 @@ test("gives every pull request a verdict per static gate from its own static-gat
     "pnpm gate secret-scan",
     "pnpm gate workflow-lint",
     "pnpm gate public-env",
+    "pnpm gate ruleset-drift",
   ]);
 });
 
@@ -247,7 +248,32 @@ test("runs every static gate even after an earlier gate went red, skipping the g
       "secret-scan",
       "workflow-lint",
       "public-env",
+      "ruleset-drift",
     ].map((id) => ({ gate: `pnpm gate ${id}`, if: runsAfterRedGate })),
+  });
+});
+
+test("hands the CI token, with read access to contents, only to the ruleset-drift step of static-gates", () => {
+  const job = readWorkflow("ci.yml").jobs?.["static-gates"];
+  const steps = job?.steps ?? [];
+  const isRulesetDrift = (step: WorkflowStep) =>
+    (step.run ?? "").trim() === "pnpm gate ruleset-drift";
+
+  expect({
+    rulesetDriftEnv: steps.find(isRulesetDrift)?.env,
+    contentsPermission: job?.permissions?.contents,
+    otherStepsWithToken: steps
+      .filter((step) => !isRulesetDrift(step))
+      .filter((step) =>
+        /\bgithub\.token\b|\bsecrets\.GITHUB_TOKEN\b/.test(
+          JSON.stringify({ env: step.env, with: step.with, run: step.run }),
+        ),
+      )
+      .map((step) => step.name ?? step.uses ?? (step.run ?? "").trim()),
+  }).toEqual({
+    rulesetDriftEnv: { GITHUB_TOKEN: "${{ github.token }}" },
+    contentsPermission: "read",
+    otherStepsWithToken: [],
   });
 });
 
