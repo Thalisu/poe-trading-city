@@ -26,6 +26,9 @@ export async function readRanking(args: {
       if (inputs === undefined || inputs.kind === "unstarted") {
         return { kind: "none-synced", league: leagues.rankBy, type: query.type };
       }
+      if (inputs.base.kind === "unsynced") {
+        return { kind: "base-unsynced", league: leagues.rankBy, base: query.base };
+      }
       const tables = rankLeague(inputs, query);
       if (tables === null) {
         return { kind: "none-synced", league: leagues.rankBy, type: query.type };

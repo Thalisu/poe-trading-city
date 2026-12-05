@@ -75,6 +75,7 @@ export type RankedRow = {
 export type RankingAnswer =
   | { readonly kind: "nothing-selected" }
   | { readonly kind: "none-synced"; readonly league: LeagueName; readonly type: EconomyType }
+  | { readonly kind: "base-unsynced"; readonly league: LeagueName; readonly base: BaseCurrency }
   | {
       readonly kind: "ranked";
       readonly leagues: readonly [LeagueReach, ...LeagueReach[]];

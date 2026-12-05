@@ -904,3 +904,54 @@ test("answers every Change, sparkline rate and table of a League in the Base cur
     await store.close();
   }
 });
+
+test("answers that the Exalted Orb history is not synced for the Rank by League in place of its tables when Exalted is the Base currency and that PoE 1 League has not synced it", async () => {
+  const realm: Realm = "poe1";
+  const type = "Fossil";
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Dawn")],
+        oldEconomyLeagues: [],
+        buildLeagues: [],
+      },
+      economies: { Dawn: leagueEconomy(realm, REALM_TYPES[realm]) },
+    },
+  };
+
+  const clock = fakeClock();
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
+    const dawn = (await store.leagueStates({ realm })).find(({ league }) => league.name === "Dawn");
+    if (dawn === undefined) throw new Error("expected Dawn to be stored");
+
+    const answerIn = (base: "divine" | "exalted") =>
+      readRanking({
+        reader,
+        query: {
+          realm,
+          base,
+          type,
+          leagues: { kind: "some", rankBy: dawn.league.name, others: [] },
+          upTo: leagueDay(2),
+          lowVolume: "shown",
+          volumeFloor: volume(0),
+        },
+      });
+    const inDivine = await answerIn("divine");
+    const rankedInDivine =
+      inDivine.kind === "ranked"
+        ? [...inDivine.risers, ...inDivine.fallers].map(({ item }) => item.itemId).sort()
+        : inDivine;
+
+    expect({ divine: rankedInDivine, exalted: await answerIn("exalted") }).toEqual({
+      divine: ["fossil-first", "fossil-second"],
+      exalted: { kind: "base-unsynced", league: "Dawn", base: "exalted" },
+    });
+  } finally {
+    await reader.close();
+    await store.close();
+  }
+});

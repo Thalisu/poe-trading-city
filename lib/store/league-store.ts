@@ -63,6 +63,12 @@ export type PivotHistory = {
   readonly points: readonly HistoryPoint[];
 };
 
+/**
+ * The Base currency as the store holds it in one League; `unsynced` when the Base item's history
+ * has not been synced in that League (`items.history_synced_at` null or the item absent).
+ */
+export type BaseRead = BaseInPivot | { readonly kind: "unsynced" };
+
 export type RankingInputs =
   | { readonly kind: "unstarted" }
   | {
@@ -71,7 +77,7 @@ export type RankingInputs =
       readonly pivot: ItemId;
       /** The latest day the store holds for the League, any item; Day 0 when it holds none. */
       readonly lastDay: IsoDay;
-      readonly base: BaseInPivot;
+      readonly base: BaseRead;
       /** The type's items with at least one point; empty when none are synced. */
       readonly items: readonly PivotHistory[];
     };
@@ -180,6 +186,7 @@ async function queryRankingInputs(
       rate: Rate | null;
       volume: Volume | null;
       basePoints: { day: IsoDay; rate: Rate; volume: Volume }[];
+      baseSynced: boolean;
     }[]
   >`
     select l.core_primary as pivot, to_char(l.day_zero, 'YYYY-MM-DD') as "dayZero",
@@ -189,7 +196,10 @@ async function queryRankingInputs(
       (select coalesce(json_agg(json_build_object('day', to_char(b.day, 'YYYY-MM-DD'), 'rate', b.rate, 'volume', b.volume) order by b.day), '[]'::json)
         from item_history b
         where b.realm = l.realm and b.league = l.name and b.item_id = ${base} and b.pair = l.core_primary
-          and b.day between l.day_zero and l.day_zero + ${throughDay}::int) as "basePoints"
+          and b.day between l.day_zero and l.day_zero + ${throughDay}::int) as "basePoints",
+      exists (select 1 from items bi
+        where bi.realm = l.realm and bi.league = l.name and bi.item_id = ${base}
+          and bi.history_synced_at is not null) as "baseSynced"
     from leagues l
     left join items i on i.realm = l.realm and i.league = l.name and i.type = ${type}
     left join item_history h on h.realm = i.realm and h.league = i.league and h.item_id = i.item_id
@@ -206,8 +216,12 @@ async function queryRankingInputs(
     item.points.push({ day, rate, volume });
     items.set(itemId, item);
   }
-  const baseInPivot: BaseInPivot =
-    base === first.pivot ? { kind: "is-pivot" } : { kind: "rates", points: first.basePoints };
+  const baseInPivot: BaseRead =
+    base === first.pivot
+      ? { kind: "is-pivot" }
+      : first.baseSynced
+        ? { kind: "rates", points: first.basePoints }
+        : { kind: "unsynced" };
   return { kind: "read", dayZero: first.dayZero, pivot: first.pivot, lastDay: first.lastDay, base: baseInPivot, items: [...items.values()] };
 }
 
