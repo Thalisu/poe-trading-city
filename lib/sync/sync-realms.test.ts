@@ -834,3 +834,52 @@ test("a run cut short after the Currency overview and before the Core pair item 
 
   expect(await storedLeagues()).toEqual([{ realm, name: "Covens", dayZero: "2026-11-20" }]);
 });
+
+test("an ended league whose pass completed is never requested again, and its stored history stays as it was captured", async () => {
+  const realm: Realm = "poe1";
+  const types = REALM_TYPES[realm];
+  const ended = "Mirage";
+  const indexState = {
+    economyLeagues: [indexStateLeague(realm, "Covens")],
+    oldEconomyLeagues: [indexStateLeague(realm, ended)],
+    buildLeagues: [indexStateLeague(realm, "Covens")],
+  };
+  const capturedEconomy = leagueEconomy(realm, types, { firstDay: "2026-08-01", days: 3 });
+  const laterEconomy = leagueEconomy(realm, types, { firstDay: "2026-08-01", days: 5 });
+  const endedHistory = async () =>
+    [
+      ...(await localDatabase()<HistoryRow[]>`
+        select item_id as "itemId", pair, day::text as day, rate, volume
+        from item_history
+        where realm = ${realm} and league = ${ended}
+      `),
+    ].sort(byKey);
+
+  const clock = fakeClock();
+  const runs = [];
+  for (const endedEconomy of [capturedEconomy, laterEconomy]) {
+    const poeNinja = fakePoeNinjaFetch({
+      scenario: {
+        [realm]: { indexState, economies: { Covens: leagueEconomy(realm, types), [ended]: endedEconomy } },
+      },
+      clock,
+    });
+    const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+    try {
+      await syncRealms({ realms: [realm], fetch: poeNinja.fetch, clock, store });
+    } finally {
+      await store.close();
+    }
+    runs.push({ requests: poeNinja.requests, history: await endedHistory() });
+    await clock.sleep(31 * 60_000);
+  }
+  const [first, second] = runs;
+
+  const endedUrls = (requests: readonly { url: string }[]) =>
+    requests.map(({ url }) => url).filter((url) => new URL(url).searchParams.get("league") === ended);
+  expect(endedUrls(first.requests).length).toBeGreaterThan(0);
+  expect(first.history).toEqual(servedHistory(capturedEconomy, types).sort(byKey));
+
+  expect(endedUrls(second.requests)).toEqual([]);
+  expect(second.history).toEqual(first.history);
+});

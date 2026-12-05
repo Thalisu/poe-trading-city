@@ -3,7 +3,7 @@ import { REALM_TYPES } from "@/lib/economy/realms";
 import type { CorePair, IsoDay, LeagueRef, ListedLeague, Realm } from "@/lib/economy/types";
 import { createPoeNinjaClient, type Conditional, type Fetch } from "@/lib/poe-ninja/client";
 import type { IndexState, ItemDetails, Overview } from "@/lib/poe-ninja/schemas";
-import type { LeagueStore } from "@/lib/store/league-store";
+import type { LeagueStore, LeagueSyncState } from "@/lib/store/league-store";
 
 const permanentLeagues: ReadonlySet<string> = new Set(["Standard", "Hardcore"]);
 
@@ -15,6 +15,12 @@ function selectLeagues(indexState: IndexState): ListedLeague[] {
   return listed
     .filter(({ league }) => !league.isPrivate && !permanentLeagues.has(league.name))
     .map(({ league, standing }) => ({ name: league.name, standing }));
+}
+
+function actionFor(state: LeagueSyncState | undefined): "skip" | "resume" | "begin" {
+  if (state?.pass.kind === "running") return "resume";
+  if (state?.standing === "ended" && state.pass.kind === "complete") return "skip";
+  return "begin";
 }
 
 function dayZeroOf(corePair: CorePair, details: ItemDetails): IsoDay | undefined {
@@ -34,7 +40,8 @@ function dayZeroOf(corePair: CorePair, details: ItemDetails): IsoDay | undefined
  * "unchanged" leaves what is stored as it is, and the sync goes on with the stored rows. The sync
  * hands answers, etags included, to the store, which writes them with the rows they validate.
  * A run cut short is resumed from the stored cursors: the next run requests none of the items
- * already stored in that pass and stores the rest.
+ * already stored in that pass and stores the rest. An ended league whose pass is complete is
+ * never requested again.
  */
 export async function syncRealms(args: {
   realms: readonly Realm[];
@@ -57,7 +64,9 @@ export async function syncRealms(args: {
     const states = await store.leagueStates({ realm });
     for (const league of leagues) {
       const state = states.find((candidate) => candidate.league.name === league.name);
-      if (state?.pass.kind !== "running") await store.beginPass({ league, at: new Date(args.clock.now()) });
+      const action = actionFor(state);
+      if (action === "skip") continue;
+      if (action === "begin") await store.beginPass({ league, at: new Date(args.clock.now()) });
       for (const [position, type] of REALM_TYPES[realm].entries()) {
         let cursor = await store.typeCursor({ league, type });
         if (cursor.kind === "complete") continue;
