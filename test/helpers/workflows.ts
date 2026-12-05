@@ -14,6 +14,8 @@ export type WorkflowStep = {
 export type WorkflowJob = {
   if?: string;
   "runs-on"?: unknown;
+  needs?: string | string[];
+  if?: unknown;
   steps?: WorkflowStep[];
 };
 

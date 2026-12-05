@@ -289,3 +289,42 @@ test("runs every job of a pull request into development on a pull request into p
     missingOnProduction: [],
   });
 });
+
+test("runs coverage and e2e as checks of their own, keyed coverage and e2e, through pnpm gate on every pull request into development and production, with coverage not waiting on unit-tests", () => {
+  const workflow = readWorkflow("ci.yml");
+  const describeGateJob = (key: string) => {
+    const job = workflow.jobs?.[key];
+    return {
+      exists: job !== undefined,
+      runsGate: (job?.steps ?? []).some(
+        (step) => (step.run ?? "").trim() === `pnpm gate ${key}`,
+      ),
+      restrictedByIf: job !== undefined && "if" in job,
+    };
+  };
+  const coverageNeeds = workflow.jobs?.coverage?.needs ?? [];
+
+  expect({
+    pullRequestBranches: [
+      ...(workflow.on?.pull_request?.branches ?? []),
+    ].sort(),
+    coverage: {
+      ...describeGateJob("coverage"),
+      waitsOnUnitTests: [coverageNeeds].flat().includes("unit-tests"),
+    },
+    e2e: describeGateJob("e2e"),
+  }).toEqual({
+    pullRequestBranches: ["development", "production"],
+    coverage: {
+      exists: true,
+      runsGate: true,
+      restrictedByIf: false,
+      waitsOnUnitTests: false,
+    },
+    e2e: {
+      exists: true,
+      runsGate: true,
+      restrictedByIf: false,
+    },
+  });
+});
