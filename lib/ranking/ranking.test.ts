@@ -288,3 +288,101 @@ test("converts every rate to the Base currency through the Pivot currency with s
     await store.close();
   }
 });
+
+test("leaves items under the Volume floor out of both tables by default, and with low volume shown places them at their rank, flagged low volume", async () => {
+  const realm: Realm = "poe2";
+  const type = "Runes";
+  const busy = [10, 10, 10];
+  const thin = [1, 1, 1];
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Dawn")],
+        oldEconomyLeagues: [],
+        buildLeagues: [],
+      },
+      economies: {
+        Dawn: {
+          ...leagueEconomy(realm, REALM_TYPES[realm]),
+          ...typeEconomy(realm, type, {
+            extraItems: [
+              { id: "runes-thin-up", name: "Thin Rising Rune", detailsId: "thin-rising-rune" },
+              { id: "runes-at-floor", name: "Floor Rune", detailsId: "floor-rune" },
+              { id: "runes-dip", name: "Dipping Rune", detailsId: "dipping-rune" },
+              { id: "runes-slump", name: "Slumping Rune", detailsId: "slumping-rune" },
+              { id: "runes-thin-down", name: "Thin Falling Rune", detailsId: "thin-falling-rune" },
+            ],
+            dailyRatesByItem: {
+              "runes-first": { rates: [1, 1, 1.5], volumes: busy },
+              "runes-thin-up": { rates: [1, 1, 1.3], volumes: thin },
+              "runes-at-floor": { rates: [1, 1, 1.2], volumes: [4, 5, 6] },
+              "runes-second": { rates: [1, 1, 1.1], volumes: busy },
+              "runes-dip": { rates: [1, 1, 0.9], volumes: busy },
+              "runes-slump": { rates: [1, 1, 0.8], volumes: busy },
+              "runes-thin-down": { rates: [1, 1, 0.6], volumes: thin },
+            },
+          }),
+        },
+      },
+    },
+  };
+
+  const clock = fakeClock();
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
+    const dawn = (await store.leagueStates({ realm })).find(({ league }) => league.name === "Dawn");
+    if (dawn === undefined) throw new Error("expected Dawn to be stored");
+
+    const tablesWith = async (lowVolume: "hidden" | "shown") => {
+      const answer = await readRanking({
+        reader,
+        query: {
+          realm,
+          base: "divine",
+          type,
+          leagues: { kind: "some", rankBy: dawn.league.name, others: [] },
+          upTo: leagueDay(2),
+          lowVolume,
+          volumeFloor: volume(5),
+        },
+      });
+      if (answer.kind !== "ranked") return answer;
+      return {
+        risers: answer.risers.map(({ item, rank, mark }) => ({ itemId: item.itemId, rank, mark: mark.kind })),
+        fallers: answer.fallers.map(({ item, rank, mark }) => ({ itemId: item.itemId, rank, mark: mark.kind })),
+      };
+    };
+
+    expect({ hidden: await tablesWith("hidden"), shown: await tablesWith("shown") }).toEqual({
+      hidden: {
+        risers: [
+          { itemId: "runes-first", rank: 1, mark: "normal" },
+          { itemId: "runes-at-floor", rank: 2, mark: "normal" },
+          { itemId: "runes-second", rank: 3, mark: "normal" },
+        ],
+        fallers: [
+          { itemId: "runes-slump", rank: 1, mark: "normal" },
+          { itemId: "runes-dip", rank: 2, mark: "normal" },
+        ],
+      },
+      shown: {
+        risers: [
+          { itemId: "runes-first", rank: 1, mark: "normal" },
+          { itemId: "runes-thin-up", rank: 2, mark: "low" },
+          { itemId: "runes-at-floor", rank: 3, mark: "normal" },
+          { itemId: "runes-second", rank: 4, mark: "normal" },
+        ],
+        fallers: [
+          { itemId: "runes-thin-down", rank: 1, mark: "low" },
+          { itemId: "runes-slump", rank: 2, mark: "normal" },
+          { itemId: "runes-dip", rank: 3, mark: "normal" },
+        ],
+      },
+    });
+  } finally {
+    await reader.close();
+    await store.close();
+  }
+});

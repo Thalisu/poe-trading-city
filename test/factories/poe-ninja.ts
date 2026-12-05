@@ -115,21 +115,38 @@ function exchangeCore(realm: Realm): ExchangeCore {
     : { items: coreItemsByRealm.poe2, rates: { chaos: 32.5, exalted: 410 }, primary: "divine", secondary: "chaos" };
 }
 
-function dailyHistory(firstDay: string, days: number, rate: number, dailyRates?: readonly number[]): HistoryPoint[] {
+function dailyHistory(
+  firstDay: string,
+  days: number,
+  rate: number,
+  dailyRates?: readonly number[],
+  dailyVolumes?: readonly number[],
+): HistoryPoint[] {
   const start = Date.parse(`${firstDay}T00:00:00Z`);
   return Array.from({ length: dailyRates?.length ?? days }, (_, index) => ({
     timestamp: new Date(start + index * 86_400_000).toISOString().replace(".000Z", "Z"),
     rate: dailyRates?.[index] ?? rate * (1 + index / 100),
-    volumePrimaryValue: 1 + index / 10,
+    volumePrimaryValue: dailyVolumes?.[index] ?? 1 + index / 10,
   })).reverse();
 }
 
-/** An item's daily rates, oldest first: one history for every pair, or `byPair` giving the pairs it names (by pair id) a history of their own. */
-export type DailyRates = readonly number[] | { readonly byPair: Readonly<Record<string, readonly number[]>> };
+/**
+ * An item's daily rates, oldest first: one history for every pair, `byPair` giving the pairs it names (by pair id)
+ * a history of their own, or `rates` with the daily `volumes` every pair trades on those days.
+ */
+export type DailyRates =
+  | readonly number[]
+  | { readonly byPair: Readonly<Record<string, readonly number[]>> }
+  | { readonly rates: readonly number[]; readonly volumes: readonly number[] };
 
 function ratesOfPair(dailyRates: DailyRates | undefined, pairId: string): readonly number[] | undefined {
   if (dailyRates === undefined) return undefined;
-  return "byPair" in dailyRates ? dailyRates.byPair[pairId] : dailyRates;
+  if ("byPair" in dailyRates) return dailyRates.byPair[pairId];
+  return "rates" in dailyRates ? dailyRates.rates : dailyRates;
+}
+
+function volumesOf(dailyRates: DailyRates | undefined): readonly number[] | undefined {
+  return dailyRates !== undefined && "volumes" in dailyRates ? dailyRates.volumes : undefined;
 }
 
 function itemDetails(
@@ -145,7 +162,7 @@ function itemDetails(
     pairs: [core.primary, core.secondary]
       .filter((pairId) => pairId !== item.id)
       .map((pairId) => {
-        const history = dailyHistory(firstDay, days, rate, ratesOfPair(dailyRates, pairId));
+        const history = dailyHistory(firstDay, days, rate, ratesOfPair(dailyRates, pairId), volumesOf(dailyRates));
         return { id: pairId, rate: history[0].rate, volumePrimaryValue: history[0].volumePrimaryValue, history };
       }),
     core,
@@ -217,7 +234,8 @@ type EconomyOptions = {
   firstDayByItem?: Record<string, string>;
   /**
    * Replaces the history of the items it names (by item id), the type's own and the core items alike, with these
-   * daily rates, oldest first, one day each from the item's first day; `byPair` gives each named pair its own rates.
+   * daily rates, oldest first, one day each from the item's first day; `byPair` gives each named pair its own rates,
+   * and `rates` with `volumes` also sets the item's daily volumes.
    */
   dailyRatesByItem?: Record<string, DailyRates>;
 };

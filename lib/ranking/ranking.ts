@@ -1,5 +1,5 @@
 import { BASE_CURRENCY_ITEMS, toBaseCurrency } from "@/lib/economy/conversion";
-import { type IsoDay, type LeagueDay, leagueDay, volume } from "@/lib/economy/types";
+import { type IsoDay, type LeagueDay, leagueDay, type Volume, volume } from "@/lib/economy/types";
 import type { Change, Rank, RankedRow, RankingAnswer, RankingQuery } from "@/lib/ranking/contract";
 import type { LeagueStore, PivotHistory } from "@/lib/store/league-store";
 
@@ -29,7 +29,9 @@ export async function readRanking(args: {
       if (converted.length === 0) {
         return { kind: "none-synced", league: leagues.rankBy, type: query.type };
       }
-      const rows = converted.map((item) => unrankedRow(inputs.dayZero, item));
+      const rows = converted
+        .map((item) => unrankedRow(inputs.dayZero, item, query.volumeFloor))
+        .filter((row) => query.lowVolume === "shown" || row.mark.kind === "normal");
       const byChange = rows.toSorted((a, b) => b.change - a.change);
       return {
         kind: "ranked",
@@ -47,19 +49,20 @@ function leagueDayOf(dayZero: IsoDay, day: IsoDay): LeagueDay {
   return leagueDay(Math.round((Date.parse(day) - Date.parse(dayZero)) / MS_PER_DAY));
 }
 
-function unrankedRow(dayZero: IsoDay, { itemId, name, points }: PivotHistory): RankedRow {
+function unrankedRow(dayZero: IsoDay, { itemId, name, points }: PivotHistory, volumeFloor: Volume): RankedRow {
   const first = points[0];
   const last = points[points.length - 1];
   if (first === undefined || last === undefined) throw new RangeError(`Item ${itemId} has no points`);
   const firstDay = leagueDayOf(dayZero, first.day);
+  const averageVolume = volume(points.reduce((sum, point) => sum + point.volume, 0) / points.length);
   return {
     item: { itemId, name },
     rank: 0 as Rank,
     change: (last.rate / first.rate - 1) as Change,
-    volume: volume(points.reduce((sum, point) => sum + point.volume, 0) / points.length),
+    volume: averageVolume,
     series: points.map((point) => ({ kind: "rate", day: leagueDayOf(dayZero, point.day), rate: point.rate })),
     start: firstDay === 0 ? { kind: "day-zero" } : { kind: "late", first: firstDay },
-    mark: { kind: "normal" },
+    mark: averageVolume < volumeFloor ? { kind: "low" } : { kind: "normal" },
     chips: [],
   };
 }
