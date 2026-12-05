@@ -19,6 +19,8 @@ const GATE_IDS = [
   "duplication",
 ] as const;
 
+export const GATE_IDS = ["node-version", "production-source-guard", "mutation-testing"] as const;
+
 export type GateId = (typeof GATE_IDS)[number];
 
 export const GATES: { readonly [K in GateId]: Gate<K> } = {
