@@ -12,6 +12,7 @@ import { gate as nodeVersion } from "./node-version.ts";
 import { gate as prTitle } from "./pr-title.ts";
 import { gate as productionSourceGuard } from "./production-source-guard.ts";
 import { gate as publicEnv } from "./public-env.ts";
+import { gate as rulesetDrift } from "./ruleset-drift.ts";
 import { gate as sast } from "./sast.ts";
 import { gate as secretScan } from "./secret-scan.ts";
 import { gate as typecheck } from "./typecheck.ts";
@@ -37,6 +38,7 @@ const GATE_IDS = [
   "secret-scan",
   "workflow-lint",
   "public-env",
+  "ruleset-drift",
 ] as const;
 
 export type GateId = (typeof GATE_IDS)[number];
@@ -60,6 +62,7 @@ export const GATES: { readonly [K in GateId]: Gate<K> } = {
   "secret-scan": secretScan,
   "workflow-lint": workflowLint,
   "public-env": publicEnv,
+  "ruleset-drift": rulesetDrift,
 };
 
 export function isGateId(value: string): value is GateId {

@@ -1,5 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import type { Io as GateIo } from "../gate.ts";
@@ -10,11 +9,11 @@ import {
 } from "../lib/github.ts";
 import { isRecord } from "../lib/json.ts";
 import { sameRuleset, sameSettings } from "./compare.ts";
-import { parseVersionedRuleset, type Ruleset } from "./model.ts";
 import {
-  parseRepositorySettings,
-  type RepositorySettings,
-} from "./settings.ts";
+  readVersionedRules,
+  type VersionedRuleset,
+  type VersionedSettings,
+} from "./versioned.ts";
 
 type Io = Pick<GateIo, "cwd" | "env" | "stdout" | "stderr">;
 
@@ -38,9 +37,6 @@ type ApplyOutcome =
     }
   | { readonly kind: "stopped"; readonly cause: string };
 
-type VersionedRuleset = { body: unknown; ruleset: Ruleset };
-type VersionedSettings = { body: unknown; settings: RepositorySettings };
-
 const DEFAULT_API_URL = "https://api.github.com";
 
 function causeOf(error: unknown): string {
@@ -61,40 +57,6 @@ function readTarget(env: Io["env"]): GithubTarget {
     apiUrl: apiUrl === undefined || apiUrl === "" ? DEFAULT_API_URL : apiUrl,
     token,
     repository,
-  };
-}
-
-function readJsonFile(path: string): unknown {
-  try {
-    return JSON.parse(readFileSync(path, "utf8"));
-  } catch (error) {
-    throw new Error(`${path}: ${causeOf(error)}`);
-  }
-}
-
-function readVersioned(root: string): {
-  rulesets: readonly VersionedRuleset[];
-  settings: VersionedSettings;
-} {
-  const directory = join(root, ".github", "rulesets");
-  const files = readdirSync(directory)
-    .filter((file) => file.endsWith(".json"))
-    .sort();
-  const rulesets = files.map((file) => {
-    const path = join(directory, file);
-    const body = readJsonFile(path);
-    const parsed = parseVersionedRuleset({ json: body });
-    if (parsed.kind === "invalid") throw new Error(`${path}: ${parsed.reason}`);
-    return { body, ruleset: parsed.value };
-  });
-  const settingsPath = join(root, ".github", "repository-settings.json");
-  const settingsBody = readJsonFile(settingsPath);
-  const settings = parseRepositorySettings({ json: settingsBody });
-  if (settings.kind === "invalid")
-    throw new Error(`${settingsPath}: ${settings.reason}`);
-  return {
-    rulesets,
-    settings: { body: settingsBody, settings: settings.value },
   };
 }
 
@@ -211,7 +173,7 @@ export async function main(
   let outcome: ApplyOutcome;
   try {
     const target = readTarget(io.env);
-    const { rulesets, settings } = readVersioned(cwd);
+    const { rulesets, settings } = await readVersionedRules({ root: cwd });
     outcome = await applyRules({ target, rulesets, settings });
   } catch (error) {
     outcome = { kind: "stopped", cause: causeOf(error) };

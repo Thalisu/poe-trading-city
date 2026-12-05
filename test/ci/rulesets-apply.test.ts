@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { expect, test } from "vitest";
 
+import { asGitHubAnswers } from "@/test/factories/github-ruleset";
 import { startFakeGitHub } from "@/test/helpers/fake-github";
 import { runRulesetsApply } from "@/test/helpers/gate-cli";
 import {
@@ -66,22 +67,6 @@ test("on a repository with no ruleset, rulesets:apply creates both rulesets and 
     ],
   );
 });
-
-const asGitHubAnswers = ({ id, body }: { id: number; body: unknown }) =>
-  Object.assign({}, body, {
-    id,
-    source: "acme/trading-city",
-    source_type: "Repository",
-    node_id: `RRS_${id}`,
-    _links: {
-      self: {
-        href: `https://api.github.com/repos/acme/trading-city/rulesets/${id}`,
-      },
-    },
-    created_at: "2026-01-01T00:00:00Z",
-    updated_at: "2026-01-01T00:00:00Z",
-    current_user_can_bypass: "always",
-  });
 
 test("on a repository already carrying the rulesets, rulesets:apply leaves what matches the versioned files unchanged and updates the ruleset that differs", async () => {
   const development = readJsonAtRoot(".github/rulesets/development.json");
