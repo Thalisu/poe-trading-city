@@ -1210,6 +1210,67 @@ select.select {
   transform: translateY(-50%);
 }
 
+.lane-gap {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+}
+
+.lane-gap::before {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  border-top: 1px dotted var(--ink-faint);
+}
+
+.lane-after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: repeating-linear-gradient(135deg, transparent 0 4px, var(--line-soft) 4px 5px);
+  border-radius: var(--radius-s);
+}
+
+.lane-note {
+  position: relative;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0 0.35rem;
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  color: var(--ink-muted);
+  font-size: 0.6875rem;
+  line-height: 1.25rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.lane-empty {
+  display: flex;
+  align-items: center;
+}
+
+.lane-empty::before {
+  height: 0;
+  border-top: 1px dashed var(--line);
+  background: none;
+}
+
+.lane-cap {
+  position: absolute;
+  top: 0;
+  margin-left: 0.5rem;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.lane-cap-before {
+  margin-left: 0;
+  transform: translateX(calc(-100% - 0.5rem));
+}
+
 .facts-scroll {
   overflow-x: auto;
 }

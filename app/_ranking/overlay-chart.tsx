@@ -1,7 +1,8 @@
 import type { CSSProperties } from "react";
 import type { BaseCurrency } from "@/lib/economy/conversion";
 import type { LeagueComparison } from "@/lib/ranking/contract";
-import { BASE_LABELS, formatRate } from "./format";
+import { BASE_LABELS, baseUnsyncedNote, formatRate } from "./format";
+import { reachLabel } from "./rank-chip";
 
 export type ChartScale = "index" | "rate";
 
@@ -124,7 +125,6 @@ export function OverlayChart(props: { leagues: readonly LeagueComparison[]; upTo
 
 function CoverageLanes(props: { leagues: readonly LeagueComparison[]; upTo: number; scale: ChartScale; base: BaseCurrency }) {
   const { leagues, upTo, scale, base } = props;
-  const x = (day: number) => `${(upTo === 0 ? 0 : day / upTo) * 100}%`;
   return (
     <ul className="lanes" aria-label="Coverage by League">
       {leagues.map((league, order) => (
@@ -133,21 +133,7 @@ function CoverageLanes(props: { leagues: readonly LeagueComparison[]; upTo: numb
             <span className={`lane-swatch series-${order % 6}`} aria-hidden="true" />
             {league.league}
           </span>
-          <span className="lane-track">
-            {league.kind === "traded"
-              ? runsOf(league).map((run) => {
-                  const first = run[0] ?? 0;
-                  const last = run.at(-1) ?? first;
-                  return (
-                    <span
-                      key={first}
-                      className={`lane-run series-${order % 6}`}
-                      style={{ left: x(first), width: `calc(${x(last)} - ${x(first)})` }}
-                    />
-                  );
-                })
-              : null}
-          </span>
+          <LaneTrack league={league} order={order % 6} upTo={upTo} base={base} />
           <LaneValue league={league} scale={scale} base={base} />
         </li>
       ))}
@@ -168,4 +154,65 @@ function LaneValue(props: { league: LeagueComparison; scale: ChartScale; base: B
       {text}
     </span>
   );
+}
+
+/**
+ * The days the League has the item, on the chart's axis: "no data" before a late item's first point, a gap where a day is
+ * missing, and an end at a short League's last day marked "day {last} of {N}". A League without the item reads "Not traded".
+ */
+function LaneTrack(props: { league: LeagueComparison; order: number; upTo: number; base: BaseCurrency }) {
+  const { league, order, upTo, base } = props;
+  const share = (day: number) => (upTo === 0 ? 0 : day / upTo);
+  const x = (day: number) => `${share(day) * 100}%`;
+  switch (league.kind) {
+    case "base-unsynced":
+      return (
+        <span className="lane-track lane-empty">
+          <span className="lane-note" title={baseUnsyncedNote(base, league.league)}>
+            {baseUnsyncedNote(base, league.league)}
+          </span>
+        </span>
+      );
+    case "not-traded":
+      return (
+        <span className="lane-track lane-empty">
+          <span className="lane-note">Not traded</span>
+        </span>
+      );
+    case "traded": {
+      const cap = reachLabel(league.reach);
+      const end = league.reach.kind === "capped" ? league.reach.last : upTo;
+      return (
+        <span className="lane-track">
+          {league.start.kind === "late" ? (
+            <span className="lane-gap" style={{ left: 0, width: x(league.start.first) }}>
+              <span className="lane-note">no data</span>
+            </span>
+          ) : null}
+          {runsOf(league).map((run) => {
+            const first = run[0] ?? 0;
+            const last = run.at(-1) ?? first;
+            return (
+              <span
+                key={first}
+                className={`lane-run series-${order}`}
+                style={{ left: x(first), width: `calc(${x(last)} - ${x(first)})` }}
+              />
+            );
+          })}
+          {cap === null ? null : (
+            <>
+              <span className="lane-after" style={{ left: x(end), right: 0 }} />
+              <span
+                className={share(end) > 0.6 ? "lane-note lane-cap lane-cap-before" : "lane-note lane-cap"}
+                style={{ left: x(end) }}
+              >
+                {cap}
+              </span>
+            </>
+          )}
+        </span>
+      );
+    }
+  }
 }
