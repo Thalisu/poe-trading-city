@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { EconomyType } from "@/lib/economy/realms";
 import type { IsoDay, ItemId, LeagueStanding, LeagueStart, Realm } from "@/lib/economy/types";
 
 /** One day of an item's history against the League's Core primary; `day` counts days from Day 0. */
@@ -18,6 +19,7 @@ export const oneRiserOneFaller = [daily([1, 1.2, 1.5, 2]), daily([1, 0.9, 0.7, 0
 
 export type ItemSeed = {
   readonly itemId: string;
+  readonly type: EconomyType;
   readonly listed: boolean;
   readonly historySynced: boolean;
   /** Empty for an item with no history rows stored. */
@@ -40,6 +42,7 @@ export type LeagueSeed = {
  * remove each other's rows; `listed` items are listed, the first `synced` of them have their history captured.
  * `dataChangedAt` defaults to null, a League with no history stored; `start` defaults to a Core pair not read yet.
  * `histories[i]` is the i-th listed item's history, stored only under a known `start`; items past its end have none.
+ * `types[i]` is the i-th listed item's type; items past its end, and the Core secondary, are Currency.
  * `itemPrefix` names the items `{itemPrefix}-{index}`, `item-{index}` by default.
  * `secondaryHistory` adds the Core secondary as one more listed, synced item with that history against the primary,
  * so the ranking can read the secondary as Base currency; the secondary then ranks among the items too.
@@ -52,6 +55,7 @@ export function leagueWithItems(args: {
   dataChangedAt?: Date;
   start?: LeagueStart;
   histories?: readonly (readonly HistoryDay[])[];
+  types?: readonly EconomyType[];
   itemPrefix?: string;
   secondaryHistory?: readonly HistoryDay[];
 }): LeagueSeed {
@@ -63,11 +67,12 @@ export function leagueWithItems(args: {
     items: [
       ...Array.from({ length: args.listed }, (_, index) => ({
         itemId: `${args.itemPrefix ?? "item"}-${index}`,
+        type: args.types?.[index] ?? "Currency",
         listed: true,
         historySynced: index < args.synced,
         history: args.histories?.[index] ?? [],
       })),
-      ...(args.secondaryHistory === undefined ? [] : [{ itemId: secondary, listed: true, historySynced: true, history: args.secondaryHistory }]),
+      ...(args.secondaryHistory === undefined ? [] : [{ itemId: secondary, type: "Currency" as const, listed: true, historySynced: true, history: args.secondaryHistory }]),
     ],
     dataChangedAt: args.dataChangedAt ?? null,
     start: args.start ?? { kind: "unread" },

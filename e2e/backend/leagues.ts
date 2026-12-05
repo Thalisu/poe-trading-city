@@ -3,12 +3,12 @@ import type { LeagueSeed } from "../data/league";
 
 /** Writes the League, its items and their history to the local database the `next dev` under test reads. */
 export async function insertLeague(seed: LeagueSeed): Promise<void> {
-  const items = seed.items.map(({ itemId, listed, historySynced }) => ({
+  const items = seed.items.map(({ itemId, type, listed, historySynced }) => ({
     realm: seed.realm,
     league: seed.name,
     item_id: itemId,
     details_id: itemId,
-    type: "Currency",
+    type,
     name: itemId,
     listed,
     history_synced_at: historySynced ? new Date() : null,

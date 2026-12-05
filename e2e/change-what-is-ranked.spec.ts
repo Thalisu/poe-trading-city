@@ -124,3 +124,36 @@ test("picking Chaos as Base currency recomputes every Change and sparkline in ch
   // item-2 falls in divine yet rises in chaos, so its line now ends at its highest rate.
   await expect.poll(() => ranking.sparklineEnd("Risers", "item-2")).toBeLessThan(0.5);
 });
+
+test("the PoE 1 Type select lists PoE 1's types, and picking Essence ranks every Essence item of the League and no Currency item", async ({
+  page,
+  seedLeague,
+}) => {
+  // A Day 0 older than every League the other flows seed, so it never takes over their fresh-visit default.
+  const league = await seedLeague(
+    leagueWithItems({
+      realm: "poe1",
+      standing: "current",
+      listed: 6,
+      synced: 6,
+      start: known("2095-09-01"),
+      // item-0 and item-1 are Currency, one rising and one falling; item-2 to item-5 are Essence, two rising and two falling.
+      types: ["Currency", "Currency", "Essence", "Essence", "Essence", "Essence"],
+      histories: [...oneRiserOneFaller, daily([1, 1.4, 1.8, 2]), daily([1, 1.1, 1.3, 1.5]), daily([1, 0.8, 0.6, 0.4]), daily([1, 0.95, 0.9, 0.8])],
+    }),
+  );
+  const ranking = new RankingPage(page);
+
+  await ranking.goto({ leagues: [league.name], rankBy: league.name });
+
+  for (const type of ["Currency", "Fragment", "Essence", "Divination Card"]) {
+    await expect(ranking.typeSelect.getByRole("option", { name: type, exact: true })).toBeAttached();
+  }
+  await expect(ranking.typeSelect.getByRole("option", { name: "Runes", exact: true })).toHaveCount(0);
+
+  await ranking.typeSelect.selectOption({ label: "Essence" });
+
+  // Full lists of rows, so neither table drops an Essence item nor keeps a Currency one.
+  await expect(ranking.rowHeaders("Risers")).toHaveText([/item-2/, /item-3/]);
+  await expect(ranking.rowHeaders("Fallers")).toHaveText([/item-4/, /item-5/]);
+});
