@@ -1,12 +1,14 @@
 import { gate as nodeVersion } from "./node-version.ts";
+import { gate as prTitle } from "./pr-title.ts";
 import type { Gate } from "./types.ts";
 
-export const GATE_IDS = ["node-version"] as const;
+export const GATE_IDS = ["node-version", "pr-title"] as const;
 
 export type GateId = (typeof GATE_IDS)[number];
 
 export const GATES: { readonly [K in GateId]: Gate<K> } = {
   "node-version": nodeVersion,
+  "pr-title": prTitle,
 };
 
 export function isGateId(value: string): value is GateId {

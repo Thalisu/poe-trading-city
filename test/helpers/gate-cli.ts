@@ -33,16 +33,32 @@ export const plantTree = (files: Record<string, string>): string => {
 
 const nonEmptyLines = (text: string) => text.split(/\r?\n/).filter((line) => line.trim() !== "");
 
+const withoutGithubVariables = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => {
+  const kept = { ...env };
+  for (const name of Object.keys(kept)) if (name.startsWith("GITHUB_")) delete kept[name];
+  return kept;
+};
+
 /**
  * Runs `pnpm gate <id> --cwd <tree>` from the repository root, the way the maintainer and CI run a gate.
  * `lines` holds the gate's own report (the child's stdout), so its last line is the gate's verdict; `stderr` holds
  * the rest, including pnpm's script banner and its `ELIFECYCLE` trailer on a non-zero exit. Both drop empty lines.
+ * Every `GITHUB_`-prefixed variable is dropped from the inherited environment, so a run inside a CI job never reads
+ * that job's own event; `env` is laid over what remains.
  */
-export const runGateCli = ({ id, tree }: { id: string; tree: string }): Promise<GateRun> =>
+export const runGateCli = ({
+  id,
+  tree,
+  env = {},
+}: {
+  id: string;
+  tree: string;
+  env?: Readonly<Record<string, string>>;
+}): Promise<GateRun> =>
   new Promise((resolve, reject) => {
     const child = spawn("pnpm", ["gate", id, "--cwd", tree], {
       cwd: atRepositoryRoot(""),
-      env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1" },
+      env: { ...withoutGithubVariables(process.env), ...env, FORCE_COLOR: "0", NO_COLOR: "1" },
     });
     let stdout = "";
     let stderr = "";
