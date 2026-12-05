@@ -44,9 +44,21 @@ function readGreenRun(run: unknown): GreenRun | null {
   return { id: run.id, url: run.html_url };
 }
 
-function readSummaryArtifact(answer: unknown): SummaryArtifact | null {
-  if (!isRecord(answer) || !Array.isArray(answer.artifacts)) return null;
-  for (const artifact of answer.artifacts as unknown[]) {
+function readList(input: {
+  readonly answer: unknown;
+  readonly field: string;
+  readonly request: string;
+}): readonly unknown[] {
+  const { answer, field, request } = input;
+  const list = isRecord(answer) ? answer[field] : undefined;
+  if (!Array.isArray(list)) {
+    throw new Error(`GitHub API GET ${request} answered no \`${field}\` list`);
+  }
+  return list;
+}
+
+function readSummaryArtifact(artifacts: readonly unknown[]): SummaryArtifact | null {
+  for (const artifact of artifacts) {
     if (
       isRecord(artifact) &&
       artifact.name === SUMMARY_ARTIFACT &&
@@ -84,7 +96,11 @@ export async function readFloor(input: { env: GateContext["env"] }): Promise<Flo
     path: `/actions/workflows/${workflowFile}/runs`,
     query: { branch: BASE_BRANCH, event: "push", status: "success", per_page: "100" },
   });
-  const runs = isRecord(answer) && Array.isArray(answer.workflow_runs) ? answer.workflow_runs : [];
+  const runs = readList({
+    answer,
+    field: "workflow_runs",
+    request: `/actions/workflows/${workflowFile}/runs`,
+  });
   for (const candidate of newestFirst(runs)) {
     const run = readGreenRun(candidate);
     if (run === null) continue;
@@ -93,7 +109,13 @@ export async function readFloor(input: { env: GateContext["env"] }): Promise<Flo
       path: `/actions/runs/${run.id}/artifacts`,
       query: { per_page: "100" },
     });
-    const artifact = readSummaryArtifact(artifacts);
+    const artifact = readSummaryArtifact(
+      readList({
+        answer: artifacts,
+        field: "artifacts",
+        request: `/actions/runs/${run.id}/artifacts`,
+      }),
+    );
     if (artifact === null) continue;
     const text = await githubArchiveEntry({
       target,

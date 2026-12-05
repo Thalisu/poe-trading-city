@@ -398,3 +398,67 @@ test.each(unreadableAnswers)(
   },
   60_000,
 );
+
+const answersMissingTheirList: readonly {
+  answer: string;
+  path: string;
+  json: unknown;
+  missingList: "workflow_runs" | "artifacts";
+}[] = [
+  {
+    answer: "a runs listing with no workflow_runs",
+    path: "/repos/acme/trading-city/actions/workflows/ci.yml/runs",
+    json: { total_count: 0 },
+    missingList: "workflow_runs",
+  },
+  {
+    answer: "a runs listing whose workflow_runs is not an array",
+    path: "/repos/acme/trading-city/actions/workflows/ci.yml/runs",
+    json: { total_count: 0, workflow_runs: {} },
+    missingList: "workflow_runs",
+  },
+  {
+    answer: "a green run's artifacts listing with no artifacts",
+    path: "/repos/acme/trading-city/actions/runs/4242/artifacts",
+    json: { total_count: 1 },
+    missingList: "artifacts",
+  },
+];
+
+test.each(answersMissingTheirList)(
+  "ends on COULD NOT RUN naming the missing list on $answer, never reading it as no green run",
+  async ({ path, json, missingList }) => {
+    const github = await startFakeGitHubWithRuns(
+      [
+        {
+          id: 4242,
+          event: "push",
+          headBranch: "development",
+          conclusion: "success",
+          artifact: { summary: coverageSummary() },
+        },
+      ],
+      { answers: { [`GET ${path}`]: { json } } },
+    );
+    const tree = plantTree({ "coverage/coverage-summary.json": coverageSummary() });
+
+    const { code, lines } = await runGateCli({ id: "coverage", tree, env: github.env });
+
+    expect({
+      failed: code !== 0,
+      verdict: lines.at(-1),
+      passingLines: lines.filter(
+        (line) =>
+          line.includes("Coverage gate PASSED") ||
+          line.includes("no green run on the base branch to ratchet against"),
+      ),
+    }).toEqual({
+      failed: true,
+      verdict: expect.stringMatching(
+        new RegExp(`^Coverage gate COULD NOT RUN: (?=.*\\b${missingList}\\b)`),
+      ),
+      passingLines: [],
+    });
+  },
+  60_000,
+);
