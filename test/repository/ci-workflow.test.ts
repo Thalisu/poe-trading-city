@@ -156,3 +156,15 @@ test("runs the pr-title gate only on pull requests into development, so a Releas
     "github.event_name == 'pull_request' && github.base_ref == 'development'",
   );
 });
+
+test("never skips a job on a title edit, so a newer run cancelling the old one cannot show a red required check as skipped", () => {
+  const jobs = readWorkflow("ci.yml").jobs ?? {};
+  const readsActivityType = (condition: string) =>
+    /\bgithub\.event\.action\b|\bedited\b/.test(condition);
+
+  expect(
+    Object.entries(jobs).flatMap(([id, job]) =>
+      job.if !== undefined && readsActivityType(job.if) ? [id] : [],
+    ),
+  ).toEqual([]);
+});
