@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useOptimistic, useTransition, type MouseEvent } from "react";
+import { useOptimistic, useTransition, type KeyboardEvent, type MouseEvent } from "react";
 import type { ItemId } from "@/lib/economy/types";
 import type { LeagueReach, RankedRow } from "@/lib/ranking/contract";
 import { selectionHref, type RankingSelection } from "@/lib/ranking/selection";
@@ -46,6 +46,25 @@ export function RankingWorkspace(props: {
     select(item);
   };
 
+  /** Up and Down walk the visible rows in reading order, Risers then Fallers, and stop at either end; Enter or Space opens the focused row. */
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const item = rowItem(event.target);
+    if (item === undefined) return;
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      if (item !== open) select(item);
+      return;
+    }
+    const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+    if (step === 0) return;
+    event.preventDefault();
+    const rows = [...event.currentTarget.querySelectorAll<HTMLElement>("tr[data-item]")];
+    const next = rows[rows.findIndex((row) => row.dataset.item === item) + step];
+    if (next === undefined) return;
+    next.focus();
+    select(next.dataset.item as ItemId);
+  };
+
   const table = (name: "risers" | "fallers", rows: readonly RankedRow[]) => (
     <RankingTable
       table={name}
@@ -61,7 +80,7 @@ export function RankingWorkspace(props: {
 
   return (
     <div className={open === undefined ? "workspace" : "workspace workspace-open"}>
-      <div className="tables" id="ranking-tables" role="tabpanel" aria-labelledby="rank-by-active" onClick={onClick}>
+      <div className="tables" id="ranking-tables" role="tabpanel" aria-labelledby="rank-by-active" onClick={onClick} onKeyDown={onKeyDown}>
         {table("risers", risers)}
         {table("fallers", fallers)}
       </div>
