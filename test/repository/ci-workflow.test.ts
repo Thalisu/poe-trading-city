@@ -2,6 +2,7 @@
 import { expect, test } from "vitest";
 
 import {
+  readLocalAction,
   readWorkflow,
   type Workflow,
   type WorkflowStep,
