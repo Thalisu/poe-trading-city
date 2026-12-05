@@ -16,6 +16,7 @@ import {
   plantEventPayload,
   pullRequestEvent,
 } from "@/test/helpers/github-event";
+import { atRepositoryRoot } from "@/test/helpers/repository-root";
 import { scratchDir } from "@/test/helpers/scratch-dir";
 
 /**
