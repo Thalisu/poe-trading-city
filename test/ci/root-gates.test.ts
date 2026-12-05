@@ -2,7 +2,7 @@
 import { expect, test } from "vitest";
 
 import { runGateCli } from "@/test/helpers/gate-cli";
-import { atRepositoryRoot } from "@/test/helpers/repository-root";
+import { repositoryWorkTree } from "@/test/helpers/repository-root";
 
 test.each([
   { id: "format", title: "Format" },
@@ -20,7 +20,7 @@ test.each([
   async ({ id, title }) => {
     const { code, lines } = await runGateCli({
       id,
-      tree: atRepositoryRoot(""),
+      tree: repositoryWorkTree(),
     });
 
     expect({ code, lastLine: lines.at(-1) }).toEqual({
