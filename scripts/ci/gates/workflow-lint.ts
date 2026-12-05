@@ -1,5 +1,8 @@
+import { join } from "node:path";
 import { isRecord, parseJson } from "../lib/json.ts";
 import type { Gate, Violation } from "./types.ts";
+
+const ZIZMOR_CONFIG = join(import.meta.dirname, "workflow-lint.zizmor.yml");
 
 const PATTERNS = [
   ".github/workflows/*.yml",
@@ -79,7 +82,15 @@ export const gate: Gate<"workflow-lint", "zizmor"> = {
 
     const { code, stdout, stderr } = await ctx.exec({
       tool: "zizmor",
-      args: ["--offline", "--no-exit-codes", "--format", "json", ...targets],
+      args: [
+        "--offline",
+        "--no-exit-codes",
+        "--format",
+        "json",
+        "--config",
+        ZIZMOR_CONFIG,
+        ...targets,
+      ],
     });
     if (code !== 0) {
       throw new Error(`zizmor exited with code ${code}: ${stderr.trim()}`);
