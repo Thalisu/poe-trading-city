@@ -1,9 +1,12 @@
 import { matchesGlob } from "node:path";
 
+import type { ReviewedFile } from "./diff.ts";
+
 /** Reviewer ids in run order. */
 const REVIEWER_IDS = [
   "deploy-readiness",
   "testing-policy",
+  "split-responsibility",
   "sync-resumability",
 ] as const;
 export type ReviewerId = (typeof REVIEWER_IDS)[number];
@@ -13,7 +16,8 @@ export type ReviewerScope =
   | {
       readonly kind: "mandatory-paths";
       readonly paths: readonly [string, ...string[]];
-    };
+    }
+  | { readonly kind: "file-grows-past"; readonly lines: number };
 
 export type Reviewer = {
   readonly id: ReviewerId;
@@ -49,6 +53,11 @@ const REVIEWERS: { readonly [Id in ReviewerId]: Omit<Reviewer, "id"> } = {
       ],
     },
   },
+  "split-responsibility": {
+    prompt: "scripts/ci/ai-review/reviewers/split-responsibility.md",
+    references: [],
+    scope: { kind: "file-grows-past", lines: 400 },
+  },
   "sync-resumability": {
     prompt: "scripts/ci/ai-review/reviewers/sync-resumability.md",
     references: [],
@@ -65,14 +74,21 @@ function matches(path: string, pattern: string): boolean {
 
 function meetsScope(
   scope: ReviewerScope,
-  changedFiles: readonly string[],
+  changed: readonly ReviewedFile[],
 ): boolean {
   switch (scope.kind) {
     case "every-pull-request":
       return true;
     case "mandatory-paths":
-      return changedFiles.some((file) =>
-        scope.paths.some((pattern) => matches(file, pattern)),
+      return changed.some((file) =>
+        scope.paths.some((pattern) => matches(file.path, pattern)),
+      );
+    case "file-grows-past":
+      return changed.some(
+        ({ lines }) =>
+          lines.kind === "text" &&
+          lines.atHead > lines.atBase &&
+          lines.atHead > scope.lines,
       );
     default: {
       const _exhaustive: never = scope;
@@ -81,11 +97,11 @@ function meetsScope(
   }
 }
 
-/** Returns, in run order, every reviewer whose scope the change to `changedFiles` meets: every-pull-request reviewers always, mandatory-paths reviewers when a changed path matches one of their patterns. */
+/** Returns, in REVIEWER_IDS order, every reviewer whose scope the change meets: every-pull-request always; mandatory-paths when a changed path matches one of its paths; file-grows-past when a text file has more lines at head than at base and more than `lines` at head. */
 export function reviewersFor(
-  changedFiles: readonly string[],
+  changed: readonly ReviewedFile[],
 ): readonly Reviewer[] {
   return REVIEWER_IDS.filter((id) =>
-    meetsScope(REVIEWERS[id].scope, changedFiles),
+    meetsScope(REVIEWERS[id].scope, changed),
   ).map((id) => ({ id, ...REVIEWERS[id] }));
 }

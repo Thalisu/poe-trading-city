@@ -564,3 +564,56 @@ test.each([
   },
   60_000,
 );
+
+const sourceOfLines = (count: number) =>
+  Array.from(
+    { length: count },
+    (_, index) => `export const entry${index + 1} = ${index + 1};\n`,
+  ).join("");
+
+test("pnpm gate ai-review asks the split-responsibility reviewer, handing it the diff, on a diff that grows a touched file from 390 to 410 lines", async () => {
+  vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", undefined);
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  const claude = plantFakeClaude({ answer: reviewerResult("No findings.") });
+  const tree = plantTree({ "lib/ledger.ts": sourceOfLines(390) });
+  const { base, head } = commitOnTop(tree, {
+    "lib/ledger.ts": sourceOfLines(410),
+  });
+
+  const { code, lines } = await runGateCli({
+    id: "ai-review",
+    tree,
+    env: {
+      PATH: claude.path,
+      CLAUDE_CODE_OAUTH_TOKEN: "fixture-oauth-token",
+      GITHUB_EVENT_PATH: plantEventPayload({
+        pull_request: { number: 7, base: { sha: base }, head: { sha: head } },
+      }),
+      RUNNER_TEMP: scratchDir("runner-temp-"),
+    },
+  });
+
+  const [deployReadiness = "", splitResponsibility = ""] =
+    claude.receivedStdins();
+  expect({
+    code,
+    lastLine: lines.at(-1),
+    reviewersAsked: claude.receivedStdins().length,
+    deployReadinessFirst: /supabase migration/i.test(deployReadiness),
+    secondIsAnotherReviewer:
+      splitResponsibility.trim() !== "" &&
+      !/supabase migration/i.test(splitResponsibility),
+    diffHandedOver:
+      splitResponsibility.includes("diff --git") &&
+      splitResponsibility.includes("export const entry410 = 410;"),
+  }).toEqual({
+    code: 0,
+    lastLine: "AI review gate PASSED",
+    reviewersAsked: 2,
+    deployReadinessFirst: true,
+    secondIsAnotherReviewer: true,
+    diffHandedOver: true,
+  });
+}, 60_000);
