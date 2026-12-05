@@ -170,16 +170,18 @@ export function judgeDrift({
     sides.kind === "pull-request" && sides.base.kind === "versioned"
       ? sides.base
       : undefined;
-  const rules = base?.rules ?? sides.checkout;
-  const [first, ...rest] = driftsOf({ live, rules }).map(violationOf);
-  if (first === undefined)
+  const baseDrifts =
+    base === undefined ? undefined : driftsOf({ live, rules: base.rules });
+  if (base !== undefined && baseDrifts?.length === 0)
     return {
       kind: "clean",
-      warnings:
-        base === undefined
-          ? []
-          : [`GitHub matches the base's files (${base.ref})`],
+      warnings: [`GitHub matches the base's files (${base.ref})`],
     };
+  const checkoutDrifts = driftsOf({ live, rules: sides.checkout });
+  if (sides.kind === "pull-request" && checkoutDrifts.length === 0)
+    return { kind: "clean", warnings: ["GitHub matches the head's files"] };
+  const [first, ...rest] = (baseDrifts ?? checkoutDrifts).map(violationOf);
+  if (first === undefined) return { kind: "clean", warnings: [] };
   return { kind: "violations", violations: [first, ...rest], warnings: [] };
 }
 

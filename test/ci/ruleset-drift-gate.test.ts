@@ -261,3 +261,21 @@ test("on a pull request that edits a rule, passes while GitHub still matches the
     ],
   });
 });
+
+test("on a pull request whose base still holds the old files, passes when GitHub matches the head's versioned files", async () => {
+  const development = readJsonAtRoot(".github/rulesets/development.json");
+  const editedDevelopment = withRuleParameters(development, "pull_request", {
+    required_approving_review_count: 1,
+  });
+
+  const run = await runDriftGate({
+    development: editedDevelopment,
+    githubDevelopment: editedDevelopment,
+    baseDevelopment: development,
+  });
+
+  expect({ code: run.code, lastLines: run.lines.slice(-2) }).toEqual({
+    code: 0,
+    lastLines: ["GitHub matches the head's files", "Ruleset drift gate PASSED"],
+  });
+});
