@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { parse } from "yaml";
 
 import { atRepositoryRoot } from "@/test/helpers/repository-root";
@@ -24,3 +24,9 @@ export const readWorkflow = (fileName: string): Workflow =>
   parse(
     readFileSync(atRepositoryRoot(`.github/workflows/${fileName}`), "utf8"),
   );
+
+/** Lists the workflow file names under `.github/workflows/`, so a test covers every workflow without naming them. */
+export const listWorkflowFiles = (): string[] =>
+  readdirSync(atRepositoryRoot(".github/workflows"))
+    .filter((name) => /\.ya?ml$/.test(name))
+    .sort();
