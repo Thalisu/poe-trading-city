@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { parse } from "yaml";
 
 import { atRepositoryRoot } from "@/test/helpers/repository-root";
@@ -36,6 +36,17 @@ export const readWorkflow = (fileName: string): Workflow =>
   parse(
     readFileSync(atRepositoryRoot(`.github/workflows/${fileName}`), "utf8"),
   );
+
+export type CompositeAction = {
+  runs?: { using?: string; steps?: WorkflowStep[] };
+};
+
+/** Parses a local action's `action.yml` under `.github/actions/<name>/`, or returns `undefined` when the action does not exist. */
+export const readLocalAction = (name: string): CompositeAction | undefined => {
+  const path = atRepositoryRoot(`.github/actions/${name}/action.yml`);
+
+  return existsSync(path) ? parse(readFileSync(path, "utf8")) : undefined;
+};
 
 /** Lists the workflow file names under `.github/workflows/`, so a test covers every workflow without naming them. */
 export const listWorkflowFiles = (): string[] =>

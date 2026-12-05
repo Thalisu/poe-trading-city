@@ -22,12 +22,15 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/security-tools
       - run: pnpm test
 
   static-gates:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
@@ -35,6 +38,7 @@ jobs:
           cache: pnpm
       - id: install
         run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/security-tools
       - name: node-version
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm gate node-version
@@ -53,6 +57,21 @@ jobs:
       - name: duplication
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm gate duplication
+      - name: sast
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm gate sast
+      - name: dependency-audit
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm gate dependency-audit
+      - name: secret-scan
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm gate secret-scan
+      - name: workflow-lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm gate workflow-lint
+      - name: public-env
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm gate public-env
 
   pr-title:
     if: github.event_name == 'pull_request' && github.base_ref == 'development'
