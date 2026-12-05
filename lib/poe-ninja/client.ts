@@ -57,11 +57,20 @@ function isRetryable(status: number): boolean {
   return status === 429 || status >= 500;
 }
 
+function retryAfterMs(header: string | null, attemptStartedAt: number): number | undefined {
+  const value = header?.trim();
+  if (!value) return undefined;
+  if (/^\d+$/.test(value)) return Number(value) * 1000;
+  const date = Date.parse(value);
+  return Number.isNaN(date) ? undefined : Math.max(0, date - attemptStartedAt);
+}
+
 /**
  * Every request of one client goes through a single serial queue: a request starts once the previous
  * one has answered and at least `REQUEST_INTERVAL_MS` after the previous one started. A 429 or 5xx
  * answer is retried on the same turn of the queue after waits that start at `BACKOFF.initialDelayMs`
- * and double each time; the wait replaces the pacing gap. It throws an `exhausted` `PoeNinjaError`
+ * and double each time, or at the wait a `Retry-After` header names (delta-seconds or HTTP-date) when the
+ * answer carries a valid one; the wait replaces the pacing gap. It throws an `exhausted` `PoeNinjaError`
  * after `BACKOFF.maxAttempts` attempts or once a wait would exceed `BACKOFF.maxDelayMs`.
  */
 export function createPoeNinjaClient(deps: { fetch: Fetch; clock: Clock }): PoeNinjaClient {
@@ -88,7 +97,9 @@ export function createPoeNinjaClient(deps: { fetch: Fetch; clock: Clock }): PoeN
       if (!isRetryable(response.status)) {
         throw new PoeNinjaError({ kind: "http", url: url.toString(), status: response.status });
       }
-      gapMs = BACKOFF.initialDelayMs * 2 ** (attempt - 1);
+      gapMs =
+        retryAfterMs(response.headers.get("Retry-After"), lastStartedAt) ??
+        BACKOFF.initialDelayMs * 2 ** (attempt - 1);
       if (attempt >= BACKOFF.maxAttempts || gapMs > BACKOFF.maxDelayMs) {
         throw new PoeNinjaError({ kind: "exhausted", url: url.toString(), status: response.status, attempts: attempt });
       }

@@ -479,3 +479,61 @@ test("a request poe.ninja answers 429 or 5xx is retried after waits that start a
     expect(shortWaits, `waits after ${status}: ${waits.join(", ")}`).toEqual([]);
   }
 });
+
+const retryAfterStart = Date.parse("2026-12-05T12:00:00Z");
+
+test.each([
+  { form: "delta-seconds", status: 429, retryAfter: "30", earliestRetry: (failedAt: number) => failedAt + 30_000 },
+  {
+    form: "HTTP-date",
+    status: 503,
+    retryAfter: new Date(retryAfterStart + 45_000).toUTCString(),
+    earliestRetry: () => retryAfterStart + 45_000,
+  },
+])(
+  "a $status answer whose Retry-After names a wait as $form is retried no earlier than that wait, and the retried answer is stored",
+  async ({ status, retryAfter, earliestRetry }) => {
+    const realm: Realm = "poe1";
+    const economy = leagueEconomy(realm, REALM_TYPES[realm]);
+    const scenario: PoeNinjaScenario = {
+      [realm]: {
+        indexState: {
+          economyLeagues: [indexStateLeague(realm, "Covens")],
+          oldEconomyLeagues: [],
+          buildLeagues: [],
+        },
+        economies: { Covens: economy },
+      },
+    };
+    const interruption: Interruption = {
+      matches: (url) => url.pathname === `/${realm}/api/data/index-state`,
+      status,
+      headers: { "retry-after": retryAfter },
+      times: 1,
+    };
+    const clock = fakeClock(retryAfterStart);
+    const poeNinja = fakePoeNinjaFetch({ scenario, clock, interruptions: [interruption] });
+    const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+
+    try {
+      await syncRealms({ realms: [realm], fetch: poeNinja.fetch, clock, store });
+    } finally {
+      await store.close();
+    }
+
+    const attempts = poeNinja.requests.filter(({ url }) => interruption.matches(new URL(url)));
+    expect(attempts, `attempts of the URL answered ${status}`).toHaveLength(2);
+    expect(attempts[1].startedAt, `retry start after Retry-After: ${retryAfter}`).toBeGreaterThanOrEqual(
+      earliestRetry(attempts[0].startedAt),
+    );
+
+    const stored = await localDatabase()<HistoryRow[]>`
+      select item_id as "itemId", pair, day::text as day, rate, volume
+      from item_history
+      where realm = ${realm} and league = 'Covens'
+    `;
+    const expected = servedHistory(economy, REALM_TYPES[realm]);
+    expect(expected.length).toBeGreaterThan(0);
+    expect([...stored].sort(byKey)).toEqual(expected.sort(byKey));
+  },
+);
