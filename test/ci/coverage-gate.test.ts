@@ -33,6 +33,45 @@ const coverageMetricNames: readonly CoverageMetricName[] = [
   "branches",
 ];
 
+const startFakeGitHubWithGreenFloor = (floorSummary: string) => {
+  const floorArchive = zipSync({ "coverage-summary.json": strToU8(floorSummary) });
+  return startFakeGitHub({
+    repository: "acme/trading-city",
+    workflowFile: "ci.yml",
+    routes: (url) => ({
+      "GET /repos/acme/trading-city/actions/workflows/ci.yml/runs": {
+        json: {
+          total_count: 1,
+          workflow_runs: [
+            {
+              id: 4242,
+              event: "push",
+              head_branch: "development",
+              status: "completed",
+              conclusion: "success",
+              html_url: "https://github.com/acme/trading-city/actions/runs/4242",
+            },
+          ],
+        },
+      },
+      "GET /repos/acme/trading-city/actions/runs/4242/artifacts": {
+        json: {
+          total_count: 1,
+          artifacts: [
+            {
+              id: 9001,
+              name: "coverage-summary",
+              expired: false,
+              archive_download_url: `${url}/repos/acme/trading-city/actions/artifacts/9001/zip`,
+            },
+          ],
+        },
+      },
+      "GET /repos/acme/trading-city/actions/artifacts/9001/zip": { bytes: floorArchive },
+    }),
+  });
+};
+
 const mentionsPercentage = (line: string, pct: string) =>
   new RegExp(
     `(?<![\\d.])${pct.replace(".", "\\.")}${pct.includes(".") ? "0*" : "(?:\\.0+)?"}(?![\\d])`,
@@ -65,44 +104,9 @@ test(
 test(
   "fails naming the floor and the value of each metric that dropped below the last green development run, and only those",
   async () => {
-    const floorArchive = zipSync({
-      "coverage-summary.json": strToU8(coverageSummary({ lines: 185, branches: 48, functions: 32 })),
-    });
-    const github = await startFakeGitHub({
-      repository: "acme/trading-city",
-      workflowFile: "ci.yml",
-      routes: (url) => ({
-        "GET /repos/acme/trading-city/actions/workflows/ci.yml/runs": {
-          json: {
-            total_count: 1,
-            workflow_runs: [
-              {
-                id: 4242,
-                event: "push",
-                head_branch: "development",
-                status: "completed",
-                conclusion: "success",
-                html_url: "https://github.com/acme/trading-city/actions/runs/4242",
-              },
-            ],
-          },
-        },
-        "GET /repos/acme/trading-city/actions/runs/4242/artifacts": {
-          json: {
-            total_count: 1,
-            artifacts: [
-              {
-                id: 9001,
-                name: "coverage-summary",
-                expired: false,
-                archive_download_url: `${url}/repos/acme/trading-city/actions/artifacts/9001/zip`,
-              },
-            ],
-          },
-        },
-        "GET /repos/acme/trading-city/actions/artifacts/9001/zip": { bytes: floorArchive },
-      }),
-    });
+    const github = await startFakeGitHubWithGreenFloor(
+      coverageSummary({ lines: 185, branches: 48, functions: 32 }),
+    );
     const tree = plantTree({ "coverage/coverage-summary.json": coverageSummary() });
 
     const { code, lines } = await runGateCli({ id: "coverage", tree, env: github.env });
@@ -130,6 +134,33 @@ test(
       verdict: expect.stringMatching(/^Coverage gate FAILED/),
       namedMetrics: ["lines", "branches"],
       dropsReadable: { lines: true, branches: true },
+    });
+  },
+  60_000,
+);
+
+test(
+  "passes against the last green development run when every metric holds at or above its floor, an equal metric included",
+  async () => {
+    const github = await startFakeGitHubWithGreenFloor(
+      coverageSummary({ lines: 180, statements: 185, functions: 30, branches: 40 }),
+    );
+    const tree = plantTree({ "coverage/coverage-summary.json": coverageSummary() });
+
+    const { code, lines } = await runGateCli({ id: "coverage", tree, env: github.env });
+
+    expect({
+      code,
+      verdict: lines.at(-1),
+      noFloorLines: lines.filter((line) =>
+        line.includes("no green run on the base branch to ratchet against"),
+      ),
+      errorLines: lines.filter((line) => line.startsWith("::error")),
+    }).toEqual({
+      code: 0,
+      verdict: "Coverage gate PASSED",
+      noFloorLines: [],
+      errorLines: [],
     });
   },
   60_000,
