@@ -2,6 +2,8 @@ import type { Locator, Page } from "@playwright/test";
 
 export type RankingTableTitle = "Risers" | "Fallers";
 
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 /** The ranking screen at `/`, reached by role only, so the pages `cacheComponents` keeps hidden stay out of reach. */
 export class RankingPage {
   readonly controls: Locator;
@@ -64,7 +66,57 @@ export class RankingPage {
    * to the tab, and anchored there, so a "Hardcore {league}" twin's tab never matches.
    */
   rankByTab(league: string): Locator {
-    return this.rankByTabs.getByRole("tab", { name: new RegExp(`^${league.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) });
+    return this.rankByTabs.getByRole("tab", { name: new RegExp(`^${escapeRegExp(league)}`) });
+  }
+
+  /** The column holding the Risers and Fallers tables, the tab panel of the active "Rank by" tab. */
+  tablesColumn(): Locator {
+    return this.page.getByRole("tabpanel");
+  }
+
+  /** The overview panel comparing the item named `item`, once its comparison has loaded; it is labelled by the item's name. */
+  overview(item: string): Locator {
+    return this.page.getByRole("complementary", { name: item, exact: true });
+  }
+
+  /** The radio of `option`, "Index" or "Rate", in the "Chart scale" choice of `item`'s overview. */
+  chartScale(item: string, option: "Index" | "Rate"): Locator {
+    return this.overview(item).getByRole("group", { name: "Chart scale", exact: true }).getByRole("radio", { name: option, exact: true });
+  }
+
+  /** The button closing `item`'s overview; it draws a × with no text, so it is reached by its accessible name. */
+  overviewCloseButton(item: string): Locator {
+    return this.overview(item).getByRole("button", { name: "Close the overview", exact: true });
+  }
+
+  /** The overlay chart of `item`'s overview. */
+  overviewChart(item: string): Locator {
+    return this.overview(item).getByRole("figure");
+  }
+
+  /** The lines of `item`'s overlay chart, one per League where it is traded; the chart's SVG is hidden from assistive technology, so they are reached by class. */
+  chartLines(item: string): Locator {
+    return this.overviewChart(item).locator("svg path.chart-line");
+  }
+
+  /** The coverage lanes under `item`'s overlay chart, one per selected League. */
+  coverageLanes(item: string): Locator {
+    return this.overview(item).getByRole("list", { name: "Coverage by League", exact: true }).getByRole("listitem");
+  }
+
+  /** The coverage lane of `league` in `item`'s overview; each lane starts with its League's name. */
+  coverageLane(item: string, league: string): Locator {
+    return this.coverageLanes(item).filter({ hasText: new RegExp(`^${escapeRegExp(league)}`) });
+  }
+
+  /** The facts table of `item`'s overview, one row per selected League. */
+  factsTable(item: string): Locator {
+    return this.overview(item).getByRole("table", { name: "Facts by League", exact: true });
+  }
+
+  /** The League row headers of `item`'s facts table, one per selected League. */
+  factsLeagues(item: string): Locator {
+    return this.factsTable(item).getByRole("rowheader");
   }
 
   table(title: RankingTableTitle): Locator {
