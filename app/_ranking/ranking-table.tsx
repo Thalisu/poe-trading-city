@@ -1,7 +1,7 @@
 import type { BaseCurrency } from "@/lib/economy/conversion";
 import type { LeagueName } from "@/lib/economy/types";
 import type { LeagueReach, RankedRow, Table } from "@/lib/ranking/contract";
-import { formatChange, formatVolume } from "./format";
+import { BASE_LABELS, formatChange, formatVolume } from "./format";
 import { ItemIcon } from "./item-icon";
 import { RankChip } from "./rank-chip";
 import { Sparkline } from "./sparkline";
@@ -37,13 +37,13 @@ export function RankingTable(props: {
               <th scope="col" className="col-item">
                 Item
               </th>
-              <th scope="col" className="col-change" title={`Rate on day ${upTo} over the item's first rate in the Window, minus one`}>
+              <th scope="col" className="col-change" title={`Rate in ${BASE_LABELS[base]} on day ${upTo} over the item's first rate in the Window, minus one`}>
                 Change
               </th>
               <th scope="col" className="col-volume" title="Average daily volume over the Window">
                 Volume
               </th>
-              <th scope="col" className="col-spark">
+              <th scope="col" className="col-spark" title={`Daily rate in ${BASE_LABELS[base]} from Day 0 to League day ${upTo}`}>
                 Day 0–{upTo}
               </th>
               {others.map((league) => (

@@ -18,6 +18,7 @@ export function ControlsBar(props: { selection: RankingSelection }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [realm, setRealm] = useOptimistic(selection.query.realm);
+  const [base, setBase] = useOptimistic(selection.query.base);
 
   const visit = (href: string, optimistic?: () => void) => {
     startTransition(() => {
@@ -51,8 +52,10 @@ export function ControlsBar(props: { selection: RankingSelection }) {
         legend="Base currency"
         name="base"
         options={(["divine", "chaos", "exalted"] as const).map((base) => ({ value: base, label: BASE_LABELS[base] }))}
-        value={search.base}
-        onChange={(base: BaseCurrency) => go({ ...search, base })}
+        value={base}
+        onChange={(next: BaseCurrency) =>
+          visit(selectionHref({ selection, change: { kind: "base", base: next } }), () => setBase(next))
+        }
       />
       <label className="control">
         <span className="control-label">Type</span>
