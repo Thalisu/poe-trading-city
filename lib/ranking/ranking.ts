@@ -1,5 +1,6 @@
-import type { RankingAnswer, RankingQuery } from "@/lib/ranking/contract";
-import type { LeagueStore } from "@/lib/store/league-store";
+import { type IsoDay, type LeagueDay, leagueDay, volume } from "@/lib/economy/types";
+import type { Change, Rank, RankedRow, RankingAnswer, RankingQuery } from "@/lib/ranking/contract";
+import type { LeagueStore, PivotHistory } from "@/lib/store/league-store";
 
 /** Ranks the type's items of the "Rank by" League by Change over the Window, with a rank chip per other selected League, reading the store only. */
 export async function readRanking(args: {
@@ -20,7 +21,41 @@ export async function readRanking(args: {
       if (inputs.kind === "unstarted" || inputs.items.length === 0) {
         return { kind: "none-synced", league: leagues.rankBy, type: query.type };
       }
-      throw new Error("not implemented");
+      const rows = inputs.items.map((item) => unrankedRow(inputs.dayZero, item));
+      const byChange = rows.toSorted((a, b) => b.change - a.change);
+      return {
+        kind: "ranked",
+        leagues: [{ league: leagues.rankBy, reach: { kind: "full" } }],
+        risers: ranked(byChange.filter((row) => row.change >= 0)),
+        fallers: ranked(byChange.filter((row) => row.change < 0).reverse()),
+      };
     }
   }
+}
+
+const MS_PER_DAY = 86_400_000;
+
+function leagueDayOf(dayZero: IsoDay, day: IsoDay): LeagueDay {
+  return leagueDay(Math.round((Date.parse(day) - Date.parse(dayZero)) / MS_PER_DAY));
+}
+
+function unrankedRow(dayZero: IsoDay, { itemId, name, points }: PivotHistory): RankedRow {
+  const first = points[0];
+  const last = points[points.length - 1];
+  if (first === undefined || last === undefined) throw new RangeError(`Item ${itemId} has no points`);
+  const firstDay = leagueDayOf(dayZero, first.day);
+  return {
+    item: { itemId, name },
+    rank: 0 as Rank,
+    change: (last.rate / first.rate - 1) as Change,
+    volume: volume(points.reduce((sum, point) => sum + point.volume, 0) / points.length),
+    series: points.map((point) => ({ kind: "rate", day: leagueDayOf(dayZero, point.day), rate: point.rate })),
+    start: firstDay === 0 ? { kind: "day-zero" } : { kind: "late", first: firstDay },
+    mark: { kind: "normal" },
+    chips: [],
+  };
+}
+
+function ranked(rows: readonly RankedRow[]): RankedRow[] {
+  return rows.map((row, index) => ({ ...row, rank: (index + 1) as Rank }));
 }

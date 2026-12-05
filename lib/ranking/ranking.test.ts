@@ -5,7 +5,13 @@ import { leagueDay, volume } from "@/lib/economy/types";
 import { readRanking } from "@/lib/ranking/ranking";
 import { syncRealms } from "@/lib/sync/sync-realms";
 import { connectReader, connectStore } from "@/lib/store/league-store";
-import { indexStateLeague, leagueEconomy, type PoeNinjaScenario, type Realm } from "@/test/factories/poe-ninja";
+import {
+  indexStateLeague,
+  leagueEconomy,
+  typeEconomy,
+  type PoeNinjaScenario,
+  type Realm,
+} from "@/test/factories/poe-ninja";
 import { fakeClock } from "@/test/mocks/clock";
 import { fakePoeNinjaFetch } from "@/test/mocks/poe-ninja";
 import { closeLocalDatabase, emptyLeagueTables, localSupabaseDatabaseUrl } from "@/test/helpers/local-database";
@@ -81,6 +87,82 @@ test("answers that none are synced when the Rank by League holds no synced item 
     });
 
     expect(answer).toEqual({ kind: "none-synced", league: "Dawn", type: "Runes" });
+  } finally {
+    await reader.close();
+    await store.close();
+  }
+});
+
+test("splits the type's items into Risers and Fallers by Change over the Window, an item at a Change of exactly 0 last among the Risers", async () => {
+  const realm: Realm = "poe2";
+  const type = "Runes";
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Dawn")],
+        oldEconomyLeagues: [],
+        buildLeagues: [],
+      },
+      economies: {
+        Dawn: {
+          ...leagueEconomy(realm, REALM_TYPES[realm]),
+          ...typeEconomy(realm, type, {
+            extraItems: [
+              { id: "runes-flat", name: "Flat Rune", detailsId: "flat-rune" },
+              { id: "runes-dip", name: "Dipping Rune", detailsId: "dipping-rune" },
+              { id: "runes-slump", name: "Slumping Rune", detailsId: "slumping-rune" },
+            ],
+            dailyRatesByItem: {
+              "runes-first": [1, 1.1, 1.2],
+              "runes-second": [1, 1, 1.5],
+              "runes-flat": [2, 2.5, 2],
+              "runes-dip": [1, 1, 0.9],
+              "runes-slump": [1, 0.8, 0.5],
+            },
+          }),
+        },
+      },
+    },
+  };
+
+  const clock = fakeClock();
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
+    const dawn = (await store.leagueStates({ realm })).find(({ league }) => league.name === "Dawn");
+    if (dawn === undefined) throw new Error("expected Dawn to be stored");
+
+    const answer = await readRanking({
+      reader,
+      query: {
+        realm,
+        base: "divine",
+        type,
+        leagues: { kind: "some", rankBy: dawn.league.name, others: [] },
+        upTo: leagueDay(2),
+        lowVolume: "shown",
+        volumeFloor: volume(0),
+      },
+    });
+
+    expect(answer.kind).toBe("ranked");
+    if (answer.kind !== "ranked") return;
+    const tables = {
+      risers: answer.risers.map(({ item, rank }) => ({ itemId: item.itemId, rank })),
+      fallers: answer.fallers.map(({ item, rank }) => ({ itemId: item.itemId, rank })),
+    };
+    expect(tables).toEqual({
+      risers: [
+        { itemId: "runes-second", rank: 1 },
+        { itemId: "runes-first", rank: 2 },
+        { itemId: "runes-flat", rank: 3 },
+      ],
+      fallers: [
+        { itemId: "runes-slump", rank: 1 },
+        { itemId: "runes-dip", rank: 2 },
+      ],
+    });
   } finally {
     await reader.close();
     await store.close();
