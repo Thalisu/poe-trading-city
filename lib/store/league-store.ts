@@ -14,7 +14,22 @@ import type {
 import type { Conditional, Etag } from "@/lib/poe-ninja/client";
 import type { ItemDetails, Overview } from "@/lib/poe-ninja/schemas";
 
-export type LeagueSyncState = { readonly league: LeagueRef; readonly standing: LeagueStanding };
+/** A pass walks every type of a League once; a refresh is a new pass. */
+export type LeaguePass =
+  | { readonly kind: "unstarted" }
+  | { readonly kind: "running"; readonly startedAt: Date }
+  | { readonly kind: "complete"; readonly startedAt: Date; readonly completedAt: Date };
+
+export type LeagueSyncState = {
+  readonly league: LeagueRef;
+  readonly standing: LeagueStanding;
+  readonly pass: LeaguePass;
+};
+
+export type TypeCursor =
+  | { readonly kind: "unread"; readonly overviewEtag: Etag | null }
+  | { readonly kind: "items"; readonly pending: readonly PendingItem[] }
+  | { readonly kind: "complete" };
 
 export type PendingItem = { readonly itemId: ItemId; readonly detailsId: DetailsId; readonly etag: Etag | null };
 
@@ -27,12 +42,26 @@ export type LeagueStore = {
   recordListing(args: { realm: Realm; leagues: readonly ListedLeague[]; etag: Etag | null }): Promise<void>;
   leagueStates(args: { realm: Realm }): Promise<readonly LeagueSyncState[]>;
   recordDayZero(args: { league: LeagueRef; corePair: CorePair; dayZero: IsoDay }): Promise<void>;
-  overviewEtag(args: { league: LeagueRef; type: EconomyType }): Promise<Etag | null>;
+  beginPass(args: { league: LeagueRef; at: Date }): Promise<void>;
+  typeCursor(args: { league: LeagueRef; type: EconomyType }): Promise<TypeCursor>;
   recordOverview(args: { league: LeagueRef; type: EconomyType; answer: Conditional<Overview> }): Promise<void>;
-  typeItems(args: { league: LeagueRef; type: EconomyType }): Promise<readonly PendingItem[]>;
-  recordItem(args: { league: LeagueRef; itemId: ItemId; answer: Conditional<ItemDetails> }): Promise<void>;
+  recordItem(args: {
+    league: LeagueRef;
+    type: EconomyType;
+    itemId: ItemId;
+    answer: Conditional<ItemDetails>;
+    at: Date;
+  }): Promise<void>;
+  completeType(args: { league: LeagueRef; type: EconomyType }): Promise<void>;
+  completePass(args: { league: LeagueRef; at: Date }): Promise<void>;
   close(): Promise<void>;
 };
+
+function passOf(startedAt: Date | null, completedAt: Date | null): LeaguePass {
+  if (startedAt === null) return { kind: "unstarted" };
+  if (completedAt === null) return { kind: "running", startedAt };
+  return { kind: "complete", startedAt, completedAt };
+}
 
 export function connectStore(args: { databaseUrl: string }): LeagueStore {
   const sql = postgres(args.databaseUrl, { onnotice: () => {} });
@@ -64,10 +93,17 @@ export function connectStore(args: { databaseUrl: string }): LeagueStore {
       });
     },
     async leagueStates({ realm }) {
-      const rows = await sql<{ name: LeagueName; standing: LeagueStanding }[]>`
-        select name, standing from leagues where realm = ${realm} order by name
+      const rows = await sql<
+        { name: LeagueName; standing: LeagueStanding; startedAt: Date | null; completedAt: Date | null }[]
+      >`
+        select name, standing, pass_started_at as "startedAt", pass_completed_at as "completedAt"
+        from leagues where realm = ${realm} order by name
       `;
-      return rows.map(({ name, standing }) => ({ league: { realm, name }, standing }));
+      return rows.map(({ name, standing, startedAt, completedAt }) => ({
+        league: { realm, name },
+        standing,
+        pass: passOf(startedAt, completedAt),
+      }));
     },
     async recordDayZero({ league, corePair, dayZero }) {
       await sql`
@@ -76,15 +112,54 @@ export function connectStore(args: { databaseUrl: string }): LeagueStore {
         where realm = ${league.realm} and name = ${league.name}
       `;
     },
-    async overviewEtag({ league, type }) {
-      const [row] = await sql<{ etag: Etag | null }[]>`
-        select overview_etag as etag from type_cursors
+    // A new pass never starts before the League's latest stored fetch, so a clock that went backwards
+    // cannot make the previous pass's fetches count as this pass's.
+    async beginPass({ league, at }) {
+      await sql.begin(async (tx) => {
+        await tx`
+          update leagues
+          set pass_started_at = greatest(
+                ${at}::timestamptz,
+                (select max(history_synced_at) + interval '1 millisecond' from items
+                 where items.realm = leagues.realm and items.league = leagues.name)
+              ),
+              pass_completed_at = null
+          where realm = ${league.realm} and name = ${league.name}
+        `;
+        await tx`
+          update type_cursors set state = 'unread', after_item_id = null
+          where realm = ${league.realm} and league = ${league.name}
+        `;
+      });
+    },
+    async typeCursor({ league, type }) {
+      const [row] = await sql<{ state: "unread" | "items" | "complete"; etag: Etag | null; after: ItemId | null }[]>`
+        select state, overview_etag as etag, after_item_id as after from type_cursors
         where realm = ${league.realm} and league = ${league.name} and type = ${type}
       `;
-      return row?.etag ?? null;
+      if (row === undefined) return { kind: "unread", overviewEtag: null };
+      if (row.state === "unread") return { kind: "unread", overviewEtag: row.etag };
+      if (row.state === "complete") return { kind: "complete" };
+      const pending = await sql<{ itemId: ItemId; detailsId: DetailsId; etag: Etag | null }[]>`
+        select i.item_id as "itemId", i.details_id as "detailsId", i.details_etag as etag
+        from items i
+        join leagues l on l.realm = i.realm and l.name = i.league
+        where i.realm = ${league.realm} and i.league = ${league.name} and i.type = ${type} and i.listed
+          and (${row.after}::text is null or i.item_id > ${row.after})
+          and (i.history_synced_at is null or l.pass_started_at is null or i.history_synced_at < l.pass_started_at)
+        order by i.item_id
+      `;
+      return { kind: "items", pending };
     },
     async recordOverview({ league, type, answer }) {
-      if (answer.kind === "unchanged") return;
+      if (answer.kind === "unchanged") {
+        await sql`
+          insert into type_cursors (realm, league, type, state, after_item_id)
+          values (${league.realm}, ${league.name}, ${type}, 'items', null)
+          on conflict (realm, league, type) do update set state = 'items', after_item_id = null
+        `;
+        return;
+      }
       const items = answer.value.items;
       const rows = items.map(({ itemId, detailsId, name }) => ({
         realm: league.realm,
@@ -109,44 +184,58 @@ export function connectStore(args: { databaseUrl: string }): LeagueStore {
             and item_id <> all(${items.map(({ itemId }) => itemId)}::text[])
         `;
         await tx`
-          insert into type_cursors (realm, league, type, overview_etag)
-          values (${league.realm}, ${league.name}, ${type}, ${answer.etag})
-          on conflict (realm, league, type) do update set overview_etag = excluded.overview_etag
+          insert into type_cursors (realm, league, type, overview_etag, state, after_item_id)
+          values (${league.realm}, ${league.name}, ${type}, ${answer.etag}, 'items', null)
+          on conflict (realm, league, type) do update
+          set overview_etag = excluded.overview_etag, state = 'items', after_item_id = null
         `;
       });
     },
-    async typeItems({ league, type }) {
-      const rows = await sql<{ itemId: ItemId; detailsId: DetailsId; etag: Etag | null }[]>`
-        select item_id as "itemId", details_id as "detailsId", details_etag as etag
-        from items
-        where realm = ${league.realm} and league = ${league.name} and type = ${type} and listed
-        order by item_id
-      `;
-      return rows;
-    },
-    async recordItem({ league, itemId, answer }) {
-      if (answer.kind === "unchanged") return;
-      const points = answer.value.pairs.flatMap(({ pair, points }) => points.map((point) => ({ pair, ...point })));
+    async recordItem({ league, type, itemId, answer, at }) {
       await sql.begin(async (tx) => {
-        if (points.length > 0) {
+        if (answer.kind === "fresh") {
+          const points = answer.value.pairs.flatMap(({ pair, points }) => points.map((point) => ({ pair, ...point })));
+          if (points.length > 0) {
+            await tx`
+              insert into item_history (realm, league, item_id, pair, day, rate, volume)
+              select ${league.realm}, ${league.name}, ${itemId}, pair, day, rate, volume
+              from unnest(
+                ${points.map((point) => point.pair)}::text[],
+                ${points.map((point) => point.day)}::date[],
+                ${points.map((point) => point.rate)}::float8[],
+                ${points.map((point) => point.volume)}::float8[]
+              ) as t(pair, day, rate, volume)
+              on conflict (realm, league, item_id, pair, day) do update
+              set rate = excluded.rate, volume = excluded.volume
+            `;
+          }
           await tx`
-            insert into item_history (realm, league, item_id, pair, day, rate, volume)
-            select ${league.realm}, ${league.name}, ${itemId}, pair, day, rate, volume
-            from unnest(
-              ${points.map((point) => point.pair)}::text[],
-              ${points.map((point) => point.day)}::date[],
-              ${points.map((point) => point.rate)}::float8[],
-              ${points.map((point) => point.volume)}::float8[]
-            ) as t(pair, day, rate, volume)
-            on conflict (realm, league, item_id, pair, day) do update
-            set rate = excluded.rate, volume = excluded.volume
+            update items set details_etag = ${answer.etag}, history_synced_at = ${at}
+            where realm = ${league.realm} and league = ${league.name} and item_id = ${itemId}
+          `;
+        } else {
+          await tx`
+            update items set history_synced_at = ${at}
+            where realm = ${league.realm} and league = ${league.name} and item_id = ${itemId}
           `;
         }
         await tx`
-          update items set details_etag = ${answer.etag}
-          where realm = ${league.realm} and league = ${league.name} and item_id = ${itemId}
+          update type_cursors set after_item_id = ${itemId}
+          where realm = ${league.realm} and league = ${league.name} and type = ${type}
         `;
       });
+    },
+    async completeType({ league, type }) {
+      await sql`
+        update type_cursors set state = 'complete', after_item_id = null
+        where realm = ${league.realm} and league = ${league.name} and type = ${type}
+      `;
+    },
+    async completePass({ league, at }) {
+      await sql`
+        update leagues set pass_completed_at = ${at}
+        where realm = ${league.realm} and name = ${league.name}
+      `;
     },
     close: () => sql.end(),
   };
