@@ -5,7 +5,14 @@ export function report(gate: Pick<Gate, "id" | "title">, outcome: Outcome): stri
     case "clean":
       return [...outcome.warnings, `${gate.title} gate PASSED`].join("\n");
     case "violations":
-      return [...outcome.warnings, `${gate.title} gate FAILED`].join("\n");
+      return [
+        ...outcome.warnings,
+        ...outcome.violations.flatMap(({ at, rule, message }) => [
+          `::error file=${at.file},line=${at.line},title=${gate.title}: ${rule}::${message}`,
+          `${at.file}:${at.line} ${rule} ${message}`,
+        ]),
+        `${gate.title} gate FAILED: ${outcome.violations.length} violation(s) in ${new Set(outcome.violations.map((v) => v.at.file)).size} file(s)`,
+      ].join("\n");
     case "cannot-run":
       return `${gate.title} gate cannot run: ${outcome.cause}`;
     default: {

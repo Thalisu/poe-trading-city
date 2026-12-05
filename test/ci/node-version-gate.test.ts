@@ -3,7 +3,10 @@ import { expect, test } from "vitest";
 
 import { plantTree, runGateCli } from "@/test/helpers/gate-cli";
 
-const setupNodeWorkflow = (name: string) => `name: ${name}
+const lineOf = (content: string, needle: string) =>
+  content.split("\n").findIndex((line) => line.includes(needle)) + 1;
+
+const setupNodeWorkflow = (name: string, versionFile = ".nvmrc") => `name: ${name}
 on:
   push:
     branches: [development]
@@ -14,7 +17,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
-          node-version-file: .nvmrc
+          node-version-file: ${versionFile}
       - run: pnpm test
 `;
 
@@ -33,6 +36,50 @@ test(
     expect({ code, lastLine: lines.at(-1) }).toEqual({
       code: 0,
       lastLine: "Node version gate PASSED",
+    });
+  },
+  60_000,
+);
+
+test(
+  "fails with one annotation at each file and line that names another version than .nvmrc",
+  async () => {
+    const packageJson = `${JSON.stringify({ name: "fixture", private: true, engines: { node: "24" } }, null, 2)}\n`;
+    const driftingWorkflow = setupNodeWorkflow("CI", ".tool-versions");
+    const tree = plantTree({
+      ".nvmrc": "26\n",
+      "package.json": packageJson,
+      ".github/workflows/ci.yml": driftingWorkflow,
+      ".github/workflows/sync.yml": setupNodeWorkflow("Sync"),
+    });
+
+    const { code, lines } = await runGateCli({ id: "node-version", tree });
+    const annotations = lines.filter((line) => line.startsWith("::error"));
+    const annotationsAt = (file: string, line: number) =>
+      annotations.filter((annotation) => annotation.startsWith(`::error file=${file},line=${line},`))
+        .length;
+
+    expect({
+      failed: code !== 0,
+      lastLineFailed: lines.at(-1)?.startsWith("Node version gate FAILED") ?? false,
+      atEnginesNode: annotationsAt("package.json", lineOf(packageJson, '"node": "24"')),
+      atDriftingStep: annotationsAt(
+        ".github/workflows/ci.yml",
+        lineOf(driftingWorkflow, "node-version-file:"),
+      ),
+      atNvmrc: annotations.filter((line) => line.startsWith("::error file=.nvmrc,")).length,
+      atAgreeingWorkflow: annotations.filter((line) =>
+        line.startsWith("::error file=.github/workflows/sync.yml,"),
+      ).length,
+      total: annotations.length,
+    }).toEqual({
+      failed: true,
+      lastLineFailed: true,
+      atEnginesNode: 1,
+      atDriftingStep: 1,
+      atNvmrc: 0,
+      atAgreeingWorkflow: 0,
+      total: 2,
     });
   },
   60_000,

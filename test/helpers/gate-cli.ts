@@ -6,7 +6,7 @@ import { onTestFinished } from "vitest";
 
 import { atRepositoryRoot } from "@/test/helpers/repository-root";
 
-export type GateRun = { code: number; lines: readonly string[] };
+export type GateRun = { code: number; lines: readonly string[]; stderr: readonly string[] };
 
 /**
  * Plants `files` (relative path → content) in a fresh temporary git repository with every file committed,
@@ -31,9 +31,12 @@ export const plantTree = (files: Record<string, string>): string => {
   return tree;
 };
 
+const nonEmptyLines = (text: string) => text.split(/\r?\n/).filter((line) => line.trim() !== "");
+
 /**
  * Runs `pnpm gate <id> --cwd <tree>` from the repository root, the way the maintainer and CI run a gate.
- * `lines` holds stdout and stderr, in arrival order, without empty lines.
+ * `lines` holds the gate's own report (the child's stdout), so its last line is the gate's verdict; `stderr` holds
+ * the rest, including pnpm's script banner and its `ELIFECYCLE` trailer on a non-zero exit. Both drop empty lines.
  */
 export const runGateCli = ({ id, tree }: { id: string; tree: string }): Promise<GateRun> =>
   new Promise((resolve, reject) => {
@@ -41,14 +44,16 @@ export const runGateCli = ({ id, tree }: { id: string; tree: string }): Promise<
       cwd: atRepositoryRoot(""),
       env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1" },
     });
-    let output = "";
-    child.stdout.on("data", (chunk) => (output += chunk));
-    child.stderr.on("data", (chunk) => (output += chunk));
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk) => (stdout += chunk));
+    child.stderr.on("data", (chunk) => (stderr += chunk));
     child.on("error", reject);
     child.on("close", (code) =>
       resolve({
         code: code ?? 1,
-        lines: output.split(/\r?\n/).filter((line) => line.trim() !== ""),
+        lines: nonEmptyLines(stdout),
+        stderr: nonEmptyLines(stderr),
       }),
     );
   });
