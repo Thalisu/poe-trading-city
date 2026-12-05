@@ -8,17 +8,21 @@ export type LeagueSeed = {
   readonly name: string;
   readonly standing: LeagueStanding;
   readonly items: readonly ItemSeed[];
+  /** When the League's data last changed; null for a League with no history stored. */
+  readonly dataChangedAt: Date | null;
 };
 
 /**
  * A League under a name unique to this call, so flows sharing the local database never read or
  * remove each other's rows; `listed` items are listed, the first `synced` of them have their history captured.
+ * `dataChangedAt` defaults to null, a League with no history stored.
  */
 export function leagueWithItems(args: {
   realm: Realm;
   listed: number;
   synced: number;
   standing?: LeagueStanding;
+  dataChangedAt?: Date;
 }): LeagueSeed {
   return {
     realm: args.realm,
@@ -29,5 +33,6 @@ export function leagueWithItems(args: {
       listed: true,
       historySynced: index < args.synced,
     })),
+    dataChangedAt: args.dataChangedAt ?? null,
   };
 }

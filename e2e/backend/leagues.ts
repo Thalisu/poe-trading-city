@@ -14,7 +14,10 @@ export async function insertLeague(seed: LeagueSeed): Promise<void> {
     history_synced_at: historySynced ? new Date() : null,
   }));
   await localDatabase().begin(async (tx) => {
-    await tx`insert into leagues (realm, name, standing) values (${seed.realm}, ${seed.name}, ${seed.standing})`;
+    await tx`
+      insert into leagues (realm, name, standing, data_changed_at)
+      values (${seed.realm}, ${seed.name}, ${seed.standing}, ${seed.dataChangedAt})
+    `;
     if (items.length > 0) {
       await tx`
         insert into items ${tx(items, "realm", "league", "item_id", "details_id", "type", "name", "listed", "history_synced_at")}
