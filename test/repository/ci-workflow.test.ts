@@ -57,3 +57,51 @@ test("cancels the run still going on the old head when a new push lands on the s
     keyedOnPullRequestOrRef: true,
   });
 });
+
+test("gives every pull request a Node version verdict from its own static-gates step, run as pnpm gate node-version after a frozen-lockfile install on the .nvmrc Node", () => {
+  const job = readWorkflow("ci.yml").jobs?.["static-gates"];
+  const steps = job?.steps ?? [];
+  const run = (index: number) => (steps[index]?.run ?? "").trim();
+  const setupNode = steps.find((step) =>
+    step.uses?.startsWith("actions/setup-node@"),
+  );
+  const installIndex = steps.findIndex(
+    (_, index) => run(index) === "pnpm install --frozen-lockfile",
+  );
+  const gateIndexes = steps.flatMap((_, index) =>
+    /\bpnpm gate\b/.test(run(index)) ? [index] : [],
+  );
+
+  expect({
+    exists: job !== undefined,
+    runsOn: job?.["runs-on"],
+    checksOut: steps.some((step) =>
+      step.uses?.startsWith("actions/checkout@"),
+    ),
+    setsUpPnpm: steps.some((step) =>
+      step.uses?.startsWith("pnpm/action-setup@"),
+    ),
+    nodeVersionFile: setupNode?.with?.["node-version-file"],
+    pinsLiteralNodeVersion: setupNode?.with
+      ? "node-version" in setupNode.with
+      : null,
+    installsWithFrozenLockfile: installIndex !== -1,
+    gateStepsRunOneGateEach: gateIndexes.every((index) =>
+      /^pnpm gate [\w-]+$/.test(run(index)),
+    ),
+    gateStepsFollowInstall:
+      installIndex !== -1 && gateIndexes.every((index) => index > installIndex),
+    firstGate: gateIndexes.length > 0 ? run(gateIndexes[0]) : null,
+  }).toEqual({
+    exists: true,
+    runsOn: "ubuntu-latest",
+    checksOut: true,
+    setsUpPnpm: true,
+    nodeVersionFile: ".nvmrc",
+    pinsLiteralNodeVersion: false,
+    installsWithFrozenLockfile: true,
+    gateStepsRunOneGateEach: true,
+    gateStepsFollowInstall: true,
+    firstGate: "pnpm gate node-version",
+  });
+});
