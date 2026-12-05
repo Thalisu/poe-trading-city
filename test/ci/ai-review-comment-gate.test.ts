@@ -267,3 +267,83 @@ test.each(["medium", "high"])(
   },
   60_000,
 );
+
+test("pnpm gate ai-review-comment stays green on low findings alone, printing a line per low finding with its file and line above its verdict, after saving the comment that lists them", async () => {
+  const head = "5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed";
+  const findings = [
+    {
+      severity: "low",
+      reviewer: "deploy-readiness",
+      file: "app/page.tsx",
+      line: 8263,
+      message: "reads NEXT_PUBLIC_SITE_URL with no environment variable set",
+    },
+    {
+      severity: "low",
+      reviewer: "deploy-readiness",
+      file: "supabase/config.toml",
+      line: 5381,
+      message: "new table has no migration",
+    },
+  ];
+  const runnerTemp = scratchDir("runner-temp-");
+  writeFileSync(
+    join(runnerTemp, "ai-review.json"),
+    JSON.stringify({
+      pullRequest: 7,
+      base: "1111111111111111111111111111111111111111",
+      head,
+      findings,
+    }),
+  );
+  const comments = "/repos/acme/trading-city/issues/7/comments";
+  const github = await startFakeGitHub({
+    routes: {
+      [`GET ${comments}`]: { json: [] },
+      [`POST ${comments}`]: { status: 201, json: { id: 1 } },
+    },
+  });
+
+  const { code, lines } = await runGateCli({
+    id: "ai-review-comment",
+    tree: plantTree({ "README.md": "fixture\n" }),
+    env: {
+      ...github.env,
+      GITHUB_EVENT_PATH: plantEventPayload({
+        pull_request: {
+          number: 7,
+          base: { sha: "1111111111111111111111111111111111111111" },
+          head: { sha: head },
+        },
+      }),
+      RUNNER_TEMP: runnerTemp,
+    },
+  });
+
+  expect({ code, lastLine: lines.at(-1) }).toEqual({
+    code: 0,
+    lastLine: expect.stringMatching(/^AI review gate PASSED/),
+  });
+  const posted = github.requests.filter((request) => request.method === "POST");
+  expect(posted).toEqual([
+    {
+      method: "POST",
+      pathname: comments,
+      body: { body: expect.any(String) },
+    },
+  ]);
+  const text = commentBody(posted[0]?.body);
+  for (const finding of findings)
+    expect(text).toMatch(findingOnOneLine(finding));
+  expect(lines.slice(0, -1)).toEqual(
+    expect.arrayContaining(
+      findings.map((finding) =>
+        expect.stringMatching(
+          new RegExp(
+            `^(?=.*${finding.file.replaceAll(".", "\\.")})(?=.*\\b${finding.line}\\b).*$`,
+          ),
+        ),
+      ),
+    ),
+  );
+}, 60_000);
