@@ -7,7 +7,9 @@ import type { Gate, Location, Violation } from "./types.ts";
 type NodePin =
   | { readonly source: "nvmrc"; readonly version: string; readonly at: Location }
   | { readonly source: "engines"; readonly version: string; readonly at: Location }
-  | { readonly source: "setup-node-file"; readonly file: string; readonly at: Location };
+  | { readonly source: "setup-node-file"; readonly file: string; readonly at: Location }
+  | { readonly source: "setup-node-literal"; readonly version: string; readonly at: Location }
+  | { readonly source: "setup-node-unpinned"; readonly at: Location };
 
 function violationOf(pin: NodePin, reference: string): Violation | null {
   switch (pin.source) {
@@ -29,6 +31,18 @@ function violationOf(pin: NodePin, reference: string): Violation | null {
             rule: "setup-node-file",
             message: `node-version-file names ${pin.file} instead of .nvmrc (Node ${reference})`,
           };
+    case "setup-node-literal":
+      return {
+        at: pin.at,
+        rule: "setup-node-literal",
+        message: `node-version names Node ${pin.version}; the step must read node-version-file: .nvmrc`,
+      };
+    case "setup-node-unpinned":
+      return {
+        at: pin.at,
+        rule: "setup-node-unpinned",
+        message: "the setup-node step pins no Node version; it must read node-version-file: .nvmrc",
+      };
     default: {
       const _exhaustive: never = pin;
       return _exhaustive;
@@ -65,12 +79,24 @@ export const gate: Gate<"node-version"> = {
         for (const step of job.steps) {
           if (!step.uses?.startsWith("actions/setup-node")) continue;
           const versionFile = step.with.get("node-version-file");
-          if (versionFile === undefined) continue;
-          pins.push({
-            source: "setup-node-file",
-            file: versionFile.value,
-            at: { file: workflow.file, line: versionFile.line },
-          });
+          if (versionFile !== undefined) {
+            pins.push({
+              source: "setup-node-file",
+              file: versionFile.value,
+              at: { file: workflow.file, line: versionFile.line },
+            });
+            continue;
+          }
+          const literal = step.with.get("node-version");
+          pins.push(
+            literal === undefined
+              ? { source: "setup-node-unpinned", at: { file: workflow.file, line: step.line } }
+              : {
+                  source: "setup-node-literal",
+                  version: literal.value,
+                  at: { file: workflow.file, line: literal.line },
+                },
+          );
         }
       }
     }

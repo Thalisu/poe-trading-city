@@ -6,7 +6,17 @@ import { plantTree, runGateCli } from "@/test/helpers/gate-cli";
 const lineOf = (content: string, needle: string) =>
   content.split("\n").findIndex((line) => line.includes(needle)) + 1;
 
-const setupNodeWorkflow = (name: string, versionFile = ".nvmrc") => `name: ${name}
+const setupNodeWith = (source: string | { nodeVersion: string } | null) => {
+  if (source === null) return "";
+  if (typeof source === "string") return `\n        with:\n          node-version-file: ${source}`;
+  return `\n        with:\n          node-version: ${source.nodeVersion}`;
+};
+
+/** `source` is the `node-version-file` the step reads, a literal `node-version`, or `null` for a step with no `with:`. */
+const setupNodeWorkflow = (
+  name: string,
+  source: string | { nodeVersion: string } | null = ".nvmrc",
+) => `name: ${name}
 on:
   push:
     branches: [development]
@@ -15,9 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version-file: ${versionFile}
+      - uses: actions/setup-node@v5${setupNodeWith(source)}
       - run: pnpm test
 `;
 
@@ -80,6 +88,56 @@ test(
       atNvmrc: 0,
       atAgreeingWorkflow: 0,
       total: 2,
+    });
+  },
+  60_000,
+);
+
+test(
+  "reports every setup-node step that does not read node-version-file, even one whose literal equals .nvmrc",
+  async () => {
+    const literalWorkflow = setupNodeWorkflow("CI", { nodeVersion: "26" });
+    const bareWorkflow = setupNodeWorkflow("Sync", null);
+    const tree = plantTree({
+      ".nvmrc": "26\n",
+      "package.json": `${JSON.stringify({ name: "fixture", private: true, engines: { node: "26" } }, null, 2)}\n`,
+      ".github/workflows/ci.yml": literalWorkflow,
+      ".github/workflows/sync.yml": bareWorkflow,
+    });
+
+    const { code, lines } = await runGateCli({ id: "node-version", tree });
+    const annotations = lines.filter((line) => line.startsWith("::error"));
+    const annotationsIn = (file: string) =>
+      annotations.filter((annotation) => annotation.startsWith(`::error file=${file},`));
+    const annotationsAt = (file: string, line: number) =>
+      annotationsIn(file).filter((annotation) =>
+        annotation.startsWith(`::error file=${file},line=${line},`),
+      ).length;
+
+    expect({
+      failed: code !== 0,
+      lastLineFailed: lines.at(-1)?.startsWith("Node version gate FAILED") ?? false,
+      atLiteralStep: annotationsAt(
+        ".github/workflows/ci.yml",
+        lineOf(literalWorkflow, "node-version: 26"),
+      ),
+      inLiteralWorkflow: annotationsIn(".github/workflows/ci.yml").length,
+      atBareStep: annotationsAt(
+        ".github/workflows/sync.yml",
+        lineOf(bareWorkflow, "uses: actions/setup-node"),
+      ),
+      inBareWorkflow: annotationsIn(".github/workflows/sync.yml").length,
+      atNvmrc: annotationsIn(".nvmrc").length,
+      atPackageJson: annotationsIn("package.json").length,
+    }).toEqual({
+      failed: true,
+      lastLineFailed: true,
+      atLiteralStep: 1,
+      inLiteralWorkflow: 1,
+      atBareStep: 1,
+      inBareWorkflow: 1,
+      atNvmrc: 0,
+      atPackageJson: 0,
     });
   },
   60_000,
