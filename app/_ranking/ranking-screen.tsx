@@ -1,6 +1,5 @@
 import { readRanking } from "@/lib/ranking/ranking";
-import { checkedLeagues } from "@/lib/ranking/search";
-import { readSelection, type AddressParams } from "@/lib/ranking/selection";
+import { checkedLeagues, readSelection, type AddressParams } from "@/lib/ranking/selection";
 import { siteReader } from "@/lib/store/site-reader";
 import { ControlsBar } from "./controls-bar";
 import { baseUnsyncedNote, LEAGUE_PICKER_ID, typeLabel } from "./format";

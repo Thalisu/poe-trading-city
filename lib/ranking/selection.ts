@@ -77,6 +77,11 @@ function inListingOrder(realm: Realm, reports: readonly LeagueReport[]): LeagueR
   });
 }
 
+/** The selected Leagues in the order the controls list them, the order of the "Rank by" tabs. */
+export function checkedLeagues(selection: RankingSelection): readonly LeagueName[] {
+  return [...selection.leagues.current, ...selection.leagues.ended].filter((choice) => choice.checked).map((choice) => choice.name);
+}
+
 function isSelected(selection: Selection, name: LeagueName): boolean {
   return selection.kind === "some" && (selection.rankBy === name || selection.others.includes(name));
 }

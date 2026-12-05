@@ -5,18 +5,16 @@ import { useEffect, useOptimistic, useRef, useState, useTransition } from "react
 import type { BaseCurrency } from "@/lib/economy/conversion";
 import { REALM_TYPES, type EconomyType } from "@/lib/economy/realms";
 import { type LeagueName, leagueDay, type Realm } from "@/lib/economy/types";
-import { rankingHref, searchOf, type RankingSearch } from "@/lib/ranking/search";
 import {
   applyLeagueChange,
   selectionHref,
-  type LeagueChange,
   type RankingSelection,
   type SelectionChange,
   type UpToRange,
 } from "@/lib/ranking/selection";
 import { BASE_LABELS, LEAGUE_PICKER_ID, REALM_LABELS, typeLabel } from "./format";
 
-type ShownChange = Extract<SelectionChange, { kind: "base" | "type" | "up-to" }> | LeagueChange;
+type ShownChange = Exclude<SelectionChange, { kind: "realm" }>;
 
 /** The selection as the controls show it once `change` lands; only a Realm switch needs the Realm's Leagues and waits for the server. */
 function applyShown(selection: RankingSelection, change: ShownChange): RankingSelection {
@@ -27,6 +25,8 @@ function applyShown(selection: RankingSelection, change: ShownChange): RankingSe
       return { ...selection, query: { ...selection.query, type: change.type } };
     case "up-to":
       return { ...selection, query: { ...selection.query, upTo: change.day } };
+    case "low-volume":
+      return { ...selection, query: { ...selection.query, lowVolume: change.lowVolume } };
     default:
       return applyLeagueChange({ selection, change });
   }
@@ -38,7 +38,6 @@ export function ControlsBar(props: { selection: RankingSelection }) {
   const [pending, startTransition] = useTransition();
   const [realm, setRealm] = useOptimistic(props.selection.query.realm);
   const [selection, show] = useOptimistic(props.selection, applyShown);
-  const search = searchOf(selection);
   const { base, type } = selection.query;
 
   const visit = (href: string, optimistic?: () => void) => {
@@ -49,8 +48,6 @@ export function ControlsBar(props: { selection: RankingSelection }) {
   };
 
   const change = (next: ShownChange) => visit(selectionHref({ selection, change: next }), () => show(next));
-
-  const go = (next: RankingSearch) => visit(rankingHref(next));
 
   return (
     <div className="controls" role="group" aria-label="Ranking controls" aria-busy={pending}>
@@ -102,8 +99,8 @@ export function ControlsBar(props: { selection: RankingSelection }) {
         <input
           type="checkbox"
           role="switch"
-          checked={search.lowVolume === "shown"}
-          onChange={(event) => go({ ...search, lowVolume: event.target.checked ? "shown" : "hidden" })}
+          checked={selection.query.lowVolume === "shown"}
+          onChange={(event) => change({ kind: "low-volume", lowVolume: event.target.checked ? "shown" : "hidden" })}
         />
         <span className="switch-track" aria-hidden="true" />
         <span>Show low volume</span>
