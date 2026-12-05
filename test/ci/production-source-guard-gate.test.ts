@@ -102,3 +102,41 @@ test(
   },
   60_000,
 );
+
+test(
+  "passes a pull request into production from development of the same repository",
+  async () => {
+    const { gate, judgeSourceBranch } = await import("@/scripts/ci/gates/production-source-guard");
+    const outcome = judgeSourceBranch({
+      head: { repository: "o/trading-city", ref: "development" },
+      base: { repository: "o/trading-city", ref: "production" },
+    });
+    const github = await startFakeGitHub({
+      "GET /repos/o/trading-city/pulls/7": {
+        head: { ref: "development", repo: { full_name: "o/trading-city" } },
+        base: { ref: "production", repo: { full_name: "o/trading-city" } },
+        changed_files: 1,
+      },
+    });
+    const eventPath = plantEventPayload({
+      repository: { full_name: "o/trading-city" },
+      pull_request: { number: 7 },
+    });
+    const tree = plantTree({ "README.md": "fixture\n" });
+
+    const cli = await runGateCli({
+      id: "production-source-guard",
+      tree,
+      env: { ...github.env, GITHUB_EVENT_PATH: eventPath },
+    });
+
+    expect({
+      inProcess: { code: exitCodeOf(outcome), lastLine: report(gate, outcome).split("\n").at(-1) },
+      cli: { code: cli.code, lastLine: cli.lines.at(-1) },
+    }).toEqual({
+      inProcess: { code: 0, lastLine: "Production source guard gate PASSED" },
+      cli: { code: 0, lastLine: "Production source guard gate PASSED" },
+    });
+  },
+  60_000,
+);
