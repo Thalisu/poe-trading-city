@@ -216,3 +216,57 @@ test("with a token that has no admin rights on the repository, rulesets:apply st
     [],
   );
 });
+
+test("an active ruleset on GitHub with no versioned file is left in force, and rulesets:apply names it as one to version or delete by hand", async () => {
+  const settings = readJsonAtRoot(".github/repository-settings.json");
+  const legacy = {
+    id: 42,
+    name: "legacy-protection",
+    target: "branch",
+    enforcement: "active",
+  };
+  const github = await startFakeGitHub({
+    repository: "acme/trading-city",
+    routes: {
+      "GET /repos/acme/trading-city": {
+        json: Object.assign({}, settings, {
+          full_name: "acme/trading-city",
+          permissions: { admin: true },
+        }),
+      },
+      "GET /repos/acme/trading-city/rulesets": { json: [legacy] },
+      "GET /repos/acme/trading-city/rulesets/42": {
+        json: asGitHubAnswers({ id: 42, body: legacy }),
+      },
+      "POST /repos/acme/trading-city/rulesets": {
+        status: 201,
+        json: { id: 1, name: "created" },
+      },
+      "PUT /repos/acme/trading-city/rulesets/42": {
+        json: asGitHubAnswers({ id: 42, body: legacy }),
+      },
+      "DELETE /repos/acme/trading-city/rulesets/42": { json: {} },
+    },
+  });
+
+  const run = await runRulesetsApply({
+    tree: atRepositoryRoot(""),
+    env: github.env,
+  });
+
+  expect(run.lines).toEqual([
+    "ruleset development: created",
+    "ruleset production: created",
+    "repository settings: unchanged",
+    "ruleset legacy-protection (id 42) is active on GitHub with no versioned file: version it under .github/rulesets/ or delete it by hand",
+  ]);
+  expect(run.code).toBe(0);
+  expect(
+    github.requests.filter(
+      (request) =>
+        request.method === "DELETE" ||
+        (request.method !== "GET" &&
+          request.pathname === "/repos/acme/trading-city/rulesets/42"),
+    ),
+  ).toEqual([]);
+});

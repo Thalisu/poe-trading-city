@@ -28,7 +28,7 @@ type Applied =
     }
   | { readonly kind: "settings"; readonly result: ApplyResult };
 
-type UnversionedRuleset = { readonly name: string };
+type UnversionedRuleset = { readonly id: number; readonly name: string };
 
 type ApplyOutcome =
   | {
@@ -120,14 +120,20 @@ async function applyRules({
       };
     const existing = await githubJsonPages({ target, path: "/rulesets" });
     const idsByName = new Map<string, number>();
+    const active: UnversionedRuleset[] = [];
     for (const item of existing) {
       if (
         isRecord(item) &&
         typeof item.name === "string" &&
         typeof item.id === "number"
-      )
+      ) {
         idsByName.set(item.name, item.id);
+        if (item.enforcement === "active")
+          active.push({ id: item.id, name: item.name });
+      }
     }
+    const versionedNames = new Set(rulesets.map(({ ruleset }) => ruleset.name));
+    const unversioned = active.filter(({ name }) => !versionedNames.has(name));
     const applied: Applied[] = [];
     for (const { body, ruleset } of rulesets) {
       const id = idsByName.get(ruleset.name);
@@ -164,7 +170,7 @@ async function applyRules({
       });
       applied.push({ kind: "settings", result: "updated" });
     }
-    return { kind: "applied", applied, unversioned: [] };
+    return { kind: "applied", applied, unversioned };
   } catch (error) {
     return { kind: "stopped", cause: causeOf(error) };
   }
@@ -173,11 +179,17 @@ async function applyRules({
 function describe(outcome: ApplyOutcome): readonly string[] {
   if (outcome.kind === "stopped")
     return [`rulesets:apply stopped: ${outcome.cause}`];
-  return outcome.applied.map((entry) =>
-    entry.kind === "ruleset"
-      ? `ruleset ${entry.name}: ${entry.result}`
-      : `repository settings: ${entry.result}`,
-  );
+  return [
+    ...outcome.applied.map((entry) =>
+      entry.kind === "ruleset"
+        ? `ruleset ${entry.name}: ${entry.result}`
+        : `repository settings: ${entry.result}`,
+    ),
+    ...outcome.unversioned.map(
+      ({ id, name }) =>
+        `ruleset ${name} (id ${id}) is active on GitHub with no versioned file: version it under .github/rulesets/ or delete it by hand`,
+    ),
+  ];
 }
 
 function parseCwd(argv: readonly string[], cwd: string): string | null {
