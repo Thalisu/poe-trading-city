@@ -276,3 +276,77 @@ test("ends the series of a League with fewer League days than N at its last Leag
     await store.close();
   }
 });
+
+test("answers a selected League where the item is not traded with no series, as not traded", async () => {
+  const realm: Realm = "poe2";
+  const type = "Runes";
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Dawn")],
+        oldEconomyLeagues: [indexStateLeague(realm, "Ember")],
+        buildLeagues: [],
+      },
+      economies: {
+        Dawn: {
+          ...leagueEconomy(realm, REALM_TYPES[realm]),
+          ...typeEconomy(realm, type, {
+            extraItems: [{ id: "runes-third", name: "Third Runes", detailsId: "third-runes" }],
+            dailyRatesByItem: { "runes-third": [2, 3, 5] },
+          }),
+        },
+        Ember: {
+          ...leagueEconomy(realm, REALM_TYPES[realm]),
+          ...typeEconomy(realm, type),
+        },
+      },
+    },
+  };
+
+  const clock = fakeClock();
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
+    const leagues = (await store.leagueStates({ realm })).map(({ league }) => league.name);
+    const [dawn, ember] = ["Dawn", "Ember"].map((name) => leagues.find((league) => league === name));
+    if (dawn === undefined || ember === undefined) throw new Error("expected Dawn and Ember to be stored");
+
+    const query: RankingQuery = {
+      realm,
+      base: "divine",
+      type,
+      leagues: { kind: "some", rankBy: dawn, others: [ember] },
+      upTo: leagueDay(2),
+      lowVolume: "shown",
+      volumeFloor: volume(0),
+    };
+    const ranking = await readRanking({ reader, query });
+    if (ranking.kind !== "ranked") throw new Error(`expected a ranking, got ${ranking.kind}`);
+    const picked = [...ranking.risers, ...ranking.fallers].find(({ item }) => item.itemId === "runes-third");
+    if (picked === undefined) throw new Error("expected runes-third to be ranked");
+
+    const answer = await readComparison({ reader, query, item: picked.item.itemId });
+
+    expect(answer.kind).toBe("compared");
+    if (answer.kind !== "compared") return;
+    expect(answer.leagues).toEqual([
+      {
+        kind: "traded",
+        league: "Dawn",
+        dayZero: expect.any(String),
+        start: { kind: "day-zero" },
+        reach: { kind: "full" },
+        series: [
+          { kind: "rate", day: 0, rate: expect.closeTo(2), index: expect.closeTo(100) },
+          { kind: "rate", day: 1, rate: expect.closeTo(3), index: expect.closeTo(150) },
+          { kind: "rate", day: 2, rate: expect.closeTo(5), index: expect.closeTo(250) },
+        ],
+      },
+      { kind: "not-traded", league: "Ember", dayZero: expect.any(String), reach: { kind: "full" } },
+    ]);
+  } finally {
+    await reader.close();
+    await store.close();
+  }
+});

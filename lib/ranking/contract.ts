@@ -77,14 +77,21 @@ export type ComparedPoint =
   | { readonly kind: "no-data"; readonly day: LeagueDay }
   | { readonly kind: "rate"; readonly day: LeagueDay; readonly rate: Rate; readonly index: Index };
 
-export type LeagueComparison = {
-  readonly kind: "traded";
-  readonly league: LeagueName;
-  readonly dayZero: IsoDay;
-  readonly start: ItemStart;
-  readonly reach: Exclude<Reach, { readonly kind: "unstarted" }>;
-  readonly series: readonly ComparedPoint[];
-};
+export type LeagueComparison =
+  | {
+      readonly kind: "traded";
+      readonly league: LeagueName;
+      readonly dayZero: IsoDay;
+      readonly start: ItemStart;
+      readonly reach: Exclude<Reach, { readonly kind: "unstarted" }>;
+      readonly series: readonly ComparedPoint[];
+    }
+  | {
+      readonly kind: "not-traded";
+      readonly league: LeagueName;
+      readonly dayZero: IsoDay;
+      readonly reach: Exclude<Reach, { readonly kind: "unstarted" }>;
+    };
 
 export type ComparisonAnswer =
   | { readonly kind: "nothing-selected" }

@@ -29,9 +29,12 @@ export async function readComparison(args: {
       );
       const [first, ...rest] = names.map((league, index) => compareLeague(league, inputs[index], item, query));
       if (first === undefined) throw new RangeError("A selection holds at least one League");
+      const all = [first, ...rest];
+      const name = all.find((entry) => entry.name !== undefined)?.name;
+      if (name === undefined) throw new Error(`Item ${item} has no data in any selected League`);
       return {
         kind: "compared",
-        item: { itemId: item, name: first.name },
+        item: { itemId: item, name },
         leagues: [first.comparison, ...rest.map(({ comparison }) => comparison)],
       };
     }
@@ -43,18 +46,19 @@ function compareLeague(
   inputs: RankingInputs | undefined,
   item: ItemId,
   query: RankingQuery,
-): { name: string; comparison: LeagueComparison } {
+): { name: string | undefined; comparison: LeagueComparison } {
   if (inputs === undefined || inputs.kind === "unstarted") throw new Error(`League ${league} has not started`);
+  const reach = reachOf(leagueDayOf(inputs.dayZero, inputs.lastDay), query.upTo);
   const history = inputs.items.find((candidate) => candidate.itemId === item);
-  if (history === undefined) throw new Error(`Item ${item} has no data in League ${league}`);
-  const points = toBaseCurrency({ item: history.points, base: inputs.base });
+  const points = history === undefined ? [] : toBaseCurrency({ item: history.points, base: inputs.base });
   const rateByDay = new Map(points.map((point) => [leagueDayOf(inputs.dayZero, point.day), point.rate]));
   const firstPoint = points[0];
-  if (firstPoint === undefined) throw new Error(`Item ${item} has no data in League ${league}`);
+  if (history === undefined || firstPoint === undefined) {
+    return { name: undefined, comparison: { kind: "not-traded", league, dayZero: inputs.dayZero, reach } };
+  }
   const anchor = firstPoint.rate;
   const firstDay = leagueDayOf(inputs.dayZero, firstPoint.day);
   const start: ItemStart = firstDay > 0 ? { kind: "late", first: firstDay } : { kind: "day-zero" };
-  const reach = reachOf(leagueDayOf(inputs.dayZero, inputs.lastDay), query.upTo);
   const lastShown = reach.kind === "capped" ? reach.last : query.upTo;
   const series = Array.from({ length: lastShown + 1 }, (_, offset): ComparedPoint => {
     const day = leagueDay(offset);
