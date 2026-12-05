@@ -306,3 +306,22 @@ test('a late item\'s lane reads "no data" before its first point, a short League
   expect((await ranking.coverageLaneSpan("item-0", short.name)).to, "the short lane ends at its last day, day 2").toBeCloseTo(2 / 3, 1);
   expect((await ranking.chartLineSpan("item-0", short.name)).to, "the short line ends at its last day, day 2").toBeCloseTo(2 / 3, 1);
 });
+
+test('with one League selected, the verdict reads "Only {league} selected" instead of a count across leagues, and the chart draws one line', async ({
+  page,
+  seedLeague,
+}) => {
+  // Day 0 older than every other flow's, so it never takes over their default selection while all run in parallel.
+  const only = await seedLeague(
+    leagueWithItems({ realm: "poe1", standing: "current", listed: 2, synced: 2, start: known("2091-12-01"), histories: oneRiserOneFaller }),
+  );
+  const ranking = new RankingPage(page);
+
+  await ranking.goto({ leagues: [only.name], rankBy: only.name });
+  await ranking.itemRow("Risers", "item-0").click();
+
+  const panel = ranking.overview("item-0");
+  await expect(panel.getByText(`Only ${only.name} selected`, { exact: true })).toBeVisible();
+  await expect(panel.getByText(/\b(Rose|Fell) in \d+ of \d+ leagues\b/)).toHaveCount(0);
+  await expect(ranking.chartLines("item-0")).toHaveCount(1);
+});
