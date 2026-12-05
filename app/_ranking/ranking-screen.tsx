@@ -2,6 +2,7 @@ import { readRanking } from "@/lib/ranking/ranking";
 import { listedLeagues, parseRankingSearch, rankingQuery, selectedLeagues, type SearchParams } from "@/lib/ranking/search";
 import { siteReader } from "@/lib/store/site-reader";
 import { ControlsBar } from "./controls-bar";
+import { typeLabel } from "./format";
 import { RankByTabs } from "./rank-by-tabs";
 import { RankingTable } from "./ranking-table";
 
@@ -17,15 +18,32 @@ export async function RankingScreen(props: { searchParams: Promise<SearchParams>
   return (
     <>
       <ControlsBar search={search} leagues={leagues} selected={selected} />
-      {answer.kind === "ranked" && query.leagues.kind === "some" ? (
-        <>
-          <RankByTabs search={search} leagues={answer.leagues} rankBy={query.leagues.rankBy} />
-          <div className="tables" id="ranking-tables" role="tabpanel" aria-labelledby="rank-by-active">
-            <RankingTable table="risers" rows={answer.risers} upTo={query.upTo} others={query.leagues.others} reaches={answer.leagues} />
-            <RankingTable table="fallers" rows={answer.fallers} upTo={query.upTo} others={query.leagues.others} reaches={answer.leagues} />
-          </div>
-        </>
+      {query.leagues.kind === "some" ? (
+        <RankByTabs
+          search={search}
+          leagues={selected}
+          reaches={answer.kind === "ranked" ? answer.leagues : []}
+          rankBy={query.leagues.rankBy}
+        />
       ) : null}
+      {answer.kind === "ranked" && query.leagues.kind === "some" ? (
+        <div className="tables" id="ranking-tables" role="tabpanel" aria-labelledby="rank-by-active">
+          <RankingTable table="risers" rows={answer.risers} upTo={query.upTo} others={query.leagues.others} reaches={answer.leagues} />
+          <RankingTable table="fallers" rows={answer.fallers} upTo={query.upTo} others={query.leagues.others} reaches={answer.leagues} />
+        </div>
+      ) : answer.kind === "none-synced" ? (
+        <div className="empty" id="ranking-tables" role="tabpanel" aria-labelledby="rank-by-active">
+          <p className="empty-title">
+            No {typeLabel(answer.type)} items synced for {answer.league} yet.
+          </p>
+          <p className="empty-note">The sync stores each league type by type, Currency first. Pick another type or league meanwhile.</p>
+        </div>
+      ) : (
+        <div className="empty">
+          <p className="empty-title">Select a league to see its ranking.</p>
+          <p className="empty-note">Open Leagues in the controls above and check one or more.</p>
+        </div>
+      )}
     </>
   );
 }

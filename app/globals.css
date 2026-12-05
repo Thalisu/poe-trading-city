@@ -719,6 +719,32 @@ select.select {
   opacity: 0.78;
 }
 
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-4);
+  min-height: 16rem;
+  justify-content: center;
+  text-align: center;
+  background: var(--surface);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-m);
+}
+
+.empty-title {
+  font-size: var(--text-l);
+  font-weight: 650;
+  text-wrap: balance;
+}
+
+.empty-note {
+  max-width: 48ch;
+  color: var(--ink-muted);
+  font-size: var(--text-s);
+}
+
 /* Loading */
 
 .skeleton-bar {
