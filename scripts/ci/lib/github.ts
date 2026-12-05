@@ -31,7 +31,7 @@ async function sendGithub(request: {
   target: GithubTarget;
   url: URL;
   path: string;
-  method: "GET" | "POST" | "PATCH";
+  method: "GET" | "POST" | "PATCH" | "PUT";
   body?: unknown;
 }): Promise<GithubAnswer> {
   const { target, url, path, method, body } = request;
@@ -79,7 +79,7 @@ export async function githubJson(request: {
   target: GithubTarget;
   path: string;
   query?: Readonly<Record<string, string>>;
-  method?: "GET" | "POST" | "PATCH";
+  method?: "GET" | "POST" | "PATCH" | "PUT";
   body?: unknown;
 }): Promise<unknown> {
   const { target, path, query = {}, method = "GET", body } = request;

@@ -66,3 +66,85 @@ test("on a repository with no ruleset, rulesets:apply creates both rulesets and 
     ],
   );
 });
+
+const asGitHubAnswers = ({ id, body }: { id: number; body: unknown }) =>
+  Object.assign({}, body, {
+    id,
+    source: "acme/trading-city",
+    source_type: "Repository",
+    node_id: `RRS_${id}`,
+    _links: {
+      self: {
+        href: `https://api.github.com/repos/acme/trading-city/rulesets/${id}`,
+      },
+    },
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: "2026-01-01T00:00:00Z",
+    current_user_can_bypass: "always",
+  });
+
+test("on a repository already carrying the rulesets, rulesets:apply leaves what matches the versioned files unchanged and updates the ruleset that differs", async () => {
+  const development = readJsonAtRoot(".github/rulesets/development.json");
+  const production = readJsonAtRoot(".github/rulesets/production.json");
+  const settings = readJsonAtRoot(".github/repository-settings.json");
+  const productionLive: unknown = JSON.parse(
+    JSON.stringify(production).replace(
+      '"allowed_merge_methods":["merge"]',
+      '"allowed_merge_methods":["squash"]',
+    ),
+  );
+  expect(productionLive).not.toEqual(production);
+  const github = await startFakeGitHub({
+    repository: "acme/trading-city",
+    routes: {
+      "GET /repos/acme/trading-city": {
+        json: Object.assign({}, settings, {
+          full_name: "acme/trading-city",
+          permissions: { admin: true },
+        }),
+      },
+      "GET /repos/acme/trading-city/rulesets": {
+        json: [
+          { id: 11, name: "development", target: "branch" },
+          { id: 12, name: "production", target: "branch" },
+        ],
+      },
+      "GET /repos/acme/trading-city/rulesets/11": {
+        json: asGitHubAnswers({ id: 11, body: development }),
+      },
+      "GET /repos/acme/trading-city/rulesets/12": {
+        json: asGitHubAnswers({ id: 12, body: productionLive }),
+      },
+      "PUT /repos/acme/trading-city/rulesets/11": {
+        json: asGitHubAnswers({ id: 11, body: development }),
+      },
+      "PUT /repos/acme/trading-city/rulesets/12": {
+        json: asGitHubAnswers({ id: 12, body: production }),
+      },
+      "PATCH /repos/acme/trading-city": {
+        json: { full_name: "acme/trading-city" },
+      },
+    },
+  });
+
+  const run = await runRulesetsApply({
+    tree: atRepositoryRoot(""),
+    env: github.env,
+  });
+
+  expect(run.lines).toEqual([
+    "ruleset development: unchanged",
+    "ruleset production: updated",
+    "repository settings: unchanged",
+  ]);
+  expect(run.code).toBe(0);
+  expect(github.requests.filter((request) => request.method !== "GET")).toEqual(
+    [
+      {
+        method: "PUT",
+        pathname: "/repos/acme/trading-city/rulesets/12",
+        body: production,
+      },
+    ],
+  );
+});

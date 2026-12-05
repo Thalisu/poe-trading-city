@@ -9,6 +9,7 @@ import {
   type GithubTarget,
 } from "../lib/github.ts";
 import { isRecord } from "../lib/json.ts";
+import { sameRuleset, sameSettings } from "./compare.ts";
 import { parseVersionedRuleset, type Ruleset } from "./model.ts";
 import {
   parseRepositorySettings,
@@ -105,26 +106,53 @@ async function applyRules({
   settings: VersionedSettings;
 }): Promise<ApplyOutcome> {
   try {
-    await githubJson({ target, path: "" });
+    const repository = await githubJson({ target, path: "" });
     const existing = await githubJsonPages({ target, path: "/rulesets" });
-    const names = new Set(
-      existing.flatMap((item) =>
-        isRecord(item) && typeof item.name === "string" ? [item.name] : [],
-      ),
-    );
+    const idsByName = new Map<string, number>();
+    for (const item of existing) {
+      if (
+        isRecord(item) &&
+        typeof item.name === "string" &&
+        typeof item.id === "number"
+      )
+        idsByName.set(item.name, item.id);
+    }
     const applied: Applied[] = [];
     for (const { body, ruleset } of rulesets) {
-      if (names.has(ruleset.name)) continue;
-      await githubJson({ target, path: "/rulesets", method: "POST", body });
-      applied.push({ kind: "ruleset", name: ruleset.name, result: "created" });
+      const id = idsByName.get(ruleset.name);
+      if (id === undefined) {
+        await githubJson({ target, path: "/rulesets", method: "POST", body });
+        applied.push({
+          kind: "ruleset",
+          name: ruleset.name,
+          result: "created",
+        });
+        continue;
+      }
+      const path = `/rulesets/${id}`;
+      const live = await githubJson({ target, path });
+      if (sameRuleset({ versioned: ruleset, live })) {
+        applied.push({
+          kind: "ruleset",
+          name: ruleset.name,
+          result: "unchanged",
+        });
+        continue;
+      }
+      await githubJson({ target, path, method: "PUT", body });
+      applied.push({ kind: "ruleset", name: ruleset.name, result: "updated" });
     }
-    await githubJson({
-      target,
-      path: "",
-      method: "PATCH",
-      body: settings.body,
-    });
-    applied.push({ kind: "settings", result: "updated" });
+    if (sameSettings({ versioned: settings.settings, live: repository })) {
+      applied.push({ kind: "settings", result: "unchanged" });
+    } else {
+      await githubJson({
+        target,
+        path: "",
+        method: "PATCH",
+        body: settings.body,
+      });
+      applied.push({ kind: "settings", result: "updated" });
+    }
     return { kind: "applied", applied, unversioned: [] };
   } catch (error) {
     return { kind: "stopped", cause: causeOf(error) };
