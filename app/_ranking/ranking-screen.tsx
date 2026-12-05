@@ -3,7 +3,7 @@ import { checkedLeagues } from "@/lib/ranking/search";
 import { readSelection, type AddressParams } from "@/lib/ranking/selection";
 import { siteReader } from "@/lib/store/site-reader";
 import { ControlsBar } from "./controls-bar";
-import { baseUnsyncedNote, typeLabel } from "./format";
+import { baseUnsyncedNote, LEAGUE_PICKER_ID, typeLabel } from "./format";
 import { RankByTabs } from "./rank-by-tabs";
 import { RankingTable } from "./ranking-table";
 
@@ -44,7 +44,10 @@ export async function RankingScreen(props: { searchParams: Promise<AddressParams
       ) : (
         <div className="empty">
           <p className="empty-title">Select a league to see its ranking.</p>
-          <p className="empty-note">Open Leagues in the controls above and check one or more.</p>
+          <p className="empty-note">Check one or more in Leagues; the first one checked is ranked, the rest get a chip column.</p>
+          <button type="button" className="empty-action" popoverTarget={LEAGUE_PICKER_ID}>
+            Choose leagues
+          </button>
         </div>
       )}
     </>

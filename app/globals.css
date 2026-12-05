@@ -761,6 +761,28 @@ select.select {
   border-radius: var(--radius-m);
 }
 
+.empty-action {
+  margin-top: var(--space-2);
+  height: 2rem;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-m);
+  border: 1px solid var(--rise);
+  background: var(--rise-wash);
+  color: var(--rise-strong);
+  font: inherit;
+  font-size: var(--text-s);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 160ms var(--ease-out),
+    color 160ms var(--ease-out);
+}
+
+.empty-action:hover {
+  background: var(--rise);
+  color: var(--ground);
+}
+
 .empty-title {
   font-size: var(--text-l);
   font-weight: 650;

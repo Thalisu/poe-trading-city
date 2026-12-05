@@ -14,7 +14,7 @@ import {
   type SelectionChange,
   type UpToRange,
 } from "@/lib/ranking/selection";
-import { BASE_LABELS, REALM_LABELS, typeLabel } from "./format";
+import { BASE_LABELS, LEAGUE_PICKER_ID, REALM_LABELS, typeLabel } from "./format";
 
 type ShownChange = Extract<SelectionChange, { kind: "base" | "type" | "up-to" }> | LeagueChange;
 
@@ -154,10 +154,10 @@ function LeaguePicker(props: {
       <span className="control-label" id="leagues-label">
         Leagues
       </span>
-      <button type="button" className="select picker-button" popoverTarget="league-picker" aria-describedby="leagues-label">
+      <button type="button" className="select picker-button" popoverTarget={LEAGUE_PICKER_ID} aria-describedby="leagues-label">
         {summary}
       </button>
-      <fieldset id="league-picker" className="picker" popover="auto" aria-labelledby="leagues-label">
+      <fieldset id={LEAGUE_PICKER_ID} className="picker" popover="auto" aria-labelledby="leagues-label">
         {leagues.length === 0 ? (
           <p className="picker-empty">No leagues synced for this realm yet.</p>
         ) : (
