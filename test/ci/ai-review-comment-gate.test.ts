@@ -3,7 +3,10 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 
-import { startFakeGitHub } from "@/test/helpers/fake-github";
+import {
+  type FakeGitHubResponse,
+  startFakeGitHub,
+} from "@/test/helpers/fake-github";
 import { plantTree, runGateCli } from "@/test/helpers/gate-cli";
 import { plantEventPayload } from "@/test/helpers/github-event";
 import { scratchDir } from "@/test/helpers/scratch-dir";
@@ -347,3 +350,171 @@ test("pnpm gate ai-review-comment stays green on low findings alone, printing a 
     ),
   );
 }, 60_000);
+
+const notJson = (text: string) => ({
+  bytes: new TextEncoder().encode(text),
+  contentType: "text/html",
+});
+
+const reviewComments = "/repos/acme/trading-city/issues/7/comments";
+
+const readableReview = JSON.stringify({
+  pullRequest: 7,
+  base: "1111111111111111111111111111111111111111",
+  head: "d1ed1ed1ed1ed1ed1ed1ed1ed1ed1ed1ed1ed1ed",
+  findings: [],
+});
+
+test.each<{
+  situation: string;
+  reviewFile: string | null;
+  token?: string;
+  routes: Record<string, FakeGitHubResponse>;
+  reached: readonly string[];
+  written: readonly string[];
+}>([
+  {
+    situation: "the GitHub token is empty",
+    reviewFile: readableReview,
+    token: "",
+    routes: {
+      [`GET ${reviewComments}`]: { json: [] },
+      [`POST ${reviewComments}`]: { status: 201, json: { id: 1 } },
+    },
+    reached: [],
+    written: [],
+  },
+  {
+    situation: "the review file is missing",
+    reviewFile: null,
+    routes: {
+      [`GET ${reviewComments}`]: { json: [] },
+      [`POST ${reviewComments}`]: { status: 201, json: { id: 1 } },
+    },
+    reached: [],
+    written: [],
+  },
+  {
+    situation: "the review file is not JSON",
+    reviewFile: "{ this is not json",
+    routes: {
+      [`GET ${reviewComments}`]: { json: [] },
+      [`POST ${reviewComments}`]: { status: 201, json: { id: 1 } },
+    },
+    reached: [],
+    written: [],
+  },
+  {
+    situation: "the review file is JSON without the review's fields",
+    reviewFile: JSON.stringify({ verdict: "ok", items: [] }),
+    routes: {
+      [`GET ${reviewComments}`]: { json: [] },
+      [`POST ${reviewComments}`]: { status: 201, json: { id: 1 } },
+    },
+    reached: [],
+    written: [],
+  },
+  {
+    situation: "GitHub answers the comment list 404",
+    reviewFile: readableReview,
+    routes: {
+      [`GET ${reviewComments}`]: {
+        status: 404,
+        json: { message: "Not Found" },
+      },
+      [`POST ${reviewComments}`]: { status: 201, json: { id: 1 } },
+    },
+    reached: [`GET ${reviewComments}`],
+    written: [],
+  },
+  {
+    situation: "GitHub answers the comment list 500",
+    reviewFile: readableReview,
+    routes: {
+      [`GET ${reviewComments}`]: {
+        status: 500,
+        json: { message: "Server Error" },
+      },
+      [`POST ${reviewComments}`]: { status: 201, json: { id: 1 } },
+    },
+    reached: [`GET ${reviewComments}`],
+    written: [],
+  },
+  {
+    situation: "GitHub answers the comment list with a body that is not JSON",
+    reviewFile: readableReview,
+    routes: {
+      [`GET ${reviewComments}`]: notJson("<html>unicorn</html>"),
+      [`POST ${reviewComments}`]: { status: 201, json: { id: 1 } },
+    },
+    reached: [`GET ${reviewComments}`],
+    written: [],
+  },
+  {
+    situation: "GitHub answers the save 500",
+    reviewFile: readableReview,
+    routes: {
+      [`GET ${reviewComments}`]: { json: [] },
+      [`POST ${reviewComments}`]: {
+        status: 500,
+        json: { message: "Server Error" },
+      },
+    },
+    reached: [`GET ${reviewComments}`, `POST ${reviewComments}`],
+    written: [`POST ${reviewComments}`],
+  },
+  {
+    situation: "GitHub answers the save with a body that is not JSON",
+    reviewFile: readableReview,
+    routes: {
+      [`GET ${reviewComments}`]: { json: [] },
+      [`POST ${reviewComments}`]: {
+        status: 201,
+        ...notJson("<html>unicorn</html>"),
+      },
+    },
+    reached: [`GET ${reviewComments}`, `POST ${reviewComments}`],
+    written: [`POST ${reviewComments}`],
+  },
+])(
+  "pnpm gate ai-review-comment ends on COULD NOT RUN with its cause, never a PASSED or FAILED verdict, when $situation",
+  async ({ reviewFile, token, routes, reached, written }) => {
+    const runnerTemp = scratchDir("runner-temp-");
+    if (reviewFile !== null)
+      writeFileSync(join(runnerTemp, "ai-review.json"), reviewFile);
+    const github = await startFakeGitHub({ routes });
+
+    const { code, lines } = await runGateCli({
+      id: "ai-review-comment",
+      tree: plantTree({ "README.md": "fixture\n" }),
+      env: {
+        ...github.env,
+        ...(token === undefined ? {} : { GITHUB_TOKEN: token }),
+        GITHUB_EVENT_PATH: plantEventPayload({
+          pull_request: {
+            number: 7,
+            base: { sha: "1111111111111111111111111111111111111111" },
+            head: { sha: "d1ed1ed1ed1ed1ed1ed1ed1ed1ed1ed1ed1ed1ed" },
+          },
+        }),
+        RUNNER_TEMP: runnerTemp,
+      },
+    });
+
+    expect({ code, lastLine: lines.at(-1) }).toEqual({
+      code: 2,
+      lastLine: expect.stringMatching(/^AI review gate COULD NOT RUN: \S/),
+    });
+    expect(
+      lines.filter((line) => /^AI review gate (PASSED|FAILED)/.test(line)),
+    ).toEqual([]);
+    const received = github.requests.map(
+      (request) => `${request.method} ${request.pathname}`,
+    );
+    expect(received).toEqual(expect.arrayContaining([...reached]));
+    expect(
+      received.filter((request) => /^(POST|PATCH) /.test(request)),
+    ).toEqual(written);
+  },
+  60_000,
+);
