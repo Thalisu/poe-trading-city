@@ -617,3 +617,59 @@ test("pnpm gate ai-review asks the split-responsibility reviewer, handing it the
     diffHandedOver: true,
   });
 }, 60_000);
+
+test.each([
+  {
+    situation: "ends at exactly 400 lines, grown from 390",
+    before: sourceOfLines(390),
+    after: sourceOfLines(400),
+  },
+  {
+    situation: "stays at 450 lines with one line edited in place",
+    before: sourceOfLines(450),
+    after: sourceOfLines(450).replace(
+      "export const entry1 = 1;",
+      "export const entry1 = 100;",
+    ),
+  },
+  {
+    situation: "shrinks from 450 to 440 lines",
+    before: sourceOfLines(450),
+    after: sourceOfLines(440),
+  },
+])(
+  "pnpm gate ai-review asks only the deploy-readiness reviewer, not the split-responsibility one, on a diff where the touched file $situation",
+  async ({ before, after }) => {
+    vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", undefined);
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    const claude = plantFakeClaude({ answer: reviewerResult("No findings.") });
+    const tree = plantTree({ "lib/ledger.ts": before });
+    const { base, head } = commitOnTop(tree, { "lib/ledger.ts": after });
+
+    const { code, lines } = await runGateCli({
+      id: "ai-review",
+      tree,
+      env: {
+        PATH: claude.path,
+        CLAUDE_CODE_OAUTH_TOKEN: "fixture-oauth-token",
+        GITHUB_EVENT_PATH: plantEventPayload({
+          pull_request: { number: 7, base: { sha: base }, head: { sha: head } },
+        }),
+        RUNNER_TEMP: scratchDir("runner-temp-"),
+      },
+    });
+
+    expect({
+      code,
+      lastLine: lines.at(-1),
+      reviewerPrompts: claude.receivedStdins(),
+    }).toEqual({
+      code: 0,
+      lastLine: "AI review gate PASSED",
+      reviewerPrompts: [expect.stringMatching(/supabase migration/i)],
+    });
+  },
+  60_000,
+);
