@@ -38,8 +38,15 @@ export interface GateContext<Tool extends string = string> {
   hasTool(tool: string): boolean;
   treeFile(name: string): string | null;
   files(patterns: readonly string[]): Promise<readonly string[]>;
-  /** Runs `<cwd>/node_modules/.bin/<tool>` without a shell; resolves whatever the exit code, rejects when the process cannot start or dies on a signal. */
-  exec(options: { tool: Tool; args: readonly string[] }): Promise<ToolRun>;
+  /**
+   * Runs `<cwd>/node_modules/.bin/<tool>` without a shell, with `env` laid over the context's `env`;
+   * resolves whatever the exit code, rejects when the process cannot start or dies on a signal.
+   */
+  exec(options: {
+    tool: Tool;
+    args: readonly string[];
+    env?: Readonly<Record<string, string>>;
+  }): Promise<ToolRun>;
 }
 
 export interface Gate<

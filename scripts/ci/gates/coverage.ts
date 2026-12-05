@@ -29,6 +29,7 @@ function dropsBelow(input: {
 export const gate: Gate<"coverage"> = {
   id: "coverage",
   title: "Coverage",
+  requires: [],
   async check(ctx) {
     const current = await readCoverageSummary(ctx);
     const floor = await readFloor({ env: ctx.env });

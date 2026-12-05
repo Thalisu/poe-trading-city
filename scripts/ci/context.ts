@@ -52,10 +52,12 @@ export function createContext(options: {
       );
       return stdout.split("\n").filter((line) => line !== "");
     },
-    exec({ tool, args }) {
+    exec({ tool, args, env: extraEnv = {} }) {
       return new Promise((resolve, reject) => {
         const child = spawn(toolPath(tool), args, {
           cwd,
+          // Next's type augmentation makes NODE_ENV mandatory on ProcessEnv; a child's env need not carry it.
+          env: { ...env, ...extraEnv } as NodeJS.ProcessEnv,
           stdio: ["ignore", "pipe", "pipe"],
         });
         const stdout: Buffer[] = [];
