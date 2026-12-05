@@ -47,30 +47,32 @@ type Drift =
 function describe({
   name,
   difference,
+  against,
 }: {
   name: string;
   difference: RulesetDifference;
+  against: string;
 }): Pick<Violation, "rule" | "message"> {
   switch (difference.kind) {
     case "rule-differs":
       return {
         rule: "rule differs",
-        message: `ruleset ${name}: rule ${difference.ruleType} on GitHub differs from the checked-out files`,
+        message: `ruleset ${name}: rule ${difference.ruleType} on GitHub differs from ${against}`,
       };
     case "rule-only-on-github":
       return {
         rule: "rule only on GitHub",
-        message: `ruleset ${name}: rule ${difference.ruleType} is on GitHub and not in the checked-out files`,
+        message: `ruleset ${name}: rule ${difference.ruleType} is on GitHub and not in ${against}`,
       };
     case "rule-missing-on-github":
       return {
         rule: "rule missing on GitHub",
-        message: `ruleset ${name}: rule ${difference.ruleType} is in the checked-out files and not on GitHub`,
+        message: `ruleset ${name}: rule ${difference.ruleType} is in ${against} and not on GitHub`,
       };
     case "field-differs":
       return {
         rule: "field differs",
-        message: `ruleset ${name}: ${difference.field} on GitHub differs from the checked-out files`,
+        message: `ruleset ${name}: ${difference.field} on GitHub differs from ${against}`,
       };
     default: {
       const _exhaustive: never = difference;
@@ -126,13 +128,19 @@ function driftsOf({
   return drifts;
 }
 
-function violationOf(drift: Drift): Violation {
+function violationOf({
+  drift,
+  against,
+}: {
+  drift: Drift;
+  against: string;
+}): Violation {
   switch (drift.kind) {
     case "ruleset-missing-on-github":
       return {
         at: { kind: "file", file: drift.path },
         rule: "ruleset missing on GitHub",
-        message: `ruleset ${drift.ruleset} is in the checked-out files and not active on GitHub`,
+        message: `ruleset ${drift.ruleset} is in ${against} and not active on GitHub`,
       };
     case "ruleset-unversioned":
       return {
@@ -143,13 +151,17 @@ function violationOf(drift: Drift): Violation {
     case "ruleset-differs":
       return {
         at: { kind: "file", file: drift.path },
-        ...describe({ name: drift.ruleset, difference: drift.difference }),
+        ...describe({
+          name: drift.ruleset,
+          difference: drift.difference,
+          against,
+        }),
       };
     case "setting-differs":
       return {
         at: { kind: "file", file: drift.path },
         rule: "setting differs",
-        message: `repository setting ${drift.key} on GitHub differs from the checked-out files`,
+        message: `repository setting ${drift.key} on GitHub differs from ${against}`,
       };
     default: {
       const _exhaustive: never = drift;
@@ -158,7 +170,11 @@ function violationOf(drift: Drift): Violation {
   }
 }
 
-/** Compares GitHub's active rulesets (matched by name) and repository settings with the versioned files: the base's on a pull request whose base has some, the checkout's otherwise. */
+/**
+ * Passes when GitHub yields no drift against one side as a whole: the base's files first, then the head's, or the plain checkout on a push.
+ * When no side matches, names the drifts of the side with fewer of them: on a pull request with a versioned base, the base's side only when it has strictly fewer than the head's; otherwise the checkout's.
+ * Every drift message on a pull request names the side it is counted against.
+ */
 export function judgeDrift({
   live,
   sides,
@@ -166,23 +182,55 @@ export function judgeDrift({
   live: LiveRules;
   sides: Sides;
 }): Outcome {
-  const base =
-    sides.kind === "pull-request" && sides.base.kind === "versioned"
-      ? sides.base
-      : undefined;
-  const baseDrifts =
-    base === undefined ? undefined : driftsOf({ live, rules: base.rules });
-  if (base !== undefined && baseDrifts?.length === 0)
-    return {
-      kind: "clean",
-      warnings: [`GitHub matches the base's files (${base.ref})`],
-    };
   const checkoutDrifts = driftsOf({ live, rules: sides.checkout });
-  if (sides.kind === "pull-request" && checkoutDrifts.length === 0)
+  if (sides.kind === "checkout") {
+    return outcomeOf({
+      drifts: checkoutDrifts,
+      against: "the checked-out files",
+      warnings: [],
+    });
+  }
+  const headSide = "the head's files";
+  if (sides.base.kind !== "versioned") {
+    if (checkoutDrifts.length === 0)
+      return { kind: "clean", warnings: ["GitHub matches the head's files"] };
+    return outcomeOf({
+      drifts: checkoutDrifts,
+      against: headSide,
+      warnings: [],
+    });
+  }
+  const { ref, rules } = sides.base;
+  const baseSide = `the base's files (${ref})`;
+  const baseDrifts = driftsOf({ live, rules });
+  if (baseDrifts.length === 0)
+    return { kind: "clean", warnings: [`GitHub matches ${baseSide}`] };
+  if (checkoutDrifts.length === 0)
     return { kind: "clean", warnings: ["GitHub matches the head's files"] };
-  const [first, ...rest] = (baseDrifts ?? checkoutDrifts).map(violationOf);
+  const useBase = baseDrifts.length < checkoutDrifts.length;
+  return outcomeOf({
+    drifts: useBase ? baseDrifts : checkoutDrifts,
+    against: useBase ? baseSide : headSide,
+    warnings: [
+      `GitHub differs from ${baseSide} in ${baseDrifts.length} place(s) and from the head's files in ${checkoutDrifts.length} place(s); naming the differences from ${useBase ? baseSide : headSide}`,
+    ],
+  });
+}
+
+function outcomeOf({
+  drifts,
+  against,
+  warnings,
+}: {
+  drifts: readonly Drift[];
+  against: string;
+  warnings: readonly string[];
+}): Outcome {
+  const [first, ...rest] = drifts.map((drift) =>
+    violationOf({ drift, against }),
+  );
   if (first === undefined) return { kind: "clean", warnings: [] };
-  return { kind: "violations", violations: [first, ...rest], warnings: [] };
+  return { kind: "violations", violations: [first, ...rest], warnings };
 }
 
 export const gate: Gate<"ruleset-drift"> = {

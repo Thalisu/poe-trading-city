@@ -279,3 +279,40 @@ test("on a pull request whose base still holds the old files, passes when GitHub
     lastLines: ["GitHub matches the head's files", "Ruleset drift gate PASSED"],
   });
 });
+
+test("on a pull request, fails naming only the rule changed by hand on GitHub, not the pull request's own edit", async () => {
+  const development = readJsonAtRoot(".github/rulesets/development.json");
+  const editedDevelopment = withRuleParameters(development, "pull_request", {
+    required_approving_review_count: 1,
+  });
+  const githubDevelopment = withRuleParameters(
+    editedDevelopment,
+    "required_status_checks",
+    {
+      required_status_checks: [
+        { context: "static-gates" },
+        { context: "unit-tests" },
+      ],
+    },
+  );
+
+  const run = await runDriftGate({
+    development: editedDevelopment,
+    githubDevelopment,
+    baseDevelopment: development,
+  });
+
+  expect({
+    code: run.code,
+    lastLineIsFailure: run.lines
+      .at(-1)
+      ?.startsWith("Ruleset drift gate FAILED"),
+    errors: run.lines.filter((line) => line.startsWith("::error")),
+  }).toEqual({
+    code: 1,
+    lastLineIsFailure: true,
+    errors: [
+      "::error file=.github/rulesets/development.json,title=Ruleset drift: rule differs::ruleset development: rule required_status_checks on GitHub differs from the head's files",
+    ],
+  });
+});
