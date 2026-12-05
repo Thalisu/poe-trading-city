@@ -17,10 +17,14 @@ function selectLeagues(indexState: IndexState): ListedLeague[] {
     .map(({ league, standing }) => ({ name: league.name, standing }));
 }
 
-function actionFor(state: LeagueSyncState | undefined): "skip" | "resume" | "begin" {
+/** A complete pass of a current League is followed by a new one at most this often, measured from the last pass's start. */
+export const REFRESH_INTERVAL_MS = 30 * 60 * 1000;
+
+function actionFor(state: LeagueSyncState | undefined, now: number): "skip" | "resume" | "begin" {
   if (state?.pass.kind === "running") return "resume";
-  if (state?.standing === "ended" && state.pass.kind === "complete") return "skip";
-  return "begin";
+  if (state?.pass.kind !== "complete") return "begin";
+  if (state.standing === "ended") return "skip";
+  return now - state.pass.startedAt.getTime() < REFRESH_INTERVAL_MS ? "skip" : "begin";
 }
 
 function dayZeroOf(corePair: CorePair, details: ItemDetails): IsoDay | undefined {
@@ -41,7 +45,8 @@ function dayZeroOf(corePair: CorePair, details: ItemDetails): IsoDay | undefined
  * hands answers, etags included, to the store, which writes them with the rows they validate.
  * A run cut short is resumed from the stored cursors: the next run requests none of the items
  * already stored in that pass and stores the rest. An ended league whose pass is complete is
- * never requested again.
+ * never requested again. A current league's complete pass is followed by a new pass once
+ * REFRESH_INTERVAL_MS has passed since it started.
  */
 export async function syncRealms(args: {
   realms: readonly Realm[];
@@ -64,7 +69,7 @@ export async function syncRealms(args: {
     const states = await store.leagueStates({ realm });
     for (const league of leagues) {
       const state = states.find((candidate) => candidate.league.name === league.name);
-      const action = actionFor(state);
+      const action = actionFor(state, args.clock.now());
       if (action === "skip") continue;
       if (action === "begin") await store.beginPass({ league, at: new Date(args.clock.now()) });
       for (const [position, type] of REALM_TYPES[realm].entries()) {

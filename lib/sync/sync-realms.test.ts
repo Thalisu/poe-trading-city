@@ -2,7 +2,7 @@
 import { afterAll, beforeEach, expect, test } from "vitest";
 import { REALM_TYPES } from "@/lib/economy/realms";
 import { PoeNinjaError } from "@/lib/poe-ninja/client";
-import { syncRealms } from "@/lib/sync/sync-realms";
+import { REFRESH_INTERVAL_MS, syncRealms } from "@/lib/sync/sync-realms";
 import { connectStore, type LeagueProgress } from "@/lib/store/league-store";
 import {
   currencyEconomy,
@@ -230,8 +230,8 @@ test("running the same sync twice stores each history row of a league, item, pai
     }
   }
 
-  for (const economy of [firstEconomy, secondEconomy]) {
-    const clock = fakeClock();
+  for (const [run, economy] of [firstEconomy, secondEconomy].entries()) {
+    const clock = fakeClock(Date.parse("2026-12-05T12:00:00Z") + run * REFRESH_INTERVAL_MS);
     const poeNinja = fakePoeNinjaFetch({ scenario: { [realm]: { indexState, economies: { Covens: economy } } }, clock });
     const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
     try {
@@ -567,7 +567,7 @@ test("a request whose answer was stored before sends If-None-Match with its ETag
 
   const runs = [];
   for (let run = 0; run < 2; run += 1) {
-    const clock = fakeClock();
+    const clock = fakeClock(Date.parse("2026-12-05T12:00:00Z") + run * REFRESH_INTERVAL_MS);
     const poeNinja = fakePoeNinjaFetch({ scenario, clock, etags: true });
     const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
     try {
@@ -770,6 +770,7 @@ test("answers per league how many listed items have their history stored out of 
       }
       return poeNinja.fetch(input, init);
     };
+    await clock.sleep(REFRESH_INTERVAL_MS);
     await run(observingFetch);
     const refreshRequests = poeNinja.requests.slice(refreshStart);
     expect(refreshRequests.length).toBeGreaterThan(0);
@@ -882,4 +883,56 @@ test("an ended league whose pass completed is never requested again, and its sto
 
   expect(endedUrls(second.requests)).toEqual([]);
   expect(second.history).toEqual(first.history);
+});
+
+test("a current league whose complete pass started less than 30 minutes ago is not requested, and is synced again once 30 minutes have passed since that pass started", async () => {
+  const realm: Realm = "poe1";
+  const types = REALM_TYPES[realm];
+  const current = "Covens";
+  const indexState = {
+    economyLeagues: [indexStateLeague(realm, current)],
+    oldEconomyLeagues: [],
+    buildLeagues: [indexStateLeague(realm, current)],
+  };
+  const firstEconomy = leagueEconomy(realm, types, { firstDay: "2026-11-20", days: 3 });
+  const refreshedEconomy = leagueEconomy(realm, types, { firstDay: "2026-11-20", days: 4 });
+  const currentHistory = async () =>
+    [
+      ...(await localDatabase()<HistoryRow[]>`
+        select item_id as "itemId", pair, day::text as day, rate, volume
+        from item_history
+        where realm = ${realm} and league = ${current}
+      `),
+    ].sort(byKey);
+  const leagueUrls = (requests: readonly { url: string }[]) =>
+    requests.map(({ url }) => url).filter((url) => new URL(url).searchParams.get("league") === current);
+
+  const clock = fakeClock();
+  const firstPassStart = clock.now();
+  const thirtyMinutes = 30 * 60_000;
+  const runAt = async (start: number, economy: Record<string, TypeEconomy>) => {
+    await clock.sleep(start - clock.now());
+    const poeNinja = fakePoeNinjaFetch({ scenario: { [realm]: { indexState, economies: { [current]: economy } } }, clock });
+    const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+    try {
+      await syncRealms({ realms: [realm], fetch: poeNinja.fetch, clock, store });
+    } finally {
+      await store.close();
+    }
+    return { requests: poeNinja.requests, history: await currentHistory() };
+  };
+
+  const first = await runAt(firstPassStart, firstEconomy);
+  expect(leagueUrls(first.requests).length).toBeGreaterThan(0);
+  expect(first.history).toEqual(servedHistory(firstEconomy, types).sort(byKey));
+  expect(clock.now()).toBeLessThan(firstPassStart + thirtyMinutes - 1_000);
+
+  const tooSoon = await runAt(firstPassStart + thirtyMinutes - 1_000, refreshedEconomy);
+  expect(tooSoon.requests.length).toBeGreaterThan(0);
+  expect(leagueUrls(tooSoon.requests)).toEqual([]);
+  expect(tooSoon.history).toEqual(first.history);
+
+  const due = await runAt(firstPassStart + thirtyMinutes, refreshedEconomy);
+  expect(leagueUrls(due.requests).length).toBeGreaterThan(0);
+  expect(due.history).toEqual(servedHistory(refreshedEconomy, types).sort(byKey));
 });
