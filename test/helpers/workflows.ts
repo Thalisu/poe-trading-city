@@ -1,0 +1,26 @@
+import { readFileSync } from "node:fs";
+import { parse } from "yaml";
+
+import { atRepositoryRoot } from "@/test/helpers/repository-root";
+
+export type WorkflowStep = {
+  uses?: string;
+  run?: string;
+  with?: Record<string, unknown>;
+};
+
+export type WorkflowJob = {
+  "runs-on"?: unknown;
+  steps?: WorkflowStep[];
+};
+
+export type Workflow = {
+  on?: Record<string, { branches?: string[] } | null>;
+  jobs?: Record<string, WorkflowJob>;
+};
+
+/** Parses a GitHub Actions workflow under `.github/workflows/`, for tests that read CI configuration as data. */
+export const readWorkflow = (fileName: string): Workflow =>
+  parse(
+    readFileSync(atRepositoryRoot(`.github/workflows/${fileName}`), "utf8"),
+  );
