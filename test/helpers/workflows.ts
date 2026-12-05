@@ -4,6 +4,8 @@ import { parse } from "yaml";
 import { atRepositoryRoot } from "@/test/helpers/repository-root";
 
 export type WorkflowStep = {
+  id?: string;
+  if?: string;
   uses?: string;
   run?: string;
   with?: Record<string, unknown>;
@@ -16,8 +18,7 @@ export type WorkflowJob = {
 };
 
 export type WorkflowConcurrency =
-  | string
-  | { group?: string; "cancel-in-progress"?: unknown };
+  string | { group?: string; "cancel-in-progress"?: unknown };
 
 export type Workflow = {
   concurrency?: WorkflowConcurrency;

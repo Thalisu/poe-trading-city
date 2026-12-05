@@ -182,3 +182,30 @@ test("gives every pull request a verdict per static gate from its own static-gat
     "pnpm gate duplication",
   ]);
 });
+
+test("runs every static gate even after an earlier gate went red, skipping the gates only when the run was cancelled or the install failed", () => {
+  const steps = readWorkflow("ci.yml").jobs?.["static-gates"]?.steps ?? [];
+  const installId = steps.find(
+    (step) => (step.run ?? "").trim() === "pnpm install --frozen-lockfile",
+  )?.id;
+  const runsAfterRedGate = `\${{ !cancelled() && steps.${installId}.outcome == 'success' }}`;
+  const gates = steps.filter((step) => /\bpnpm gate\b/.test(step.run ?? ""));
+
+  expect({
+    installHasId: typeof installId === "string" && installId.length > 0,
+    gateConditions: gates.map((step) => ({
+      gate: (step.run ?? "").trim(),
+      if: step.if?.trim(),
+    })),
+  }).toEqual({
+    installHasId: true,
+    gateConditions: [
+      "node-version",
+      "format",
+      "lint",
+      "typecheck",
+      "dead-code",
+      "duplication",
+    ].map((id) => ({ gate: `pnpm gate ${id}`, if: runsAfterRedGate })),
+  });
+});
