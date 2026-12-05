@@ -5,17 +5,18 @@ import { useEffect, useOptimistic, useRef, useState, useTransition } from "react
 import type { BaseCurrency } from "@/lib/economy/conversion";
 import { REALM_TYPES, type EconomyType } from "@/lib/economy/realms";
 import { type LeagueName, leagueDay, type Realm } from "@/lib/economy/types";
-import { MAX_UP_TO, rankingHref, searchOf, type RankingSearch } from "@/lib/ranking/search";
+import { rankingHref, searchOf, type RankingSearch } from "@/lib/ranking/search";
 import {
   applyLeagueChange,
   selectionHref,
   type LeagueChange,
   type RankingSelection,
   type SelectionChange,
+  type UpToRange,
 } from "@/lib/ranking/selection";
 import { BASE_LABELS, REALM_LABELS, typeLabel } from "./format";
 
-type ShownChange = Extract<SelectionChange, { kind: "base" | "type" }> | LeagueChange;
+type ShownChange = Extract<SelectionChange, { kind: "base" | "type" | "up-to" }> | LeagueChange;
 
 /** The selection as the controls show it once `change` lands; only a Realm switch needs the Realm's Leagues and waits for the server. */
 function applyShown(selection: RankingSelection, change: ShownChange): RankingSelection {
@@ -24,6 +25,8 @@ function applyShown(selection: RankingSelection, change: ShownChange): RankingSe
       return { ...selection, query: { ...selection.query, base: change.base } };
     case "type":
       return { ...selection, query: { ...selection.query, type: change.type } };
+    case "up-to":
+      return { ...selection, query: { ...selection.query, upTo: change.day } };
     default:
       return applyLeagueChange({ selection, change });
   }
@@ -90,7 +93,11 @@ export function ControlsBar(props: { selection: RankingSelection }) {
         groups={selection.leagues}
         onToggle={(league, checked) => change({ kind: checked ? "check" : "uncheck", league })}
       />
-      <UpToDay value={search.upTo} onCommit={(upTo) => go({ ...search, upTo: leagueDay(upTo) })} />
+      <UpToDay
+        value={selection.query.upTo}
+        range={selection.upToRange}
+        onCommit={(day) => change({ kind: "up-to", day: leagueDay(day) })}
+      />
       <label className="control switch">
         <input
           type="checkbox"
@@ -179,8 +186,9 @@ function LeaguePicker(props: {
   );
 }
 
-function UpToDay(props: { value: number; onCommit: (value: number) => void }) {
-  const { value, onCommit } = props;
+/** The Window's end, bounded to the longest selected League; a typed day past either bound commits as that bound. */
+function UpToDay(props: { value: number; range: UpToRange; onCommit: (value: number) => void }) {
+  const { value, range, onCommit } = props;
   const [draft, setDraft] = useState(String(value));
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [shown, setShown] = useState(value);
@@ -190,9 +198,15 @@ function UpToDay(props: { value: number; onCommit: (value: number) => void }) {
   }
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  const commit = (text: string) => {
-    const day = Number(text);
-    if (Number.isInteger(day) && day >= 1 && day <= MAX_UP_TO && day !== value) onCommit(day);
+  const commit = (text: string, settled: boolean) => {
+    const typed = Number(text);
+    if (text.trim() === "" || !Number.isInteger(typed)) {
+      if (settled) setDraft(String(value));
+      return;
+    }
+    const day = Math.min(Math.max(typed, range.first), range.last);
+    setDraft(String(day));
+    if (day !== value) onCommit(day);
   };
 
   return (
@@ -204,18 +218,18 @@ function UpToDay(props: { value: number; onCommit: (value: number) => void }) {
           className="number"
           type="number"
           inputMode="numeric"
-          min={1}
-          max={MAX_UP_TO}
+          min={range.first}
+          max={range.last}
           value={draft}
           onChange={(event) => {
             const text = event.target.value;
             setDraft(text);
             clearTimeout(timer.current);
-            timer.current = setTimeout(() => commit(text), 450);
+            timer.current = setTimeout(() => commit(text, false), 450);
           }}
           onBlur={() => {
             clearTimeout(timer.current);
-            commit(draft);
+            commit(draft, true);
           }}
         />
       </span>
