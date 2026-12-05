@@ -49,6 +49,18 @@ export type RankChip =
   | { readonly kind: "under-floor"; readonly league: LeagueName }
   | { readonly kind: "not-traded"; readonly league: LeagueName };
 
+export type Standing =
+  | { readonly kind: "ranked"; readonly rank: Rank; readonly table: Table; readonly mark: VolumeMark }
+  | { readonly kind: "under-floor" };
+
+export type LeagueFacts = {
+  readonly first: { readonly day: LeagueDay; readonly rate: Rate };
+  readonly last: { readonly day: LeagueDay; readonly rate: Rate };
+  readonly change: Change;
+  readonly standing: Standing;
+  readonly volume: Volume;
+};
+
 export type RankedRow = {
   readonly item: { readonly itemId: ItemId; readonly name: string };
   readonly rank: Rank;
@@ -85,6 +97,7 @@ export type LeagueComparison =
       readonly start: ItemStart;
       readonly reach: Exclude<Reach, { readonly kind: "unstarted" }>;
       readonly series: readonly ComparedPoint[];
+      readonly facts: LeagueFacts;
     }
   | {
       readonly kind: "not-traded";

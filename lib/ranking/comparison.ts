@@ -1,7 +1,16 @@
 import { BASE_CURRENCY_ITEMS, toBaseCurrency } from "@/lib/economy/conversion";
 import { type ItemId, type LeagueName, type Rate, leagueDay } from "@/lib/economy/types";
-import type { ComparedPoint, ComparisonAnswer, Index, ItemStart, LeagueComparison, RankingQuery } from "@/lib/ranking/contract";
-import { leagueDayOf, reachOf } from "@/lib/ranking/league-tables";
+import type {
+  ComparedPoint,
+  ComparisonAnswer,
+  Index,
+  ItemStart,
+  LeagueFacts,
+  LeagueComparison,
+  RankingQuery,
+  Standing,
+} from "@/lib/ranking/contract";
+import { leagueDayOf, rankLeague, reachOf, unrankedRow } from "@/lib/ranking/league-tables";
 import type { LeagueStore, RankingInputs } from "@/lib/store/league-store";
 
 /** Compares one item of the ranked type across every selected League over the query's Window, reading the store only. */
@@ -65,5 +74,20 @@ function compareLeague(
     const rate: Rate | undefined = rateByDay.get(day);
     return rate === undefined ? { kind: "no-data", day } : { kind: "rate", day, rate, index: ((rate / anchor) * 100) as Index };
   });
-  return { name: history.name, comparison: { kind: "traded", league, dayZero: inputs.dayZero, series, start, reach } };
+  const lastPoint = points[points.length - 1] ?? firstPoint;
+  const { change, volume } = unrankedRow(inputs.dayZero, { ...history, points }, query.volumeFloor);
+  const tables = rankLeague(inputs, query);
+  let standing: Standing = { kind: "under-floor" };
+  for (const table of ["risers", "fallers"] as const) {
+    const found = tables?.[table].find((row) => row.item.itemId === item);
+    if (found !== undefined) standing = { kind: "ranked", rank: found.rank, table, mark: found.mark };
+  }
+  const facts: LeagueFacts = {
+    first: { day: firstDay, rate: firstPoint.rate },
+    last: { day: leagueDayOf(inputs.dayZero, lastPoint.day), rate: lastPoint.rate },
+    change,
+    standing,
+    volume,
+  };
+  return { name: history.name, comparison: { kind: "traded", league, dayZero: inputs.dayZero, series, start, reach, facts } };
 }
