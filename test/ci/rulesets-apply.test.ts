@@ -148,3 +148,33 @@ test("on a repository already carrying the rulesets, rulesets:apply leaves what 
     ],
   );
 });
+
+test.each([
+  { situation: "empty", token: "" },
+  { situation: "unset", token: undefined },
+])(
+  "with the admin token $situation, rulesets:apply stops on one line naming the missing token and sends GitHub no request",
+  async ({ token }) => {
+    const github = await startFakeGitHub({
+      repository: "acme/trading-city",
+      routes: {},
+    });
+    const withoutToken = Object.fromEntries(
+      Object.entries(github.env).filter(([name]) => name !== "GITHUB_TOKEN"),
+    );
+
+    const run = await runRulesetsApply({
+      tree: atRepositoryRoot(""),
+      env:
+        token === undefined
+          ? withoutToken
+          : { ...withoutToken, GITHUB_TOKEN: token },
+    });
+
+    expect(run.lines).toEqual([
+      "rulesets:apply stopped: GITHUB_TOKEN is empty; set it to a token with admin rights on acme/trading-city",
+    ]);
+    expect(run.code).toBe(1);
+    expect(github.requests).toEqual([]);
+  },
+);

@@ -48,17 +48,19 @@ function causeOf(error: unknown): string {
 }
 
 function readTarget(env: Io["env"]): GithubTarget {
-  const read = (name: "GITHUB_TOKEN" | "GITHUB_REPOSITORY"): string => {
-    const value = env[name];
-    if (value === undefined || value === "")
-      throw new Error(`${name} is empty`);
-    return value;
-  };
+  const repository = env.GITHUB_REPOSITORY;
+  if (repository === undefined || repository === "")
+    throw new Error("GITHUB_REPOSITORY is empty");
+  const token = env.GITHUB_TOKEN;
+  if (token === undefined || token === "")
+    throw new Error(
+      `GITHUB_TOKEN is empty; set it to a token with admin rights on ${repository}`,
+    );
   const apiUrl = env.GITHUB_API_URL;
   return {
     apiUrl: apiUrl === undefined || apiUrl === "" ? DEFAULT_API_URL : apiUrl,
-    token: read("GITHUB_TOKEN"),
-    repository: read("GITHUB_REPOSITORY"),
+    token,
+    repository,
   };
 }
 
@@ -196,12 +198,8 @@ export async function main(
   const text = describe(outcome)
     .map((line) => `${line}\n`)
     .join("");
-  if (outcome.kind === "stopped") {
-    io.stderr(text);
-    return 1;
-  }
   io.stdout(text);
-  return 0;
+  return outcome.kind === "stopped" ? 1 : 0;
 }
 
 if (
