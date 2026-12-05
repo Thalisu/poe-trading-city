@@ -3,7 +3,7 @@ import { askReviewer } from "../ai-review/claude.ts";
 import { readChangedFiles, readPullRequestDiff } from "../ai-review/diff.ts";
 import type { Finding } from "../ai-review/review.ts";
 import { reviewFilePath, writeReviewRecord } from "../ai-review/review-file.ts";
-import { reviewersFor } from "../ai-review/reviewers.ts";
+import { mandatoryPathWarnings, reviewersFor } from "../ai-review/reviewers.ts";
 import {
   readPullRequestCommits,
   readPullRequestOrigin,
