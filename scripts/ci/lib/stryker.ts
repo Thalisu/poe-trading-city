@@ -29,7 +29,7 @@ export interface StrykerReport {
 }
 
 /** Stryker's default json reporter output, relative to the run's cwd. */
-export const MUTATION_REPORT_FILE = "reports/mutation/mutation.json";
+const MUTATION_REPORT_FILE = "reports/mutation/mutation.json";
 
 function isMutantStatus(value: unknown): value is MutantStatus {
   return MUTANT_STATUSES.some((status) => status === value);
@@ -37,18 +37,29 @@ function isMutantStatus(value: unknown): value is MutantStatus {
 
 function parseMutant(file: string, index: number, raw: unknown): Mutant {
   const path = `files.${file}.mutants[${index}]`;
-  if (!isRecord(raw)) throw new Error(`Invalid Stryker report: ${path} is not an object`);
+  if (!isRecord(raw))
+    throw new Error(`Invalid Stryker report: ${path} is not an object`);
   if (typeof raw.mutatorName !== "string") {
-    throw new Error(`Invalid Stryker report: ${path}.mutatorName is not a string`);
+    throw new Error(
+      `Invalid Stryker report: ${path}.mutatorName is not a string`,
+    );
   }
   if (!isMutantStatus(raw.status)) {
-    throw new Error(`Invalid Stryker report: ${path}.status is unknown (${String(raw.status)})`);
+    throw new Error(
+      `Invalid Stryker report: ${path}.status is unknown (${String(raw.status)})`,
+    );
   }
-  const start = isRecord(raw.location) && isRecord(raw.location.start) ? raw.location.start : null;
+  const start =
+    isRecord(raw.location) && isRecord(raw.location.start)
+      ? raw.location.start
+      : null;
   if (start === null || typeof start.line !== "number") {
-    throw new Error(`Invalid Stryker report: ${path}.location.start.line is not a number`);
+    throw new Error(
+      `Invalid Stryker report: ${path}.location.start.line is not a number`,
+    );
   }
-  const replacement = typeof raw.replacement === "string" ? raw.replacement : null;
+  const replacement =
+    typeof raw.replacement === "string" ? raw.replacement : null;
   return {
     file,
     line: start.line,
@@ -62,14 +73,16 @@ function parseMutant(file: string, index: number, raw: unknown): Mutant {
  * Parses a mutation-testing-report-schema document into the mutants it lists.
  * Throws an Error naming the first offending path or unknown status.
  */
-export function parseStrykerReport(raw: unknown): StrykerReport {
+function parseStrykerReport(raw: unknown): StrykerReport {
   if (!isRecord(raw) || !isRecord(raw.files)) {
     throw new Error("Invalid Stryker report: files is not an object");
   }
   const mutants: Mutant[] = [];
   for (const [file, entry] of Object.entries(raw.files)) {
     if (!isRecord(entry) || !Array.isArray(entry.mutants)) {
-      throw new Error(`Invalid Stryker report: files.${file}.mutants is not an array`);
+      throw new Error(
+        `Invalid Stryker report: files.${file}.mutants is not an array`,
+      );
     }
     entry.mutants.forEach((mutant: unknown, index) => {
       mutants.push(parseMutant(file, index, mutant));
@@ -84,7 +97,10 @@ function escapeGlob(path: string): string {
   return path.replace(GLOB_SPECIAL, "\\$&");
 }
 
-function runToExit(cwd: string, args: readonly string[]): Promise<number | null> {
+function runToExit(
+  cwd: string,
+  args: readonly string[],
+): Promise<number | null> {
   return new Promise((resolve, reject) => {
     const child = spawn(join(cwd, "node_modules/.bin/stryker"), args, {
       cwd,

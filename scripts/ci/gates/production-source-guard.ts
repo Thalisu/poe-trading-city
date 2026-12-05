@@ -1,11 +1,18 @@
-import { readPullRequestBranches, type PullRequestBranches } from "../lib/pull-request.ts";
+import {
+  readPullRequestBranches,
+  type PullRequestBranches,
+} from "../lib/pull-request.ts";
 import type { Gate, Outcome } from "./types.ts";
 
 const SOURCE_BRANCH = "development";
 
-export function judgeSourceBranch({ head, base }: PullRequestBranches): Outcome {
+export function judgeSourceBranch({
+  head,
+  base,
+}: PullRequestBranches): Outcome {
   const sameRepository = head.repository === base.repository;
-  if (head.ref === SOURCE_BRANCH && sameRepository) return { kind: "clean", warnings: [] };
+  if (head.ref === SOURCE_BRANCH && sameRepository)
+    return { kind: "clean", warnings: [] };
   const name = sameRepository ? head.ref : `${head.repository}:${head.ref}`;
   return {
     kind: "rejected",
@@ -16,6 +23,7 @@ export function judgeSourceBranch({ head, base }: PullRequestBranches): Outcome 
 export const gate: Gate<"production-source-guard"> = {
   id: "production-source-guard",
   title: "Production source guard",
+  requires: [],
   async check(ctx) {
     return judgeSourceBranch(await readPullRequestBranches(ctx));
   },

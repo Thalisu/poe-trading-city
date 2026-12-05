@@ -9,16 +9,26 @@ export type ChangedFile =
   | { readonly kind: "present"; readonly path: string }
   | { readonly kind: "removed"; readonly path: string };
 
-export type PullRequestBranches = { readonly head: BranchRef; readonly base: BranchRef };
+export type PullRequestBranches = {
+  readonly head: BranchRef;
+  readonly base: BranchRef;
+};
 
-function parseBranchRef(side: unknown, name: "head" | "base", path: string): BranchRef {
+function parseBranchRef(
+  side: unknown,
+  name: "head" | "base",
+  path: string,
+): BranchRef {
   const ref = isRecord(side) ? side.ref : undefined;
-  const repository = isRecord(side) && isRecord(side.repo) ? side.repo.full_name : undefined;
+  const repository =
+    isRecord(side) && isRecord(side.repo) ? side.repo.full_name : undefined;
   if (typeof ref !== "string" || ref === "") {
     throw new Error(`GitHub API answer for GET ${path} has no ${name}.ref`);
   }
   if (typeof repository !== "string" || repository === "") {
-    throw new Error(`GitHub API answer for GET ${path} has no ${name}.repo.full_name`);
+    throw new Error(
+      `GitHub API answer for GET ${path} has no ${name}.repo.full_name`,
+    );
   }
   return { repository, ref };
 }
@@ -30,7 +40,8 @@ export async function readPullRequestBranches(
   const { repository, number } = await readPullRequestIdentity(ctx);
   const path = `/repos/${repository}/pulls/${number}` as const;
   const body = await getGitHubJson({ env: ctx.env, path });
-  if (!isRecord(body)) throw new Error(`GitHub API answer for GET ${path} is not an object`);
+  if (!isRecord(body))
+    throw new Error(`GitHub API answer for GET ${path} is not an object`);
   return {
     head: parseBranchRef(body.head, "head", path),
     base: parseBranchRef(body.base, "base", path),
@@ -40,7 +51,11 @@ export async function readPullRequestBranches(
 const FILES_PAGE_SIZE = 100;
 
 function parseChangedFile(entry: unknown, path: string): ChangedFile {
-  if (!isRecord(entry) || typeof entry.filename !== "string" || typeof entry.status !== "string") {
+  if (
+    !isRecord(entry) ||
+    typeof entry.filename !== "string" ||
+    typeof entry.status !== "string"
+  ) {
     throw new Error(
       `GitHub API answer for GET ${path} has an entry without a string filename and status`,
     );
@@ -58,20 +73,32 @@ export async function listChangedFiles(
   const pullPath = `/repos/${repository}/pulls/${number}` as const;
   const pull = await getGitHubJson({ env: ctx.env, path: pullPath });
   const expected = isRecord(pull) ? pull.changed_files : undefined;
-  if (typeof expected !== "number" || !Number.isInteger(expected) || expected < 0) {
-    throw new Error(`GitHub API answer for GET ${pullPath} has no changed_files count`);
+  if (
+    typeof expected !== "number" ||
+    !Number.isInteger(expected) ||
+    expected < 0
+  ) {
+    throw new Error(
+      `GitHub API answer for GET ${pullPath} has no changed_files count`,
+    );
   }
 
   const collected: ChangedFile[] = [];
   for (let page = 1; collected.length < expected; page++) {
-    const path = `${pullPath}/files?per_page=${FILES_PAGE_SIZE}&page=${page}` as const;
+    const path =
+      `${pullPath}/files?per_page=${FILES_PAGE_SIZE}&page=${page}` as const;
     const body = await getGitHubJson({ env: ctx.env, path });
-    if (!Array.isArray(body)) throw new Error(`GitHub API answer for GET ${path} is not an array`);
-    collected.push(...body.map((entry: unknown) => parseChangedFile(entry, path)));
+    if (!Array.isArray(body))
+      throw new Error(`GitHub API answer for GET ${path} is not an array`);
+    collected.push(
+      ...body.map((entry: unknown) => parseChangedFile(entry, path)),
+    );
     if (body.length < FILES_PAGE_SIZE) break;
   }
   if (collected.length < expected) {
-    throw new Error(`GitHub listed ${collected.length} of ${expected} changed files`);
+    throw new Error(
+      `GitHub listed ${collected.length} of ${expected} changed files`,
+    );
   }
   return collected;
 }

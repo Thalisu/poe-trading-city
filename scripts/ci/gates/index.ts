@@ -17,9 +17,9 @@ const GATE_IDS = [
   "typecheck",
   "dead-code",
   "duplication",
+  "production-source-guard",
+  "mutation-testing",
 ] as const;
-
-export const GATE_IDS = ["node-version", "production-source-guard", "mutation-testing"] as const;
 
 export type GateId = (typeof GATE_IDS)[number];
 

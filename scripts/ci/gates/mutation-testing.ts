@@ -13,7 +13,11 @@ function isMutationTarget(path: string): boolean {
   if (!path.endsWith(".ts") || path.endsWith(".d.ts")) return false;
   if (TEST_FILE.test(path) || CONFIG_FILE.test(path)) return false;
   const firstSegment = path.split("/")[0] ?? "";
-  if (firstSegment.startsWith(".") || firstSegment === "test" || firstSegment === "e2e") {
+  if (
+    firstSegment.startsWith(".") ||
+    firstSegment === "test" ||
+    firstSegment === "e2e"
+  ) {
     return false;
   }
   return true;
@@ -26,7 +30,9 @@ function isMutationTarget(path: string): boolean {
  * `*.spec.ts`, anything under top-level `test/` or `e2e/`) and configuration
  * (`*.config.ts`, anything under a top-level dot directory such as `.github/`).
  */
-export function selectMutationTargets(changed: readonly ChangedFile[]): MutationTargets {
+export function selectMutationTargets(
+  changed: readonly ChangedFile[],
+): MutationTargets {
   const files = changed
     .filter((file) => file.kind === "present" && isMutationTarget(file.path))
     .map((file) => file.path);
@@ -38,7 +44,8 @@ export function selectMutationTargets(changed: readonly ChangedFile[]): Mutation
 const SCORE_FLOOR = 80;
 
 function describeMutant(mutant: Mutant): string {
-  const replaced = mutant.replacement === null ? "" : ` (replaced with ${mutant.replacement})`;
+  const replaced =
+    mutant.replacement === null ? "" : ` (replaced with ${mutant.replacement})`;
   return mutant.status === "NoCoverage"
     ? `${mutant.mutator} mutant has no covering test${replaced}`
     : `${mutant.mutator} mutant survived${replaced}`;
@@ -59,23 +66,28 @@ export function judgeMutationReport(report: StrykerReport): Outcome {
   ).length;
   const counted = caught + missed.length;
   if (counted === 0) {
-    return { kind: "clean", warnings: ["No mutant was generated, so there is no mutation score"] };
+    return {
+      kind: "clean",
+      warnings: ["No mutant was generated, so there is no mutation score"],
+    };
   }
   const score = (caught / counted) * 100;
   if (score >= SCORE_FLOOR) {
     return {
       kind: "clean",
-      warnings: [`Mutation score ${score.toFixed(2)} meets the floor of ${SCORE_FLOOR}`],
+      warnings: [
+        `Mutation score ${score.toFixed(2)} meets the floor of ${SCORE_FLOOR}`,
+      ],
     };
   }
-  const [first, ...rest] = missed.map(
-    (mutant): Violation => ({
-      at: { file: mutant.file, line: mutant.line },
-      rule: mutant.status,
-      message: describeMutant(mutant),
-    }),
-  );
-  const warnings = [`Mutation score ${score.toFixed(2)} is below the floor of ${SCORE_FLOOR}`];
+  const [first, ...rest] = missed.map((mutant): Violation => ({
+    at: { kind: "line", file: mutant.file, line: mutant.line },
+    rule: mutant.status,
+    message: describeMutant(mutant),
+  }));
+  const warnings = [
+    `Mutation score ${score.toFixed(2)} is below the floor of ${SCORE_FLOOR}`,
+  ];
   if (first === undefined) return { kind: "clean", warnings };
   return { kind: "violations", violations: [first, ...rest], warnings };
 }
@@ -83,6 +95,7 @@ export function judgeMutationReport(report: StrykerReport): Outcome {
 export const gate: Gate<"mutation-testing"> = {
   id: "mutation-testing",
   title: "Mutation testing",
+  requires: [],
   async check(ctx) {
     const targets = selectMutationTargets(await listChangedFiles(ctx));
     if (targets.kind === "none") {
@@ -93,6 +106,8 @@ export const gate: Gate<"mutation-testing"> = {
         ],
       };
     }
-    return judgeMutationReport(await runStryker({ cwd: ctx.cwd, files: targets.files }));
+    return judgeMutationReport(
+      await runStryker({ cwd: ctx.cwd, files: targets.files }),
+    );
   },
 };
