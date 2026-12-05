@@ -3,7 +3,12 @@ import { readFile } from "node:fs/promises";
 import type { GateContext } from "../gates/types.ts";
 import { isRecord } from "../lib/json.ts";
 
-export const COVERAGE_METRICS = ["lines", "statements", "functions", "branches"] as const;
+export const COVERAGE_METRICS = [
+  "lines",
+  "statements",
+  "functions",
+  "branches",
+] as const;
 
 export type CoverageMetric = (typeof COVERAGE_METRICS)[number];
 
@@ -15,9 +20,13 @@ export const COVERAGE_SUMMARY_FILE = "coverage/coverage-summary.json";
  * Reads the percentages of an istanbul json-summary `total`; throws naming `source` when one is
  * missing, and when the summary measured no line (`total.lines.total` is not a number or is 0).
  */
-export function parseCoverageSummary(input: { json: unknown; source: string }): CoverageTotals {
+export function parseCoverageSummary(input: {
+  json: unknown;
+  source: string;
+}): CoverageTotals {
   const { json, source } = input;
-  if (!isRecord(json) || !isRecord(json.total)) throw new Error(`${source} has no "total"`);
+  if (!isRecord(json) || !isRecord(json.total))
+    throw new Error(`${source} has no "total"`);
   const total = json.total;
   const pct = (metric: CoverageMetric): number => {
     const entry = total[metric];
@@ -27,8 +36,14 @@ export function parseCoverageSummary(input: { json: unknown; source: string }): 
     return entry.pct;
   };
   const lines = total.lines;
-  if (!isRecord(lines) || typeof lines.total !== "number" || lines.total === 0) {
-    throw new Error(`${source} measured no line (total.lines.total is ${String(isRecord(lines) ? lines.total : lines)})`);
+  if (
+    !isRecord(lines) ||
+    typeof lines.total !== "number" ||
+    lines.total === 0
+  ) {
+    throw new Error(
+      `${source} measured no line (total.lines.total is ${String(isRecord(lines) ? lines.total : lines)})`,
+    );
   }
   return {
     lines: pct("lines"),
@@ -49,7 +64,10 @@ export async function readCoverageSummary(
     json = JSON.parse(await readFile(path, "utf8"));
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(`${COVERAGE_SUMMARY_FILE} is not readable JSON: ${reason}`, { cause: error });
+    throw new Error(
+      `${COVERAGE_SUMMARY_FILE} is not readable JSON: ${reason}`,
+      { cause: error },
+    );
   }
   return parseCoverageSummary({ json, source: COVERAGE_SUMMARY_FILE });
 }

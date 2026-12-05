@@ -105,7 +105,10 @@ export async function startFakeGitHub(
   if (address === null || typeof address === "string")
     throw new Error("fake GitHub is not on a TCP port");
   const url = `http://127.0.0.1:${address.port}`;
-  routes = typeof routesOrBuilder === "function" ? routesOrBuilder(url) : routesOrBuilder;
+  routes =
+    typeof routesOrBuilder === "function"
+      ? routesOrBuilder(url)
+      : routesOrBuilder;
   return {
     url,
     env: {

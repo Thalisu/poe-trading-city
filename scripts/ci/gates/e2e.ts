@@ -5,13 +5,20 @@ import { join, relative, resolve } from "node:path";
 import { isRecord } from "../lib/json.ts";
 import type { Gate, Location, Violation } from "./types.ts";
 
-type FailedFlow = { readonly at: Location; readonly title: string; readonly error: string };
+type FailedFlow = {
+  readonly at: Location;
+  readonly title: string;
+  readonly error: string;
+};
 
 type E2eRun =
   | { readonly kind: "no-flow" }
-  | { readonly kind: "ran"; readonly flowCount: number; readonly failed: readonly FailedFlow[] };
+  | {
+      readonly kind: "ran";
+      readonly flowCount: number;
+      readonly failed: readonly FailedFlow[];
+    };
 
- 
 const ANSI_ESCAPE = /\u001b\[[0-9;]*m/g;
 
 function firstErrorLine(spec: Record<string, unknown>): string {
@@ -53,20 +60,32 @@ function walkSuites(
         walk.flowCount += 1;
         if (!hasUnexpectedTest(spec)) continue;
         if (typeof spec.file !== "string" || typeof spec.line !== "number") {
-          throw new Error("a failed flow in the Playwright report lacks its file or line");
+          throw new Error(
+            "a failed flow in the Playwright report lacks its file or line",
+          );
         }
-        const title = [...describePath, typeof spec.title === "string" ? spec.title : ""].join(" > ");
+        const title = [
+          ...describePath,
+          typeof spec.title === "string" ? spec.title : "",
+        ].join(" > ");
         walk.failed.push({
-          at: { file: relative(cwd, resolve(rootDir, spec.file)), line: spec.line },
+          at: {
+            kind: "line",
+            file: relative(cwd, resolve(rootDir, spec.file)),
+            line: spec.line,
+          },
           title,
           error: firstErrorLine(spec),
         });
       }
     }
     if (Array.isArray(suite.suites)) {
-      const nested = describePath.length === 0 && suite.file === suite.title
-        ? describePath
-        : typeof suite.title === "string" ? [...describePath, suite.title] : describePath;
+      const nested =
+        describePath.length === 0 && suite.file === suite.title
+          ? describePath
+          : typeof suite.title === "string"
+            ? [...describePath, suite.title]
+            : describePath;
       walkSuites(suite.suites, nested, rootDir, cwd, walk);
     }
   }
@@ -77,7 +96,9 @@ function parsePlaywrightReport(json: unknown, cwd: string): E2eRun {
     throw new Error("the Playwright report lacks suites");
   }
   const rootDir =
-    isRecord(json.config) && typeof json.config.rootDir === "string" ? json.config.rootDir : cwd;
+    isRecord(json.config) && typeof json.config.rootDir === "string"
+      ? json.config.rootDir
+      : cwd;
   const walk: Walk = { flowCount: 0, failed: [] };
   walkSuites(json.suites, [], rootDir, cwd, walk);
   return walk.flowCount === 0

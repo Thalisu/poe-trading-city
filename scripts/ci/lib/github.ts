@@ -10,9 +10,12 @@ export type GithubTarget = {
 
 /** Reads the GitHub API target from the environment; throws naming the first empty variable. */
 export function readGithubTarget(env: GateContext["env"]): GithubTarget {
-  const read = (name: "GITHUB_API_URL" | "GITHUB_TOKEN" | "GITHUB_REPOSITORY"): string => {
+  const read = (
+    name: "GITHUB_API_URL" | "GITHUB_TOKEN" | "GITHUB_REPOSITORY",
+  ): string => {
     const value = env[name];
-    if (value === undefined || value === "") throw new Error(`${name} is empty`);
+    if (value === undefined || value === "")
+      throw new Error(`${name} is empty`);
     return value;
   };
   return {
@@ -33,7 +36,8 @@ export async function githubJson(request: {
 }): Promise<unknown> {
   const { target, path, query } = request;
   const url = new URL(`${target.apiUrl}/repos/${target.repository}${path}`);
-  for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value);
+  for (const [name, value] of Object.entries(query))
+    url.searchParams.set(name, value);
   const response = await fetch(url, {
     headers: {
       Authorization: `Bearer ${target.token}`,
@@ -42,7 +46,9 @@ export async function githubJson(request: {
   });
   const text = await response.text();
   if (!response.ok) {
-    throw new Error(`GitHub API GET ${path} answered ${response.status}${githubMessage(text)}`);
+    throw new Error(
+      `GitHub API GET ${path} answered ${response.status}${githubMessage(text)}`,
+    );
   }
   try {
     return JSON.parse(text);
@@ -75,14 +81,19 @@ export async function githubArchiveEntry(request: {
   entry: string;
 }): Promise<string> {
   const { target, url, entry } = request;
-  const response = await fetch(url, { headers: { Authorization: `Bearer ${target.token}` } });
-  if (!response.ok) throw new Error(`GitHub API GET ${url} answered ${response.status}`);
+  const response = await fetch(url, {
+    headers: { Authorization: `Bearer ${target.token}` },
+  });
+  if (!response.ok)
+    throw new Error(`GitHub API GET ${url} answered ${response.status}`);
   let files: ReturnType<typeof unzipSync>;
   try {
     files = unzipSync(new Uint8Array(await response.arrayBuffer()));
   } catch (error) {
     const cause = error instanceof Error ? error.message : String(error);
-    throw new Error(`GitHub API GET ${url} answered bytes that are not a readable zip: ${cause}`);
+    throw new Error(
+      `GitHub API GET ${url} answered bytes that are not a readable zip: ${cause}`,
+    );
   }
   const bytes = files[entry];
   if (bytes === undefined) throw new Error(`${url} has no entry ${entry}`);

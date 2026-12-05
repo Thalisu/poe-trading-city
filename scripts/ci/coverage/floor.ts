@@ -1,7 +1,11 @@
 import { basename } from "node:path";
 
 import type { GateContext } from "../gates/types.ts";
-import { githubArchiveEntry, githubJson, readGithubTarget } from "../lib/github.ts";
+import {
+  githubArchiveEntry,
+  githubJson,
+  readGithubTarget,
+} from "../lib/github.ts";
 import { isRecord } from "../lib/json.ts";
 import { parseCoverageSummary, type CoverageTotals } from "./summary.ts";
 
@@ -26,7 +30,8 @@ const SUMMARY_ENTRY = "coverage-summary.json";
 
 function readWorkflowFile(env: GateContext["env"]): string {
   const ref = env.GITHUB_WORKFLOW_REF;
-  if (ref === undefined || ref === "") throw new Error("GITHUB_WORKFLOW_REF is empty");
+  if (ref === undefined || ref === "")
+    throw new Error("GITHUB_WORKFLOW_REF is empty");
   return basename(ref.split("@")[0] ?? "");
 }
 
@@ -57,7 +62,9 @@ function readList(input: {
   return list;
 }
 
-function readSummaryArtifact(artifacts: readonly unknown[]): SummaryArtifact | null {
+function readSummaryArtifact(
+  artifacts: readonly unknown[],
+): SummaryArtifact | null {
   for (const artifact of artifacts) {
     if (
       isRecord(artifact) &&
@@ -73,7 +80,10 @@ function readSummaryArtifact(artifacts: readonly unknown[]): SummaryArtifact | n
 
 function recency(run: unknown): number | null {
   if (!isRecord(run)) return null;
-  if (typeof run.created_at === "string" && !Number.isNaN(Date.parse(run.created_at))) {
+  if (
+    typeof run.created_at === "string" &&
+    !Number.isNaN(Date.parse(run.created_at))
+  ) {
     return Date.parse(run.created_at);
   }
   return typeof run.run_number === "number" ? run.run_number : null;
@@ -87,14 +97,21 @@ function newestFirst(runs: readonly unknown[]): readonly unknown[] {
 }
 
 /** Reads the coverage floor from the green push runs of the base branch on GitHub. */
-export async function readFloor(input: { env: GateContext["env"] }): Promise<Floor> {
+export async function readFloor(input: {
+  env: GateContext["env"];
+}): Promise<Floor> {
   const { env } = input;
   const target = readGithubTarget(env);
   const workflowFile = readWorkflowFile(env);
   const answer = await githubJson({
     target,
     path: `/actions/workflows/${workflowFile}/runs`,
-    query: { branch: BASE_BRANCH, event: "push", status: "success", per_page: "100" },
+    query: {
+      branch: BASE_BRANCH,
+      event: "push",
+      status: "success",
+      per_page: "100",
+    },
   });
   const runs = readList({
     answer,
@@ -128,5 +145,8 @@ export async function readFloor(input: { env: GateContext["env"] }): Promise<Flo
     });
     return { kind: "floor", totals, run: { id: run.id, url: run.url } };
   }
-  return { kind: "no-floor", reason: "no green run on the base branch to ratchet against" };
+  return {
+    kind: "no-floor",
+    reason: "no green run on the base branch to ratchet against",
+  };
 }

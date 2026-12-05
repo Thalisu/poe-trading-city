@@ -19,7 +19,9 @@ function dropsBelow(input: {
   floor: CoverageTotals;
 }): readonly MetricDrop[] {
   const { current, floor } = input;
-  return COVERAGE_METRICS.filter((metric) => current[metric] < floor[metric]).map((metric) => ({
+  return COVERAGE_METRICS.filter(
+    (metric) => current[metric] < floor[metric],
+  ).map((metric) => ({
     metric,
     floor: floor[metric],
     value: current[metric],
@@ -37,15 +39,20 @@ export const gate: Gate<"coverage"> = {
       case "no-floor":
         return { kind: "clean", warnings: [floor.reason] };
       case "floor": {
-        const [first, ...rest] = dropsBelow({ current, floor: floor.totals }).map(
-          (drop): Violation => ({
-            at: { file: COVERAGE_SUMMARY_FILE, line: 1 },
-            rule: "coverage-below-floor",
-            message: `${drop.metric} ${drop.value}% is below the floor ${drop.floor}% of run ${floor.run.url}`,
-          }),
-        );
+        const [first, ...rest] = dropsBelow({
+          current,
+          floor: floor.totals,
+        }).map((drop): Violation => ({
+          at: { kind: "line", file: COVERAGE_SUMMARY_FILE, line: 1 },
+          rule: "coverage-below-floor",
+          message: `${drop.metric} ${drop.value}% is below the floor ${drop.floor}% of run ${floor.run.url}`,
+        }));
         if (first === undefined) return { kind: "clean", warnings: [] };
-        return { kind: "violations", violations: [first, ...rest], warnings: [] };
+        return {
+          kind: "violations",
+          violations: [first, ...rest],
+          warnings: [],
+        };
       }
       default: {
         const _exhaustive: never = floor;
