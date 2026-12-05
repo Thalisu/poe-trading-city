@@ -10,5 +10,7 @@ export default defineConfig({
     environment: "jsdom",
     include: ["**/*.test.{ts,tsx}"],
     exclude: ["node_modules/**", ".next/**", "e2e/**"],
+    // Store-backed test files empty and fill the one local database, so files run one at a time.
+    fileParallelism: false,
   },
 });
