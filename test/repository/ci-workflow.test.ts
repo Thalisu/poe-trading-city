@@ -148,3 +148,11 @@ test("re-runs the pr-title gate when a pull request is opened, edited, pushed to
     runLinesWithExpressions: [],
   });
 });
+
+test("runs the pr-title gate only on pull requests into development, so a Release pull request into production and a push to development are not judged by their title", () => {
+  const job = readWorkflow("ci.yml").jobs?.["pr-title"];
+
+  expect(job?.if).toBe(
+    "github.event_name == 'pull_request' && github.base_ref == 'development'",
+  );
+});

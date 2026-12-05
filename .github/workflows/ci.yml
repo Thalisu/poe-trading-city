@@ -38,6 +38,7 @@ jobs:
         run: pnpm gate node-version
 
   pr-title:
+    if: github.event_name == 'pull_request' && github.base_ref == 'development'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
