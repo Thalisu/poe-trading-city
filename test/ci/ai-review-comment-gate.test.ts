@@ -104,6 +104,78 @@ test("pnpm gate ai-review-comment posts one comment on the pull request listing 
     expect(text).toMatch(findingOnOneLine(finding));
 }, 60_000);
 
+test("pnpm gate ai-review-comment lists the findings of the testing-policy, split-responsibility and sync-resumability reviewers in the pull request comment, each with its reviewer, file and line", async () => {
+  const head = "7e57ab1e7e57ab1e7e57ab1e7e57ab1e7e57ab1e";
+  const findings = [
+    {
+      severity: "low",
+      reviewer: "testing-policy",
+      file: "test/ci/root-gates.test.ts",
+      line: 3187,
+      message: "asserts on a call count instead of an outcome",
+    },
+    {
+      severity: "low",
+      reviewer: "split-responsibility",
+      file: "scripts/ci/gates/ai-review.ts",
+      line: 4523,
+      message: "file grew past 400 lines carrying two responsibilities",
+    },
+    {
+      severity: "low",
+      reviewer: "sync-resumability",
+      file: "scripts/sync/worker.ts",
+      line: 6091,
+      message: "restart loses the cursor of the batch in flight",
+    },
+  ];
+  const runnerTemp = scratchDir("runner-temp-");
+  writeFileSync(
+    join(runnerTemp, "ai-review.json"),
+    JSON.stringify({
+      pullRequest: 7,
+      base: "1111111111111111111111111111111111111111",
+      head,
+      findings,
+    }),
+  );
+  const comments = "/repos/acme/trading-city/issues/7/comments";
+  const github = await startFakeGitHub({
+    routes: {
+      [`GET ${comments}`]: { json: [] },
+      [`POST ${comments}`]: { status: 201, json: { id: 1 } },
+    },
+  });
+
+  await runGateCli({
+    id: "ai-review-comment",
+    tree: plantTree({ "README.md": "fixture\n" }),
+    env: {
+      ...github.env,
+      GITHUB_EVENT_PATH: plantEventPayload({
+        pull_request: {
+          number: 7,
+          base: { sha: "1111111111111111111111111111111111111111" },
+          head: { sha: head },
+        },
+      }),
+      RUNNER_TEMP: runnerTemp,
+    },
+  });
+
+  const posted = github.requests.filter((request) => request.method === "POST");
+  expect(posted).toEqual([
+    {
+      method: "POST",
+      pathname: comments,
+      body: { body: expect.any(String) },
+    },
+  ]);
+  const text = commentBody(posted[0]?.body);
+  for (const finding of findings)
+    expect(text).toMatch(findingOnOneLine(finding));
+}, 60_000);
+
 test("pnpm gate ai-review-comment on a new head updates the existing review comment in place with the new head's findings, even when it sits on a later page of the comment list, and posts no second comment", async () => {
   const olderHead = "0123456789abcdef0123456789abcdef01234567";
   const head = "feedfacecafebeef0011223344556677889900aa";

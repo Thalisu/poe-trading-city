@@ -11,6 +11,11 @@ const REVIEWER_IDS = [
 ] as const;
 export type ReviewerId = (typeof REVIEWER_IDS)[number];
 
+/** Narrows an unknown value read back from the Review file to a ReviewerId. */
+export function isReviewerId(value: unknown): value is ReviewerId {
+  return REVIEWER_IDS.some((id) => id === value);
+}
+
 export type ReviewerScope =
   | { readonly kind: "every-pull-request" }
   | {

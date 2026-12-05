@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { GateContext, SkippedOutcome } from "../gates/types.ts";
 import { isRecord } from "../lib/json.ts";
 import type { Finding, Review, Severity } from "./review.ts";
+import { isReviewerId } from "./reviewers.ts";
 
 /** Returns the path of the review file in `RUNNER_TEMP`; throws when it is not set. */
 export function reviewFilePath(env: GateContext["env"]): string {
@@ -39,7 +40,7 @@ function toFinding(value: unknown): Finding | null {
   const { severity, reviewer, file, line, message } = value;
   if (
     !isSeverity(severity) ||
-    reviewer !== "deploy-readiness" ||
+    !isReviewerId(reviewer) ||
     typeof file !== "string" ||
     typeof line !== "number" ||
     typeof message !== "string"
