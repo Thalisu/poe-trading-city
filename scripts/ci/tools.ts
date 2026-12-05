@@ -13,6 +13,7 @@ export const TOOLS = {
   semgrep: "system",
   pnpm: "system",
   gitleaks: "system",
+  zizmor: "system",
   git: "system",
 } satisfies Readonly<Record<string, ToolKind>>;
 

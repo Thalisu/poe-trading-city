@@ -15,6 +15,7 @@ import { gate as sast } from "./sast.ts";
 import { gate as secretScan } from "./secret-scan.ts";
 import { gate as typecheck } from "./typecheck.ts";
 import type { Gate } from "./types.ts";
+import { gate as workflowLint } from "./workflow-lint.ts";
 
 const GATE_IDS = [
   "node-version",
@@ -33,6 +34,7 @@ const GATE_IDS = [
   "sast",
   "dependency-audit",
   "secret-scan",
+  "workflow-lint",
 ] as const;
 
 export type GateId = (typeof GATE_IDS)[number];
@@ -54,6 +56,7 @@ export const GATES: { readonly [K in GateId]: Gate<K> } = {
   sast,
   "dependency-audit": dependencyAudit,
   "secret-scan": secretScan,
+  "workflow-lint": workflowLint,
 };
 
 export function isGateId(value: string): value is GateId {
