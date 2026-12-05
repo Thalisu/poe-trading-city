@@ -109,6 +109,14 @@ export class RankingPage {
     return this.coverageLanes(item).filter({ hasText: new RegExp(`^${escapeRegExp(league)}`) });
   }
 
+  /**
+   * The value closing the coverage lane of `league` in `item`'s overview: where that League's line ends, in the chart's scale.
+   * It has no role, so it is reached by its title, "Index {n} on day {d}" or "{rate} {Base currency} on day {d}".
+   */
+  coverageLaneValue(item: string, league: string): Locator {
+    return this.coverageLane(item, league).getByTitle(/ on day \d+$/);
+  }
+
   /** The facts table of `item`'s overview, one row per selected League. */
   factsTable(item: string): Locator {
     return this.overview(item).getByRole("table", { name: "Facts by League", exact: true });

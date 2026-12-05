@@ -118,3 +118,46 @@ test("the down and up keys walk the selection and the overview through the visib
     await expect(page.getByRole("complementary"), `one overview after ${key}`).toHaveCount(1);
   }
 });
+
+test("pressing Rate turns the overview's lines from the Index into each League's real rate in the Base currency, Divine by default", async ({
+  page,
+  seedLeague,
+}) => {
+  // Day 0s older than every other flow's, so they never take over their default selection while all run in parallel.
+  // item-0 doubles in both Leagues, so the Index lines them up at 200, while its rate in Divine is a hundred times higher in `dear`.
+  const cheap = await seedLeague(
+    leagueWithItems({
+      realm: "poe1",
+      standing: "current",
+      listed: 2,
+      synced: 2,
+      start: known("2091-06-01"),
+      histories: [daily([10, 12, 15, 20]), daily([1, 0.9, 0.7, 0.5])],
+    }),
+  );
+  const dear = await seedLeague(
+    leagueWithItems({
+      realm: "poe1",
+      standing: "ended",
+      listed: 2,
+      synced: 2,
+      start: known("2091-03-01"),
+      histories: [daily([1000, 1200, 1500, 2000]), daily([1, 0.9, 0.7, 0.5])],
+    }),
+  );
+  const ranking = new RankingPage(page);
+
+  await ranking.goto({ leagues: [cheap.name, dear.name], rankBy: cheap.name });
+  await ranking.itemRow("Risers", "item-0").click();
+  await expect(ranking.coverageLaneValue("item-0", cheap.name)).toHaveText("200");
+  await expect(ranking.coverageLaneValue("item-0", dear.name)).toHaveText("200");
+
+  await ranking.chartScale("item-0", "Rate").click();
+
+  await expect(ranking.chartScale("item-0", "Rate")).toBeChecked();
+  await expect(ranking.overviewChart("item-0").getByText("Rate in Divine", { exact: true })).toBeVisible();
+  await expect(ranking.coverageLaneValue("item-0", cheap.name)).toHaveText("20");
+  await expect(ranking.coverageLaneValue("item-0", cheap.name)).toHaveAttribute("title", "20 Divine on day 3");
+  await expect(ranking.coverageLaneValue("item-0", dear.name)).toHaveText("2,000");
+  await expect(ranking.coverageLaneValue("item-0", dear.name)).toHaveAttribute("title", "2,000 Divine on day 3");
+});
