@@ -132,7 +132,10 @@ export function sameRuleset({
   return compareRuleset({ versioned, live }).differences.length === 0;
 }
 
-/** Names, in file order, each versioned setting the live repository answer does not hold. A non-object answer differs on every key. */
+/**
+ * Names, in file order, each versioned setting whose live value differs from the versioned one.
+ * Throws when the live answer is not an object or lacks a versioned setting key altogether.
+ */
 export function compareSettings({
   versioned,
   live,
@@ -140,16 +143,22 @@ export function compareSettings({
   versioned: RepositorySettings;
   live: unknown;
 }): readonly SettingKey[] {
-  const answer = isRecord(live) ? live : {};
+  if (!isRecord(live)) {
+    throw new Error("GitHub's repository answer is not an object");
+  }
+  const absent = SETTING_KEYS.filter((key) => !(key in live));
+  if (absent.length > 0) {
+    throw new Error(`GitHub's repository answer holds no ${absent.join(", ")}`);
+  }
   const expected: Record<SettingKey, unknown> = {
     squash_merge_commit_title: versioned.squashMergeCommitTitle,
     squash_merge_commit_message: versioned.squashMergeCommitMessage,
     delete_branch_on_merge: versioned.deleteBranchOnMerge,
   };
-  return SETTING_KEYS.filter((key) => answer[key] !== expected[key]);
+  return SETTING_KEYS.filter((key) => live[key] !== expected[key]);
 }
 
-/** True when the live repository answer carries the versioned squash and branch-deletion settings. */
+/** True when the live repository answer carries the versioned squash and branch-deletion settings. Throws where compareSettings does. */
 export function sameSettings({
   versioned,
   live,

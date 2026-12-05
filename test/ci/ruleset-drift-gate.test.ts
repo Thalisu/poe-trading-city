@@ -241,6 +241,36 @@ test("on a push, fails naming the repository setting GitHub holds differently fr
   });
 });
 
+test("on a push, could not run, naming the missing key, when GitHub's repository answer omits a versioned setting", async () => {
+  const development = readJsonAtRoot(".github/rulesets/development.json");
+
+  const run = await runDriftGate({
+    development,
+    githubDevelopment: development,
+    githubSettings: {
+      squash_merge_commit_title: settings.squash_merge_commit_title,
+      squash_merge_commit_message: settings.squash_merge_commit_message,
+    },
+  });
+  const lastLine = run.lines.at(-1) ?? "";
+
+  expect({
+    code: run.code,
+    lastLineCouldNotRun: lastLine.startsWith(
+      "Ruleset drift gate COULD NOT RUN: ",
+    ),
+    lastLineNamesKey: lastLine.includes("delete_branch_on_merge"),
+    passed: run.lines.includes("Ruleset drift gate PASSED"),
+    errors: run.lines.filter((line) => line.startsWith("::error")),
+  }).toEqual({
+    code: 2,
+    lastLineCouldNotRun: true,
+    lastLineNamesKey: true,
+    passed: false,
+    errors: [],
+  });
+});
+
 test("on a pull request that edits a rule, passes while GitHub still matches the base's versioned files", async () => {
   const development = readJsonAtRoot(".github/rulesets/development.json");
   const editedDevelopment = withRuleParameters(development, "pull_request", {
