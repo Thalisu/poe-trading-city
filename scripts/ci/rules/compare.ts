@@ -1,21 +1,121 @@
 import { isDeepStrictEqual } from "node:util";
 
 import { isRecord } from "../lib/json.ts";
-import { parseVersionedRuleset, type Ruleset } from "./model.ts";
+import {
+  asArrayOf,
+  asExactObject,
+  parseBypassActor,
+  parseRefCondition,
+  parseRule,
+  type Ruleset,
+} from "./model.ts";
 import type { RepositorySettings } from "./settings.ts";
 
-const READ_ONLY_KEYS: readonly string[] = [
-  "id",
-  "source",
-  "source_type",
-  "node_id",
-  "_links",
-  "created_at",
-  "updated_at",
-  "current_user_can_bypass",
+export type RulesetField =
+  "target" | "enforcement" | "conditions" | "bypass_actors";
+
+const FIELDS: readonly RulesetField[] = [
+  "target",
+  "enforcement",
+  "conditions",
+  "bypass_actors",
 ];
 
-/** True when the live ruleset answer, minus GitHub's read-only keys, parses to the versioned ruleset. */
+export type RulesetDifference =
+  | { readonly kind: "rule-missing-on-github"; readonly ruleType: string }
+  | { readonly kind: "rule-only-on-github"; readonly ruleType: string }
+  | { readonly kind: "rule-differs"; readonly ruleType: string }
+  | { readonly kind: "field-differs"; readonly field: RulesetField };
+
+export type RulesetComparison = {
+  readonly differences: readonly RulesetDifference[];
+};
+
+type LiveRule = { readonly type: string; readonly raw: unknown };
+
+function readLiveRules({
+  live,
+  name,
+}: {
+  live: unknown;
+  name: string;
+}): readonly LiveRule[] {
+  const rules = isRecord(live) ? live.rules : undefined;
+  if (!Array.isArray(rules)) {
+    throw new Error(`GitHub's answer for ruleset ${name} holds no rules array`);
+  }
+  return rules.map((raw: unknown, index) => {
+    if (!isRecord(raw) || typeof raw.type !== "string") {
+      throw new Error(
+        `GitHub's answer for ruleset ${name} holds an unreadable rule at rules[${index}]`,
+      );
+    }
+    return { type: raw.type, raw };
+  });
+}
+
+/**
+ * Names each place the live ruleset answer departs from the versioned ruleset, ignoring GitHub's read-only keys.
+ * Throws when the answer holds no readable rules array: GitHub holds at most one rule of each type per ruleset.
+ */
+export function compareRuleset({
+  versioned,
+  live,
+}: {
+  versioned: Ruleset;
+  live: unknown;
+}): RulesetComparison {
+  const liveRules = readLiveRules({ live, name: versioned.name });
+  const differences: RulesetDifference[] = [];
+  for (const rule of versioned.rules) {
+    const match = liveRules.find(({ type }) => type === rule.kind);
+    if (match === undefined) {
+      differences.push({ kind: "rule-missing-on-github", ruleType: rule.kind });
+      continue;
+    }
+    const parsedRule = parseRule(match.raw, "rules");
+    if (
+      parsedRule.kind === "invalid" ||
+      !isDeepStrictEqual(parsedRule.value, rule)
+    ) {
+      differences.push({ kind: "rule-differs", ruleType: rule.kind });
+    }
+  }
+  for (const { type } of liveRules) {
+    if (!versioned.rules.some((rule) => rule.kind === type)) {
+      differences.push({ kind: "rule-only-on-github", ruleType: type });
+    }
+  }
+  const fields = isRecord(live) ? live : {};
+  const conditions = asExactObject(fields.conditions, "conditions", [
+    "ref_name",
+  ]);
+  const refName =
+    conditions.kind === "parsed"
+      ? parseRefCondition(conditions.value.ref_name, "conditions.ref_name")
+      : conditions;
+  const bypassActors = asArrayOf(
+    fields.bypass_actors,
+    "bypass_actors",
+    parseBypassActor,
+  );
+  const fieldDiffers: Record<RulesetField, boolean> = {
+    target: fields.target !== versioned.target,
+    enforcement: fields.enforcement !== versioned.enforcement,
+    conditions:
+      refName.kind === "invalid" ||
+      !isDeepStrictEqual(refName.value, versioned.conditions.refName),
+    bypass_actors:
+      bypassActors.kind === "invalid" ||
+      !isDeepStrictEqual(bypassActors.value, versioned.bypassActors),
+  };
+  for (const field of FIELDS) {
+    if (fieldDiffers[field]) differences.push({ kind: "field-differs", field });
+  }
+  return { differences };
+}
+
+/** True when the live ruleset answer, minus GitHub's read-only keys, holds the versioned ruleset. Throws where compareRuleset does. */
 export function sameRuleset({
   versioned,
   live,
@@ -23,12 +123,7 @@ export function sameRuleset({
   versioned: Ruleset;
   live: unknown;
 }): boolean {
-  if (!isRecord(live)) return false;
-  const writable = Object.fromEntries(
-    Object.entries(live).filter(([key]) => !READ_ONLY_KEYS.includes(key)),
-  );
-  const parsed = parseVersionedRuleset({ json: writable });
-  return parsed.kind === "parsed" && isDeepStrictEqual(parsed.value, versioned);
+  return compareRuleset({ versioned, live }).differences.length === 0;
 }
 
 /** True when the live repository answer carries the versioned squash and branch-deletion settings. */

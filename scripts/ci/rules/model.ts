@@ -132,7 +132,7 @@ export function asOneOf<T extends string>(
     : parsed(match);
 }
 
-function asArrayOf<T>(
+export function asArrayOf<T>(
   value: unknown,
   path: string,
   parseItem: (item: unknown, itemPath: string) => Parsed<T>,
@@ -147,7 +147,10 @@ function asArrayOf<T>(
   return parsed(items);
 }
 
-function parseRefCondition(value: unknown, path: string): Parsed<RefCondition> {
+export function parseRefCondition(
+  value: unknown,
+  path: string,
+): Parsed<RefCondition> {
   const object = asExactObject(value, path, ["include", "exclude"]);
   if (object.kind === "invalid") return object;
   const include = asArrayOf(
@@ -165,7 +168,10 @@ function parseRefCondition(value: unknown, path: string): Parsed<RefCondition> {
   return parsed({ include: include.value, exclude: exclude.value });
 }
 
-function parseBypassActor(value: unknown, path: string): Parsed<BypassActor> {
+export function parseBypassActor(
+  value: unknown,
+  path: string,
+): Parsed<BypassActor> {
   const object = asExactObject(value, path, [
     "actor_id",
     "actor_type",
@@ -276,7 +282,7 @@ function parseStatusChecksRule(value: unknown, path: string): Parsed<Rule> {
   });
 }
 
-function parseRule(value: unknown, path: string): Parsed<Rule> {
+export function parseRule(value: unknown, path: string): Parsed<Rule> {
   const head = asObject(value, path);
   if (head.kind === "invalid") return head;
   const type = asOneOf(head.value.type, join(path, "type"), RULE_TYPES);

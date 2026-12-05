@@ -6,13 +6,44 @@ import { startFakeGitHub } from "@/test/helpers/fake-github";
 import { plantTree, runGateCli } from "@/test/helpers/gate-cli";
 import { readJsonAtRoot } from "@/test/helpers/repository-root";
 
-test("on a push, passes when GitHub's active rulesets and repository settings match the versioned files", async () => {
-  const development = readJsonAtRoot(".github/rulesets/development.json");
-  const settings = {
-    squash_merge_commit_title: "PR_TITLE",
-    squash_merge_commit_message: "PR_BODY",
-    delete_branch_on_merge: true,
-  };
+const settings = {
+  squash_merge_commit_title: "PR_TITLE",
+  squash_merge_commit_message: "PR_BODY",
+  delete_branch_on_merge: true,
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const rulesOf = (ruleset: unknown): Record<string, unknown>[] => {
+  if (!isRecord(ruleset) || !Array.isArray(ruleset.rules)) {
+    throw new Error("the versioned ruleset has no rules array");
+  }
+  return ruleset.rules.filter(isRecord);
+};
+
+const withRuleParameters = (
+  ruleset: unknown,
+  type: string,
+  parameters: Record<string, unknown>,
+): unknown =>
+  Object.assign({}, ruleset, {
+    rules: rulesOf(ruleset).map((rule) =>
+      rule.type === type
+        ? Object.assign({}, rule, {
+            parameters: Object.assign({}, rule.parameters, parameters),
+          })
+        : rule,
+    ),
+  });
+
+const runDriftGateOnPush = async ({
+  development,
+  githubDevelopment,
+}: {
+  development: unknown;
+  githubDevelopment: unknown;
+}) => {
   const tree = plantTree({
     ".github/rulesets/development.json": `${JSON.stringify(development, null, 2)}\n`,
     ".github/repository-settings.json": `${JSON.stringify(settings, null, 2)}\n`,
@@ -29,19 +60,61 @@ test("on a push, passes when GitHub's active rulesets and repository settings ma
         json: [{ id: 11, name: "development", enforcement: "active" }],
       },
       "GET /repos/acme/trading-city/rulesets/11": {
-        json: asGitHubAnswers({ id: 11, body: development }),
+        json: asGitHubAnswers({ id: 11, body: githubDevelopment }),
       },
     },
   });
 
-  const run = await runGateCli({
+  return runGateCli({
     id: "ruleset-drift",
     tree,
     env: { ...github.env, GITHUB_EVENT_NAME: "push" },
+  });
+};
+
+test("on a push, passes when GitHub's active rulesets and repository settings match the versioned files", async () => {
+  const development = readJsonAtRoot(".github/rulesets/development.json");
+
+  const run = await runDriftGateOnPush({
+    development,
+    githubDevelopment: development,
   });
 
   expect({ code: run.code, lastLine: run.lines.at(-1) }).toEqual({
     code: 0,
     lastLine: "Ruleset drift gate PASSED",
+  });
+});
+
+test("on a push, fails naming the ruleset and each rule GitHub holds differently from the versioned file", async () => {
+  const development = readJsonAtRoot(".github/rulesets/development.json");
+  const githubDevelopment = withRuleParameters(
+    withRuleParameters(development, "pull_request", {
+      required_approving_review_count: 1,
+    }),
+    "required_status_checks",
+    {
+      required_status_checks: [
+        { context: "static-gates" },
+        { context: "unit-tests" },
+      ],
+    },
+  );
+
+  const run = await runDriftGateOnPush({ development, githubDevelopment });
+
+  expect({
+    code: run.code,
+    lastLineIsFailure: run.lines
+      .at(-1)
+      ?.startsWith("Ruleset drift gate FAILED"),
+    errors: run.lines.filter((line) => line.startsWith("::error")),
+  }).toEqual({
+    code: 1,
+    lastLineIsFailure: true,
+    errors: [
+      "::error file=.github/rulesets/development.json,title=Ruleset drift: rule differs::ruleset development: rule pull_request on GitHub differs from the checked-out files",
+      "::error file=.github/rulesets/development.json,title=Ruleset drift: rule differs::ruleset development: rule required_status_checks on GitHub differs from the checked-out files",
+    ],
   });
 });
