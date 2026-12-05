@@ -4,6 +4,9 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 
 import type { ChangedFile } from "@/scripts/ci/lib/pull-request";
+import type { Mutant, MutantStatus } from "@/scripts/ci/lib/stryker";
+import { report } from "@/scripts/ci/report";
+import { exitCodeOf } from "@/scripts/ci/runner";
 import { startFakeGitHub } from "@/test/helpers/fake-github";
 import { plantTree, runGateCli } from "@/test/helpers/gate-cli";
 import { plantEventPayload } from "@/test/helpers/github-event";
@@ -34,6 +37,34 @@ test("targets every present .ts source file a Release changes, gate code include
   expect(selectMutationTargets(changed)).toEqual({
     kind: "some",
     files: ["worker/sync.ts", "scripts/ci/gates/node-version.ts", "lib/domain/pricing.ts"],
+  });
+});
+
+const mutantWith = (status: MutantStatus, line: number): Mutant => ({
+  file: "src/price.ts",
+  line,
+  mutator: "ConditionalExpression",
+  replacement: "true",
+  status,
+});
+
+test("passes a Release whose mutation score is exactly 80, counting a timeout as caught and leaving compile errors and ignored mutants out, with the score line above the verdict", async () => {
+  const { gate, judgeMutationReport } = await import("@/scripts/ci/gates/mutation-testing");
+  const outcome = judgeMutationReport({
+    mutants: [
+      mutantWith("Killed", 1),
+      mutantWith("Killed", 2),
+      mutantWith("Killed", 3),
+      mutantWith("Timeout", 4),
+      mutantWith("Survived", 5),
+      mutantWith("CompileError", 6),
+      mutantWith("Ignored", 7),
+    ],
+  });
+
+  expect({ code: exitCodeOf(outcome), lastTwoLines: report(gate, outcome).split("\n").slice(-2) }).toEqual({
+    code: 0,
+    lastTwoLines: ["Mutation score 80.00 meets the floor of 80", "Mutation testing gate PASSED"],
   });
 });
 
