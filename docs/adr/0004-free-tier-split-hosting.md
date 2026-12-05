@@ -1,9 +1,8 @@
 # The site runs on Vercel, the store on Supabase Postgres, and the sync worker as a scheduled GitHub Actions job
 
-The site must be public and free to host, and no free platform gives one long-lived process with a persistent disk that is also reliable to sign up for. We therefore split it in three: the Next.js site runs on Vercel and only reads the store; the **Item history** store moves from local SQLite to a Supabase Postgres database, keeping the same upsert by league, item, pair and day; and the sync worker runs as a GitHub Actions workflow scheduled every 30 minutes, which is free without a minute quota because the repository is public. A free always-on VM (Oracle Cloud) running SQLite and a resident worker was the alternative and kept ADR 0002 and ADR 0003 unchanged, but it ties the site to one machine and an account that may be refused, while the split costs a hosted database and a job that must stop and resume.
+Amended by ADR 0006: the scheduled sync runs the code of the production branch
 
-This amends ADR 0002.
-This amends ADR 0003.
+The site must be public and free to host, and no free platform gives one long-lived process with a persistent disk that is also reliable to sign up for. We therefore split it in three: the Next.js site runs on Vercel and only reads the store; the **Item history** store of ADR 0002 is a Supabase Postgres database; and the sync worker of ADR 0003 runs as a GitHub Actions workflow scheduled every 30 minutes, which is free without a minute quota because the repository is public. A free always-on VM (Oracle Cloud) running a local database and a resident worker was rejected: it ties the site to one machine and an account that may be refused, while the split costs a hosted database and a job that must stop and resume.
 
 ## Consequences
 
