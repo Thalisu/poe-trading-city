@@ -5,7 +5,9 @@ import { RankingPage } from "./pages/ranking.page";
 
 const corePair = { primary: "divine" as ItemId, secondary: "chaos" as ItemId };
 
-const daily = (rates: readonly number[]): HistoryDay[] => rates.map((rate, day) => ({ day, rate, volume: 100 }));
+const daily = (rates: readonly number[], volume = 100): HistoryDay[] => rates.map((rate, day) => ({ day, rate, volume }));
+
+const known = (dayZero: string) => ({ kind: "known" as const, corePair, dayZero: dayZero as IsoDay });
 
 /** item-0 gains over days 0..3 and item-1 loses, so both tables hold a row. */
 const histories = [daily([1, 1.2, 1.5, 2]), daily([1, 0.9, 0.7, 0.5])];
@@ -15,7 +17,6 @@ test("a fresh visit opens on PoE 1 in Divine for Currency, the current and previ
   seedLeague,
 }) => {
   // Day 0s past any League a real sync stored in poe1, so these are the Realm's newest current and ended ones.
-  const known = (dayZero: string) => ({ kind: "known" as const, corePair, dayZero: dayZero as IsoDay });
   const current = await seedLeague(
     leagueWithItems({ realm: "poe1", standing: "current", listed: 2, synced: 2, start: known("2100-03-01"), histories }),
   );
@@ -55,4 +56,64 @@ test("a fresh visit opens on PoE 1 in Divine for Currency, the current and previ
   expect(risers.x + risers.width, "Risers ends left of where Fallers starts").toBeLessThanOrEqual(fallers.x);
   expect(fallers.y, "Fallers sits beside Risers, on the same top").toBeCloseTo(risers.y, 0);
   expect(fallers.width, "the two tables are equally wide").toBeCloseTo(risers.width, 0);
+});
+
+test("each row shows the item's icon, name, Change, volume, a sparkline over the Window and one rank chip per other selected League", async ({
+  page,
+  seedLeague,
+}) => {
+  // Day 0s in the future yet older than the first scenario's, so its default selection holds while both run in parallel.
+  const rankBy = await seedLeague(
+    leagueWithItems({
+      realm: "poe1",
+      standing: "current",
+      listed: 3,
+      synced: 3,
+      start: known("2099-06-01"),
+      histories: [daily([1, 1.5, 2, 2.84], 1500), daily([1, 1.2, 1.3, 1.5]), daily([1, 0.9, 0.8, 0.63])],
+    }),
+  );
+  // item-0 rises least of three here, so it ranks third among the risers; item-2 second.
+  const risersElsewhere = await seedLeague(
+    leagueWithItems({
+      realm: "poe1",
+      standing: "ended",
+      listed: 3,
+      synced: 3,
+      start: known("2099-03-01"),
+      histories: [daily([1, 1.05, 1.1, 1.2]), daily([1, 1.3, 1.6, 1.8]), daily([1, 1.2, 1.4, 1.5])],
+    }),
+  );
+  // item-0 is captured with no trade here; item-2 falls less than item-1, so it ranks second among the fallers.
+  const fallersElsewhere = await seedLeague(
+    leagueWithItems({
+      realm: "poe1",
+      standing: "ended",
+      listed: 3,
+      synced: 3,
+      start: known("2098-12-01"),
+      histories: [[], daily([1, 0.8, 0.7, 0.6]), daily([1, 0.9, 0.85, 0.8])],
+    }),
+  );
+  const ranking = new RankingPage(page);
+
+  await ranking.goto({ leagues: [rankBy.name, risersElsewhere.name, fallersElsewhere.name], rankBy: rankBy.name });
+
+  const riser = ranking.row("Risers", "item-0");
+  await expect(riser.getByRole("img", { name: "item-0 icon", exact: true })).toBeVisible();
+  await expect(riser.getByText("item-0", { exact: true })).toBeVisible();
+  await expect(await ranking.cell("Risers", "item-0", "Change")).toHaveText("+184%");
+  await expect(await ranking.cell("Risers", "item-0", "Volume")).toHaveText("1.5K");
+  await expect(riser.getByRole("img", { name: "item-0 rate, day 0 to 3", exact: true })).toBeVisible();
+  await expect(await ranking.cell("Risers", "item-0", risersElsewhere.name)).toHaveText("▲3");
+  await expect(await ranking.cell("Risers", "item-0", fallersElsewhere.name)).toHaveText("–");
+
+  const faller = ranking.row("Fallers", "item-2");
+  await expect(faller.getByRole("img", { name: "item-2 icon", exact: true })).toBeVisible();
+  await expect(faller.getByText("item-2", { exact: true })).toBeVisible();
+  await expect(await ranking.cell("Fallers", "item-2", "Change")).toHaveText("-37%");
+  await expect(await ranking.cell("Fallers", "item-2", "Volume")).toHaveText("100");
+  await expect(faller.getByRole("img", { name: "item-2 rate, day 0 to 3", exact: true })).toBeVisible();
+  await expect(await ranking.cell("Fallers", "item-2", risersElsewhere.name)).toHaveText("▲2");
+  await expect(await ranking.cell("Fallers", "item-2", fallersElsewhere.name)).toHaveText("▼2");
 });

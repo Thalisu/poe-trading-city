@@ -21,9 +21,16 @@ export class RankingPage {
     this.selectedRows = page.getByRole("table").getByRole("row", { selected: true });
   }
 
-  /** Opens the screen with no query string, in its default state. */
-  async goto(): Promise<void> {
-    await this.page.goto("/");
+  /** Opens the screen with no query string, in its default state; with `selection`, pinned to those Leagues ranked by `rankBy`. */
+  async goto(selection?: { leagues: readonly string[]; rankBy: string }): Promise<void> {
+    if (selection === undefined) {
+      await this.page.goto("/");
+      return;
+    }
+    const params = new URLSearchParams();
+    for (const league of selection.leagues) params.append("league", league);
+    params.set("rankBy", selection.rankBy);
+    await this.page.goto(`/?${params.toString()}`);
   }
 
   /** The radio of `option` in the controls' segmented choice under `legend`, such as Realm or Base currency. */
@@ -49,5 +56,23 @@ export class RankingPage {
   /** The row header of the item named `item` in the table titled `title`. */
   itemRow(title: RankingTableTitle, item: string): Locator {
     return this.table(title).getByRole("rowheader", { name: item });
+  }
+
+  /** The whole row of the item named `item` in the table titled `title`. */
+  row(title: RankingTableTitle, item: string): Locator {
+    return this.table(title)
+      .getByRole("row")
+      .filter({ has: this.page.getByRole("rowheader", { name: item }) });
+  }
+
+  /**
+   * The cell of `item`'s row under the column headed `column`, such as "Change", "Volume" or another selected League's name.
+   * Waits for that column header first, so a missing column fails here rather than reading another one.
+   */
+  async cell(title: RankingTableTitle, item: string, column: string): Promise<Locator> {
+    const headers = this.table(title).getByRole("columnheader");
+    await this.table(title).getByRole("columnheader", { name: column, exact: true }).waitFor();
+    const index = (await headers.allInnerTexts()).findIndex((text) => text.trim() === column);
+    return this.row(title, item).locator(":scope > th, :scope > td").nth(index);
   }
 }
