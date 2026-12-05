@@ -15,6 +15,8 @@ export function report(gate: Pick<Gate, "id" | "title">, outcome: Outcome): stri
       ].join("\n");
     case "cannot-run":
       return `${gate.title} gate COULD NOT RUN: ${outcome.cause}`;
+    case "rejected":
+      return `${gate.title} gate FAILED: ${outcome.reason}`;
     default: {
       const _exhaustive: never = outcome;
       return _exhaustive;

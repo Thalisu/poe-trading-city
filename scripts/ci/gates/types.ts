@@ -18,7 +18,12 @@ export type Outcome =
       readonly violations: readonly [Violation, ...Violation[]];
       readonly warnings: readonly string[];
     }
-  | { readonly kind: "cannot-run"; readonly cause: string };
+  | { readonly kind: "cannot-run"; readonly cause: string }
+  | {
+      readonly kind: "rejected";
+      /** One line, printed after "<title> gate FAILED: ". */
+      readonly reason: string;
+    };
 
 export interface GateContext {
   readonly cwd: string;

@@ -40,6 +40,7 @@ export function exitCodeOf(outcome: Outcome): ExitCode {
     case "clean":
       return 0;
     case "violations":
+    case "rejected":
       return 1;
     case "cannot-run":
       return 2;
