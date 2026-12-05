@@ -52,10 +52,7 @@ export interface GateContext<Tool extends ToolName = ToolName> {
   hasTool(tool: ToolName): boolean;
   treeFile(name: string): string | null;
   files(patterns: readonly string[]): Promise<readonly string[]>;
-  /**
-   * Runs `<cwd>/node_modules/.bin/<tool>` without a shell, with `env` laid over the context's `env`;
-   * resolves whatever the exit code, rejects when the process cannot start or dies on a signal.
-   */
+  /** Runs the tool at the path its kind resolves (the tree's package bin, or the first match on `PATH` for a system tool) without a shell; resolves whatever the exit code, rejects when the process cannot start or dies on a signal. */
   exec(options: {
     tool: Tool;
     args: readonly string[];
