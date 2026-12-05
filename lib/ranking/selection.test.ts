@@ -11,6 +11,7 @@ import {
   type RankingSelection,
   type SelectionChange,
 } from "@/lib/ranking/selection";
+import { readRanking } from "@/lib/ranking/ranking";
 import { syncRealms } from "@/lib/sync/sync-realms";
 import { connectReader, connectStore } from "@/lib/store/league-store";
 import { indexStateLeague, leagueEconomy, type PoeNinjaScenario, type Realm } from "@/test/factories/poe-ninja";
@@ -430,6 +431,29 @@ test('moves "Rank by" to the first League still selected, in listing order, when
     });
 
     expect(unchecked.query.leagues).toEqual({ kind: "some", rankBy: "Mirage", others: ["Affliction"] });
+  } finally {
+    await reader.close();
+    await store.close();
+  }
+});
+
+test("selects no League once the last selected League is unchecked, so the ranking answers that nothing is selected", async () => {
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await syncBothRealms(store);
+
+    const selection = await readSelection({ reader, params: { realm: "poe1", league: "Mirage", rankBy: "Mirage" } });
+    expect(selection.query.leagues).toEqual({ kind: "some", rankBy: "Mirage", others: [] });
+    if (selection.query.leagues.kind !== "some") throw new Error("expected a League to be selected");
+
+    const unchecked = await readSelection({
+      reader,
+      params: addressParams(selectionHref({ selection, change: { kind: "uncheck", league: selection.query.leagues.rankBy } })),
+    });
+
+    expect(unchecked.query.leagues).toEqual({ kind: "none" });
+    expect(await readRanking({ reader, query: unchecked.query })).toEqual({ kind: "nothing-selected" });
   } finally {
     await reader.close();
     await store.close();
