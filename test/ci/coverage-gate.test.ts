@@ -9,7 +9,7 @@ const coverageMetric = (total: number, covered: number) => ({
   total,
   covered,
   skipped: 0,
-  pct: Math.round((covered / total) * 10_000) / 100,
+  pct: total === 0 ? 100 : Math.round((covered / total) * 10_000) / 100,
 });
 
 type CoverageMetricName = "lines" | "statements" | "functions" | "branches";
@@ -25,6 +25,20 @@ const coverageSummary = (
   };
   return `${JSON.stringify({ total: entry, "/fixture/lib/math.ts": entry }, null, 2)}\n`;
 };
+
+const coverageSummaryMeasuringNoLine = () =>
+  `${JSON.stringify(
+    {
+      total: {
+        lines: coverageMetric(0, 0),
+        statements: coverageMetric(0, 0),
+        functions: coverageMetric(0, 0),
+        branches: coverageMetric(0, 0),
+      },
+    },
+    null,
+    2,
+  )}\n`;
 
 const coverageMetricNames: readonly CoverageMetricName[] = [
   "lines",
@@ -456,6 +470,33 @@ test.each(answersMissingTheirList)(
       failed: true,
       verdict: expect.stringMatching(
         new RegExp(`^Coverage gate COULD NOT RUN: (?=.*\\b${missingList}\\b)`),
+      ),
+      passingLines: [],
+    });
+  },
+  60_000,
+);
+
+test(
+  "ends on COULD NOT RUN naming the coverage summary when it measured no line, never passing over an empty tree",
+  async () => {
+    const github = await startFakeGitHubWithRuns([]);
+    const tree = plantTree({ "coverage/coverage-summary.json": coverageSummaryMeasuringNoLine() });
+
+    const { code, lines } = await runGateCli({ id: "coverage", tree, env: github.env });
+
+    expect({
+      failed: code !== 0,
+      verdict: lines.at(-1),
+      passingLines: lines.filter(
+        (line) =>
+          line.includes("Coverage gate PASSED") ||
+          line.includes("no green run on the base branch to ratchet against"),
+      ),
+    }).toEqual({
+      failed: true,
+      verdict: expect.stringMatching(
+        /^Coverage gate COULD NOT RUN: (?=.*coverage\/coverage-summary\.json)/,
       ),
       passingLines: [],
     });

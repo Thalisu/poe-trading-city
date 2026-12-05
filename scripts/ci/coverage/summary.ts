@@ -11,7 +11,10 @@ export type CoverageTotals = { readonly [M in CoverageMetric]: number };
 
 export const COVERAGE_SUMMARY_FILE = "coverage/coverage-summary.json";
 
-/** Reads the percentages of an istanbul json-summary `total`; throws naming `source` when one is missing. */
+/**
+ * Reads the percentages of an istanbul json-summary `total`; throws naming `source` when one is
+ * missing, and when the summary measured no line (`total.lines.total` is not a number or is 0).
+ */
 export function parseCoverageSummary(input: { json: unknown; source: string }): CoverageTotals {
   const { json, source } = input;
   if (!isRecord(json) || !isRecord(json.total)) throw new Error(`${source} has no "total"`);
@@ -23,6 +26,10 @@ export function parseCoverageSummary(input: { json: unknown; source: string }): 
     }
     return entry.pct;
   };
+  const lines = total.lines;
+  if (!isRecord(lines) || typeof lines.total !== "number" || lines.total === 0) {
+    throw new Error(`${source} measured no line (total.lines.total is ${String(isRecord(lines) ? lines.total : lines)})`);
+  }
   return {
     lines: pct("lines"),
     statements: pct("statements"),
