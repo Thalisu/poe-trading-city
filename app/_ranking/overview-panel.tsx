@@ -9,9 +9,14 @@ import { OverlayChart, type ChartScale } from "./overlay-chart";
 
 export type Compared = Extract<ComparisonAnswer, { kind: "compared" }>;
 
-function verdictText(verdict: Verdict): string | null {
-  if (verdict.kind !== "agreement") return null;
-  return `${verdict.direction === "rose" ? "Rose" : "Fell"} in ${verdict.agreeing} of ${verdict.of} leagues`;
+/** "Rose in 3 of 4 leagues" when other Leagues are compared; "Only {league} selected" when there is nothing to compare with. */
+function verdictText(verdict: Verdict): string {
+  switch (verdict.kind) {
+    case "only":
+      return `Only ${verdict.league} selected`;
+    case "agreement":
+      return `${verdict.direction === "rose" ? "Rose" : "Fell"} in ${verdict.agreeing} of ${verdict.of} leagues`;
+  }
 }
 
 const SCALES: readonly { readonly value: ChartScale; readonly label: string }[] = [
