@@ -1,3 +1,4 @@
+import { gate as deadCode } from "./dead-code.ts";
 import { gate as format } from "./format.ts";
 import { gate as lint } from "./lint.ts";
 import { gate as nodeVersion } from "./node-version.ts";
