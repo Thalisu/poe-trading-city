@@ -1,4 +1,5 @@
-import type { ChangedFile } from "../lib/pull-request.ts";
+import { listChangedFiles, type ChangedFile } from "../lib/pull-request.ts";
+import type { Gate } from "./types.ts";
 
 export type MutationTargets =
   | { readonly kind: "none"; readonly changed: number }
@@ -32,3 +33,20 @@ export function selectMutationTargets(changed: readonly ChangedFile[]): Mutation
   if (first === undefined) return { kind: "none", changed: changed.length };
   return { kind: "some", files: [first, ...rest] };
 }
+
+export const gate: Gate<"mutation-testing"> = {
+  id: "mutation-testing",
+  title: "Mutation testing",
+  async check(ctx) {
+    const targets = selectMutationTargets(await listChangedFiles(ctx));
+    if (targets.kind === "none") {
+      return {
+        kind: "clean",
+        warnings: [
+          `The Release changes no file the gate mutates (${targets.changed} changed file(s), none a .ts source file)`,
+        ],
+      };
+    }
+    throw new Error("Stryker is not wired yet");
+  },
+};

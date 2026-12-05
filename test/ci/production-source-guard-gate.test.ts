@@ -1,21 +1,11 @@
 // @vitest-environment node
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { expect, onTestFinished, test } from "vitest";
+import { expect, test } from "vitest";
 
 import { report } from "@/scripts/ci/report";
 import { exitCodeOf } from "@/scripts/ci/runner";
 import { startFakeGitHub } from "@/test/helpers/fake-github";
 import { plantTree, runGateCli } from "@/test/helpers/gate-cli";
-
-const plantEventPayload = (payload: unknown): string => {
-  const dir = mkdtempSync(join(tmpdir(), "gate-event-"));
-  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
-  const path = join(dir, "event.json");
-  writeFileSync(path, JSON.stringify(payload));
-  return path;
-};
+import { plantEventPayload } from "@/test/helpers/github-event";
 
 test("fails a pull request into production whose head is a branch other than development, naming that branch", async () => {
   // Imported per test so the subprocess case below still runs while the module cannot load.

@@ -36,3 +36,42 @@ export async function readPullRequestBranches(
     base: parseBranchRef(body.base, "base", path),
   };
 }
+
+const FILES_PAGE_SIZE = 100;
+
+function parseChangedFile(entry: unknown, path: string): ChangedFile {
+  if (!isRecord(entry) || typeof entry.filename !== "string" || typeof entry.status !== "string") {
+    throw new Error(
+      `GitHub API answer for GET ${path} has an entry without a string filename and status`,
+    );
+  }
+  return entry.status === "removed"
+    ? { kind: "removed", path: entry.filename }
+    : { kind: "present", path: entry.filename };
+}
+
+/** Lists the files the pull request the workflow event names changes, removed ones included; throws an Error with the cause on failure. */
+export async function listChangedFiles(
+  ctx: Pick<GateContext, "env">,
+): Promise<readonly ChangedFile[]> {
+  const { repository, number } = await readPullRequestIdentity(ctx);
+  const pullPath = `/repos/${repository}/pulls/${number}` as const;
+  const pull = await getGitHubJson({ env: ctx.env, path: pullPath });
+  const expected = isRecord(pull) ? pull.changed_files : undefined;
+  if (typeof expected !== "number" || !Number.isInteger(expected) || expected < 0) {
+    throw new Error(`GitHub API answer for GET ${pullPath} has no changed_files count`);
+  }
+
+  const collected: ChangedFile[] = [];
+  for (let page = 1; collected.length < expected; page++) {
+    const path = `${pullPath}/files?per_page=${FILES_PAGE_SIZE}&page=${page}` as const;
+    const body = await getGitHubJson({ env: ctx.env, path });
+    if (!Array.isArray(body)) throw new Error(`GitHub API answer for GET ${path} is not an array`);
+    collected.push(...body.map((entry: unknown) => parseChangedFile(entry, path)));
+    if (body.length < FILES_PAGE_SIZE) break;
+  }
+  if (collected.length < expected) {
+    throw new Error(`GitHub listed ${collected.length} of ${expected} changed files`);
+  }
+  return collected;
+}

@@ -2,6 +2,7 @@ import { gate as deadCode } from "./dead-code.ts";
 import { gate as duplication } from "./duplication.ts";
 import { gate as format } from "./format.ts";
 import { gate as lint } from "./lint.ts";
+import { gate as mutationTesting } from "./mutation-testing.ts";
 import { gate as nodeVersion } from "./node-version.ts";
 import { gate as prTitle } from "./pr-title.ts";
 import { gate as typecheck } from "./typecheck.ts";
