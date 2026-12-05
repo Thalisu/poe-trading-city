@@ -112,3 +112,69 @@ test("a poll answers each league's synced items out of the items found: a league
     await store.close();
   }
 });
+
+test("a poll answers a league whose Day 0 is not known yet as waiting for its first day of history, and a league with a Day 0 as started", async () => {
+  const realm: Realm = "poe1";
+  const types = REALM_TYPES[realm];
+  const mirageEconomy = leagueEconomy(realm, types);
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Covens")],
+        oldEconomyLeagues: [indexStateLeague(realm, "Mirage"), indexStateLeague(realm, "Necropolis")],
+        buildLeagues: [],
+      },
+      economies: { Covens: leagueEconomy(realm, types), Mirage: mirageEconomy, Necropolis: leagueEconomy(realm, types) },
+    },
+  };
+  const { core } = mirageEconomy.Currency.overview;
+  const coreSecondaryDetailsId = core.items.find(({ id }) => id === core.secondary)?.detailsId;
+  const cut: Interruption = {
+    matches: (url) =>
+      url.pathname.endsWith("/details") &&
+      url.searchParams.get("league") === "Mirage" &&
+      url.searchParams.get("type") === "Currency" &&
+      url.searchParams.get("id") === coreSecondaryDetailsId,
+    status: 404,
+    times: 1,
+  };
+
+  const clock = fakeClock();
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await expect(
+      syncRealms({
+        realms: [realm],
+        fetch: fakePoeNinjaFetch({ scenario, clock, interruptions: [cut], etags: true }).fetch,
+        clock,
+        store,
+      }),
+    ).rejects.toThrow(PoeNinjaError);
+
+    const startsStored = Object.fromEntries(
+      (await store.leagueStates({ realm })).map(({ league, start }) => [league.name, start.kind]),
+    );
+    expect(startsStored).toEqual({ Covens: "known", Mirage: "awaiting-day-zero", Necropolis: "unread" });
+
+    const { version: shown } = await readSyncStatus({ reader, clock, realm });
+    const response = await respondSyncStatus({
+      request: new Request(new URL(syncStatusPath({ realm, shown }), "http://localhost")),
+      reader,
+      clock,
+    });
+
+    expect(response.status).toBe(200);
+    const answer = syncStatusAnswerSchema.parse(await response.json());
+    if (answer.leagues.kind !== "some") throw new Error(`expected leagues, got ${answer.leagues.kind}`);
+    const historyAnswered = Object.fromEntries(answer.leagues.leagues.map((entry) => [entry.league, entry.history]));
+    expect(historyAnswered).toEqual({
+      Covens: { kind: "started" },
+      Mirage: { kind: "waiting-for-day-zero" },
+      Necropolis: { kind: "waiting-for-day-zero" },
+    });
+  } finally {
+    await reader.close();
+    await store.close();
+  }
+});

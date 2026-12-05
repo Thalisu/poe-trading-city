@@ -25,10 +25,19 @@ const leagueItemsSchema = z.discriminatedUnion("kind", [
 /** How far a League's listed items have their history captured. */
 export type LeagueItems = z.infer<typeof leagueItemsSchema>;
 
+const historyStartSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("waiting-for-day-zero") }),
+  z.object({ kind: z.literal("started") }),
+]);
+
+/** Whether a League's history has started; Day 0 unknown covers a Core pair not read yet and a Day 0 still awaited alike. */
+export type HistoryStart = z.infer<typeof historyStartSchema>;
+
 const leagueStatusSchema = z.object({
   league: z.string().transform((name) => name as LeagueName),
   standing: z.enum(["current", "ended"]),
   items: leagueItemsSchema,
+  history: historyStartSchema,
 });
 
 const leaguesSchema = z.discriminatedUnion("kind", [

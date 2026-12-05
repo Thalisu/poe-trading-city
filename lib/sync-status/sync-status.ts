@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { Clock } from "@/lib/clock";
 import type { Realm } from "@/lib/economy/types";
 import type { LeagueReport, LeagueStore } from "@/lib/store/league-store";
-import { syncStatusQuerySchema, type DataVersion, type LeagueItems, type Leagues } from "./contract";
+import { syncStatusQuerySchema, type DataVersion, type HistoryStart, type LeagueItems, type Leagues } from "./contract";
 
 export type SyncStatus = { readonly version: DataVersion; readonly leagues: Leagues };
 
@@ -19,6 +19,20 @@ function itemsOf({ synced, found }: LeagueReport["items"]): LeagueItems {
   return { kind: "filling", done: synced, total: found };
 }
 
+function historyOf({ kind }: LeagueReport["start"]): HistoryStart {
+  switch (kind) {
+    case "unread":
+    case "awaiting-day-zero":
+      return { kind: "waiting-for-day-zero" };
+    case "known":
+      return { kind: "started" };
+    default: {
+      const _exhaustive: never = kind;
+      return _exhaustive;
+    }
+  }
+}
+
 /**
  * Reads the Realm's Leagues once and mints the data version from that same snapshot. The version
  * changes exactly when the set of (League name, last update) pairs changes.
@@ -29,10 +43,11 @@ export async function readSyncStatus(args: {
   realm: Realm;
 }): Promise<SyncStatus> {
   const reports = await args.reader.leagueReports({ realm: args.realm });
-  const [first, ...rest] = reports.map(({ league, standing, items }) => ({
+  const [first, ...rest] = reports.map(({ league, standing, items, start }) => ({
     league: league.name,
     standing,
     items: itemsOf(items),
+    history: historyOf(start),
   }));
   return {
     version: versionOf(reports),
