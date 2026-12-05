@@ -26,7 +26,8 @@ export type Table = "risers" | "fallers";
 export type Reach =
   | { readonly kind: "full" }
   | { readonly kind: "capped"; readonly last: LeagueDay; readonly of: LeagueDay }
-  | { readonly kind: "unstarted" };
+  | { readonly kind: "unstarted" }
+  | { readonly kind: "base-unsynced" };
 
 export type LeagueReach = { readonly league: LeagueName; readonly reach: Reach };
 
@@ -47,7 +48,8 @@ export type RankChip =
       readonly mark: VolumeMark;
     }
   | { readonly kind: "under-floor"; readonly league: LeagueName }
-  | { readonly kind: "not-traded"; readonly league: LeagueName };
+  | { readonly kind: "not-traded"; readonly league: LeagueName }
+  | { readonly kind: "base-unsynced"; readonly league: LeagueName };
 
 export type Standing =
   | { readonly kind: "ranked"; readonly rank: Rank; readonly table: Table; readonly mark: VolumeMark }

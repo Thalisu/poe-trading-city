@@ -6,6 +6,7 @@ import { readRanking } from "@/lib/ranking/ranking";
 import { syncRealms } from "@/lib/sync/sync-realms";
 import { connectReader, connectStore } from "@/lib/store/league-store";
 import {
+  currencyEconomy,
   indexStateLeague,
   leagueEconomy,
   typeEconomy,
@@ -949,6 +950,75 @@ test("answers that the Exalted Orb history is not synced for the Rank by League 
     expect({ divine: rankedInDivine, exalted: await answerIn("exalted") }).toEqual({
       divine: ["fossil-first", "fossil-second"],
       exalted: { kind: "base-unsynced", league: "Dawn", base: "exalted" },
+    });
+  } finally {
+    await reader.close();
+    await store.close();
+  }
+});
+
+test("answers that the Exalted Orb history is not synced for another selected PoE 1 League on its reach and on every chip for it, while the Rank by League is ranked", async () => {
+  const realm: Realm = "poe1";
+  const type = "Fossil";
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Dawn")],
+        oldEconomyLeagues: [indexStateLeague(realm, "Ember")],
+        buildLeagues: [],
+      },
+      economies: {
+        Dawn: {
+          ...leagueEconomy(realm, REALM_TYPES[realm]),
+          ...currencyEconomy(realm, { extraItems: [{ id: "exalted", name: "Exalted Orb", detailsId: "exalted-orb" }] }),
+        },
+        Ember: leagueEconomy(realm, REALM_TYPES[realm]),
+      },
+    },
+  };
+
+  const clock = fakeClock();
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
+    const leagues = (await store.leagueStates({ realm })).map(({ league }) => league.name);
+    const [dawn, ember] = ["Dawn", "Ember"].map((name) => {
+      const stored = leagues.find((league) => league === name);
+      if (stored === undefined) throw new Error(`expected ${name} to be stored`);
+      return stored;
+    });
+    if (dawn === undefined || ember === undefined) throw new Error("expected two leagues");
+
+    const answer = await readRanking({
+      reader,
+      query: {
+        realm,
+        base: "exalted",
+        type,
+        leagues: { kind: "some", rankBy: dawn, others: [ember] },
+        upTo: leagueDay(2),
+        lowVolume: "shown",
+        volumeFloor: volume(0),
+      },
+    });
+
+    expect(answer.kind).toBe("ranked");
+    if (answer.kind !== "ranked") return;
+    expect({
+      leagues: answer.leagues,
+      rows: [...answer.risers, ...answer.fallers]
+        .map(({ item, chips }) => ({ itemId: item.itemId, chips }))
+        .sort((left, right) => left.itemId.localeCompare(right.itemId)),
+    }).toEqual({
+      leagues: [
+        { league: "Dawn", reach: { kind: "full" } },
+        { league: "Ember", reach: { kind: "base-unsynced" } },
+      ],
+      rows: [
+        { itemId: "fossil-first", chips: [{ kind: "base-unsynced", league: "Ember" }] },
+        { itemId: "fossil-second", chips: [{ kind: "base-unsynced", league: "Ember" }] },
+      ],
     });
   } finally {
     await reader.close();

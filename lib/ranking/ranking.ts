@@ -33,11 +33,16 @@ export async function readRanking(args: {
       if (tables === null) {
         return { kind: "none-synced", league: leagues.rankBy, type: query.type };
       }
-      const otherTables = otherInputs.map((other) => (other.kind === "unstarted" ? null : rankLeague(other, query)));
+      const otherTables = otherInputs.map((other): OtherTables => {
+        if (other.kind === "unstarted") return { kind: "no-tables" };
+        if (other.base.kind === "unsynced") return { kind: "base-unsynced" };
+        const tables = rankLeague(other, query);
+        return tables === null ? { kind: "no-tables" } : { kind: "tables", tables };
+      });
       const withChips = (rows: readonly RankedRow[]): RankedRow[] =>
         rows.map((row) => ({
           ...row,
-          chips: leagues.others.map((league, index) => chipFor(league, otherTables[index] ?? null, row.item.itemId)),
+          chips: leagues.others.map((league, index) => chipFor(league, otherTables[index] ?? { kind: "no-tables" }, row.item.itemId)),
         }));
       return {
         kind: "ranked",
@@ -45,7 +50,10 @@ export async function readRanking(args: {
           { league: leagues.rankBy, reach: reachOfInputs(inputs, query.upTo) },
           ...leagues.others.map((league, index) => ({
             league,
-            reach: reachOfInputs(otherInputs[index] ?? { kind: "unstarted" }, query.upTo),
+            reach:
+              otherTables[index]?.kind === "base-unsynced"
+                ? ({ kind: "base-unsynced" } as const)
+                : reachOfInputs(otherInputs[index] ?? { kind: "unstarted" }, query.upTo),
           })),
         ],
         risers: withChips(tables.risers),
