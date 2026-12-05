@@ -50,3 +50,19 @@ export async function leagueDataChanges(realm: LeagueSeed["realm"]): Promise<rea
   `;
   return rows.map(({ name, changedAt }) => ({ name, changedAt }));
 }
+
+/** Removes every League of the Realm and every row that references them, leaving the Realm with nothing synced. */
+export async function deleteRealmLeagues(realm: LeagueSeed["realm"]): Promise<void> {
+  await localDatabase().begin(async (tx) => {
+    await tx`delete from item_history where realm = ${realm}`;
+    await tx`delete from type_cursors where realm = ${realm}`;
+    await tx`delete from items where realm = ${realm}`;
+    await tx`delete from leagues where realm = ${realm}`;
+  });
+}
+
+/** The name of every League stored for the Realm, ordered by name. */
+export async function realmLeagueNames(realm: LeagueSeed["realm"]): Promise<readonly string[]> {
+  const rows = await localDatabase()<{ name: string }[]>`select name from leagues where realm = ${realm} order by name`;
+  return rows.map(({ name }) => name);
+}
