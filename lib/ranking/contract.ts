@@ -82,6 +82,7 @@ export type LeagueComparison = {
   readonly league: LeagueName;
   readonly dayZero: IsoDay;
   readonly start: ItemStart;
+  readonly reach: Exclude<Reach, { readonly kind: "unstarted" }>;
   readonly series: readonly ComparedPoint[];
 };
 

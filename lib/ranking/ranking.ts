@@ -1,7 +1,7 @@
 import { BASE_CURRENCY_ITEMS, toBaseCurrency } from "@/lib/economy/conversion";
-import { type IsoDay, type ItemId, type LeagueDay, type LeagueName, leagueDay, type Volume, volume } from "@/lib/economy/types";
-import type { Change, Rank, RankChip, Reach, RankedRow, RankingAnswer, RankingQuery, SeriesPoint } from "@/lib/ranking/contract";
-import { leagueDayOf } from "@/lib/ranking/league-tables";
+import { type IsoDay, type ItemId, type LeagueName, leagueDay, type Volume, volume } from "@/lib/economy/types";
+import type { Change, Rank, RankChip, RankedRow, RankingAnswer, RankingQuery, SeriesPoint } from "@/lib/ranking/contract";
+import { leagueDayOf, reachOfInputs } from "@/lib/ranking/league-tables";
 import type { LeagueStore, PivotHistory, RankingInputs } from "@/lib/store/league-store";
 
 /** Ranks the type's items of the "Rank by" League by Change over the Window, with a rank chip per other selected League, reading the store only. */
@@ -86,14 +86,6 @@ function chipFor(league: LeagueName, tables: LeagueTables | null, itemId: ItemId
     if (tables.underFloor.has(itemId)) return { kind: "under-floor", league };
   }
   return { kind: "not-traded", league };
-}
-
-function reachOfInputs(inputs: RankingInputs, of: LeagueDay): Reach {
-  return inputs.kind === "unstarted" ? { kind: "unstarted" } : reachOf(leagueDayOf(inputs.dayZero, inputs.lastDay), of);
-}
-
-function reachOf(last: LeagueDay, of: LeagueDay): Reach {
-  return last < of ? { kind: "capped", last, of } : { kind: "full" };
 }
 
 function seriesFromDayZero(dayZero: IsoDay, points: PivotHistory["points"]): SeriesPoint[] {

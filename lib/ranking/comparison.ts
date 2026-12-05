@@ -1,7 +1,7 @@
 import { BASE_CURRENCY_ITEMS, toBaseCurrency } from "@/lib/economy/conversion";
 import { type ItemId, type LeagueName, type Rate, leagueDay } from "@/lib/economy/types";
 import type { ComparedPoint, ComparisonAnswer, Index, ItemStart, LeagueComparison, RankingQuery } from "@/lib/ranking/contract";
-import { leagueDayOf } from "@/lib/ranking/league-tables";
+import { leagueDayOf, reachOf } from "@/lib/ranking/league-tables";
 import type { LeagueStore, RankingInputs } from "@/lib/store/league-store";
 
 /** Compares one item of the ranked type across every selected League over the query's Window, reading the store only. */
@@ -54,10 +54,12 @@ function compareLeague(
   const anchor = firstPoint.rate;
   const firstDay = leagueDayOf(inputs.dayZero, firstPoint.day);
   const start: ItemStart = firstDay > 0 ? { kind: "late", first: firstDay } : { kind: "day-zero" };
-  const series = Array.from({ length: query.upTo + 1 }, (_, offset): ComparedPoint => {
+  const reach = reachOf(leagueDayOf(inputs.dayZero, inputs.lastDay), query.upTo);
+  const lastShown = reach.kind === "capped" ? reach.last : query.upTo;
+  const series = Array.from({ length: lastShown + 1 }, (_, offset): ComparedPoint => {
     const day = leagueDay(offset);
     const rate: Rate | undefined = rateByDay.get(day);
     return rate === undefined ? { kind: "no-data", day } : { kind: "rate", day, rate, index: ((rate / anchor) * 100) as Index };
   });
-  return { name: history.name, comparison: { kind: "traded", league, dayZero: inputs.dayZero, series, start } };
+  return { name: history.name, comparison: { kind: "traded", league, dayZero: inputs.dayZero, series, start, reach } };
 }
