@@ -1,7 +1,11 @@
 import { matchesGlob } from "node:path";
 
 /** Reviewer ids in run order. */
-const REVIEWER_IDS = ["deploy-readiness", "testing-policy"] as const;
+const REVIEWER_IDS = [
+  "deploy-readiness",
+  "testing-policy",
+  "sync-resumability",
+] as const;
 export type ReviewerId = (typeof REVIEWER_IDS)[number];
 
 export type ReviewerScope =
@@ -43,6 +47,14 @@ const REVIEWERS: { readonly [Id in ReviewerId]: Omit<Reviewer, "id"> } = {
         "e2e/backend/**",
         "e2e/fixtures/**",
       ],
+    },
+  },
+  "sync-resumability": {
+    prompt: "scripts/ci/ai-review/reviewers/sync-resumability.md",
+    references: [],
+    scope: {
+      kind: "mandatory-paths",
+      paths: ["src/sync/**", ".github/workflows/sync.yml"],
     },
   },
 };
