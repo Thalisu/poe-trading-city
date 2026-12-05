@@ -34,6 +34,8 @@ export interface GateContext<Tool extends string = string> {
   readonly cwd: string;
   readonly repoRoot: string;
   readonly env: Readonly<Record<string, string | undefined>>;
+  /** True when `<cwd>/node_modules/.bin/<tool>` exists, the path `exec` spawns. */
+  hasTool(tool: string): boolean;
   treeFile(name: string): string | null;
   files(patterns: readonly string[]): Promise<readonly string[]>;
   /** Runs `<cwd>/node_modules/.bin/<tool>` without a shell; resolves whatever the exit code, rejects when the process cannot start or dies on a signal. */

@@ -28,6 +28,10 @@ export function parseInvocation(argv: readonly string[], processCwd: string): In
 }
 
 export async function runGate(gate: Gate, ctx: GateContext): Promise<Outcome> {
+  const missing = gate.requires.find((tool) => !ctx.hasTool(tool));
+  if (missing !== undefined) {
+    return { kind: "cannot-run", cause: `required tool "${missing}" is not installed` };
+  }
   try {
     return await gate.check(ctx);
   } catch (thrown) {

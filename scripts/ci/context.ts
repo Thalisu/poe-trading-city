@@ -25,10 +25,14 @@ export function createContext(options: {
   env: Readonly<Record<string, string | undefined>>;
 }): GateContext {
   const { cwd, repoRoot, env } = options;
+  const toolPath = (tool: string) => join(cwd, "node_modules", ".bin", tool);
   return {
     cwd,
     repoRoot,
     env,
+    hasTool(tool) {
+      return existsSync(toolPath(tool));
+    },
     treeFile(name) {
       const path = join(cwd, name);
       return existsSync(path) ? path : null;
@@ -43,7 +47,7 @@ export function createContext(options: {
     },
     exec({ tool, args }) {
       return new Promise((resolve, reject) => {
-        const child = spawn(join(cwd, "node_modules", ".bin", tool), args, {
+        const child = spawn(toolPath(tool), args, {
           cwd,
           stdio: ["ignore", "pipe", "pipe"],
         });
