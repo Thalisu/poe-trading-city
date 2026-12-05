@@ -37,12 +37,16 @@ const withRuleParameters = (
     ),
   });
 
+type GitHubRulesetSummary = { id: number; name: string; enforcement: string };
+
 const runDriftGateOnPush = async ({
   development,
   githubDevelopment,
+  unversionedGitHubRulesets = [],
 }: {
   development: unknown;
   githubDevelopment: unknown;
+  unversionedGitHubRulesets?: GitHubRulesetSummary[];
 }) => {
   const tree = plantTree({
     ".github/rulesets/development.json": `${JSON.stringify(development, null, 2)}\n`,
@@ -57,11 +61,25 @@ const runDriftGateOnPush = async ({
         }),
       },
       "GET /repos/acme/trading-city/rulesets": {
-        json: [{ id: 11, name: "development", enforcement: "active" }],
+        json: [
+          { id: 11, name: "development", enforcement: "active" },
+          ...unversionedGitHubRulesets,
+        ],
       },
       "GET /repos/acme/trading-city/rulesets/11": {
         json: asGitHubAnswers({ id: 11, body: githubDevelopment }),
       },
+      ...Object.fromEntries(
+        unversionedGitHubRulesets.map(({ id, name, enforcement }) => [
+          `GET /repos/acme/trading-city/rulesets/${id}`,
+          {
+            json: asGitHubAnswers({
+              id,
+              body: { name, enforcement, target: "branch", rules: [] },
+            }),
+          },
+        ]),
+      ),
     },
   });
 
@@ -115,6 +133,32 @@ test("on a push, fails naming the ruleset and each rule GitHub holds differently
     errors: [
       "::error file=.github/rulesets/development.json,title=Ruleset drift: rule differs::ruleset development: rule pull_request on GitHub differs from the checked-out files",
       "::error file=.github/rulesets/development.json,title=Ruleset drift: rule differs::ruleset development: rule required_status_checks on GitHub differs from the checked-out files",
+    ],
+  });
+});
+
+test("on a push, fails naming an active ruleset on GitHub that has no versioned file", async () => {
+  const development = readJsonAtRoot(".github/rulesets/development.json");
+
+  const run = await runDriftGateOnPush({
+    development,
+    githubDevelopment: development,
+    unversionedGitHubRulesets: [
+      { id: 42, name: "legacy-protection", enforcement: "active" },
+    ],
+  });
+
+  expect({
+    code: run.code,
+    lastLineIsFailure: run.lines
+      .at(-1)
+      ?.startsWith("Ruleset drift gate FAILED"),
+    errors: run.lines.filter((line) => line.startsWith("::error")),
+  }).toEqual({
+    code: 1,
+    lastLineIsFailure: true,
+    errors: [
+      "::error file=.github/rulesets,title=Ruleset drift: ruleset not versioned::ruleset legacy-protection (id 42) is active on GitHub with no file under .github/rulesets",
     ],
   });
 });

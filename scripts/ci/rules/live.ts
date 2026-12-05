@@ -5,6 +5,7 @@ import {
 } from "../lib/github.ts";
 import { isRecord } from "../lib/json.ts";
 import type { Enforcement } from "./model.ts";
+import type { VersionedRuleset } from "./versioned.ts";
 
 export type ListedRuleset = {
   readonly id: number;
@@ -18,6 +19,40 @@ export type LiveRules = {
   readonly rulesets: readonly LiveRuleset[];
   readonly repository: unknown;
 };
+
+export type RulesetMatch<L extends ListedRuleset> = {
+  readonly matched: readonly {
+    readonly versioned: VersionedRuleset;
+    readonly live: L;
+  }[];
+  readonly missingOnGithub: readonly VersionedRuleset[];
+  /** Listed rulesets with enforcement "active" whose name matches no versioned file. */
+  readonly unversioned: readonly L[];
+};
+
+/** Pairs versioned rulesets with the active listed ruleset of the same name. */
+export function matchRulesets<L extends ListedRuleset>({
+  versioned,
+  listed,
+}: {
+  versioned: readonly VersionedRuleset[];
+  listed: readonly L[];
+}): RulesetMatch<L> {
+  const active = listed.filter(({ enforcement }) => enforcement === "active");
+  const matched: { versioned: VersionedRuleset; live: L }[] = [];
+  const missingOnGithub: VersionedRuleset[] = [];
+  for (const file of versioned) {
+    const live = active.find(({ name }) => name === file.ruleset.name);
+    if (live === undefined) missingOnGithub.push(file);
+    else matched.push({ versioned: file, live });
+  }
+  const names = new Set(versioned.map(({ ruleset }) => ruleset.name));
+  return {
+    matched,
+    missingOnGithub,
+    unversioned: active.filter(({ name }) => !names.has(name)),
+  };
+}
 
 function isEnforcement(value: unknown): value is Enforcement {
   return value === "active" || value === "evaluate" || value === "disabled";

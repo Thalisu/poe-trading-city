@@ -4,7 +4,7 @@ import {
   sameSettings,
   type RulesetDifference,
 } from "../rules/compare.ts";
-import { readLiveRules, type LiveRules } from "../rules/live.ts";
+import { matchRulesets, readLiveRules, type LiveRules } from "../rules/live.ts";
 import { readVersionedRules, type VersionedRules } from "../rules/versioned.ts";
 import type { Gate, Outcome, Violation } from "./types.ts";
 
@@ -57,14 +57,15 @@ export function judgeDrift({
   sides: Sides;
 }): Outcome {
   const { rulesets, settings } = sides.checkout;
-  const active = live.rulesets.filter(
-    ({ enforcement }) => enforcement === "active",
-  );
+  const { matched, missingOnGithub, unversioned } = matchRulesets({
+    versioned: rulesets,
+    listed: live.rulesets,
+  });
   const violations: Violation[] = [];
-  for (const { path, ruleset } of rulesets) {
-    const at = { kind: "file", file: path } as const;
-    const match = active.find(({ name }) => name === ruleset.name);
-    if (match === undefined) {
+  for (const file of rulesets) {
+    const at = { kind: "file", file: file.path } as const;
+    const { ruleset } = file;
+    if (missingOnGithub.includes(file)) {
       violations.push({
         at,
         rule: "ruleset missing on GitHub",
@@ -72,14 +73,22 @@ export function judgeDrift({
       });
       continue;
     }
+    const pair = matched.find(({ versioned }) => versioned === file);
+    if (pair === undefined) continue;
     const { differences } = compareRuleset({
       versioned: ruleset,
-      live: match.answer,
+      live: pair.live.answer,
     });
     for (const difference of differences) {
       violations.push({ at, ...describe({ name: ruleset.name, difference }) });
     }
   }
+  for (const { name, id } of unversioned)
+    violations.push({
+      at: { kind: "file", file: ".github/rulesets" },
+      rule: "ruleset not versioned",
+      message: `ruleset ${name} (id ${id}) is active on GitHub with no file under .github/rulesets`,
+    });
   if (!sameSettings({ versioned: settings.settings, live: live.repository }))
     violations.push({
       at: { kind: "file", file: settings.path },
