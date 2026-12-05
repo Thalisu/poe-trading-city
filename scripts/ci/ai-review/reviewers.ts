@@ -105,3 +105,18 @@ export function reviewersFor(
     meetsScope(REVIEWERS[id].scope, changed),
   ).map((id) => ({ id, ...REVIEWERS[id] }));
 }
+
+/** Returns one line per mandatory path, across every reviewer, that matches none of `trackedFiles`, naming the reviewer and the path, e.g. `testing-policy: mandatory path e2e/pages/** matches no tracked file`. Uses the same matcher as reviewersFor. */
+export function mandatoryPathWarnings(
+  trackedFiles: readonly string[],
+): readonly string[] {
+  return REVIEWER_IDS.flatMap((id) => {
+    const { scope } = REVIEWERS[id];
+    if (scope.kind !== "mandatory-paths") return [];
+    return scope.paths
+      .filter((pattern) => !trackedFiles.some((file) => matches(file, pattern)))
+      .map(
+        (pattern) => `${id}: mandatory path ${pattern} matches no tracked file`,
+      );
+  });
+}

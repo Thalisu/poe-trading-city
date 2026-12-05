@@ -45,6 +45,7 @@ export const gate: Gate<"ai-review"> = {
     const { number, base, head } = await readPullRequestCommits(ctx);
     const diff = await readPullRequestDiff(ctx, { base, head });
     const changed = await readChangedFiles(ctx, { base, head });
+    const warnings = mandatoryPathWarnings(await ctx.files([]));
     const findings: Finding[] = [];
     for (const reviewer of reviewersFor(changed)) {
       const stdout = await askReviewer(ctx, { reviewer, diff, oauthToken });
@@ -57,6 +58,6 @@ export const gate: Gate<"ai-review"> = {
         review: { pullRequest: number, base, head, findings },
       },
     });
-    return { kind: "clean", warnings: [] };
+    return { kind: "clean", warnings };
   },
 };
