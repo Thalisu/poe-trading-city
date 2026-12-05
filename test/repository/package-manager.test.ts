@@ -1,10 +1,8 @@
 // @vitest-environment node
 import { existsSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 
-const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
-const atRoot = (name: string) => `${repositoryRoot}${name}`;
+import { atRepositoryRoot as atRoot } from "@/test/helpers/repository-root";
 
 test("declares pnpm as the repository's package manager", () => {
   const manifest: { packageManager?: unknown } = JSON.parse(
