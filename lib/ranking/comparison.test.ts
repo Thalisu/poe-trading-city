@@ -102,3 +102,91 @@ test("answers for a picked item one series per selected League over League days 
     await store.close();
   }
 });
+
+test("starts a late item's series at its first data point, answering the League days before it as no data, never as a rate or a zero change", async () => {
+  const realm: Realm = "poe2";
+  const type = "Runes";
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Dawn")],
+        oldEconomyLeagues: [indexStateLeague(realm, "Ember")],
+        buildLeagues: [],
+      },
+      economies: {
+        Dawn: {
+          ...leagueEconomy(realm, REALM_TYPES[realm], { days: 5 }),
+          ...typeEconomy(realm, type, {
+            days: 5,
+            firstDayByItem: { "runes-second": "2026-11-22" },
+            dailyRatesByItem: { "runes-second": [2, 3, 5] },
+          }),
+        },
+        Ember: {
+          ...leagueEconomy(realm, REALM_TYPES[realm], { days: 5 }),
+          ...typeEconomy(realm, type, { days: 5, dailyRatesByItem: { "runes-second": [4, 4, 4, 4, 8] } }),
+        },
+      },
+    },
+  };
+
+  const clock = fakeClock();
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
+    const leagues = (await store.leagueStates({ realm })).map(({ league }) => league.name);
+    const [dawn, ember] = ["Dawn", "Ember"].map((name) => leagues.find((league) => league === name));
+    if (dawn === undefined || ember === undefined) throw new Error("expected Dawn and Ember to be stored");
+
+    const query: RankingQuery = {
+      realm,
+      base: "divine",
+      type,
+      leagues: { kind: "some", rankBy: dawn, others: [ember] },
+      upTo: leagueDay(4),
+      lowVolume: "shown",
+      volumeFloor: volume(0),
+    };
+    const ranking = await readRanking({ reader, query });
+    if (ranking.kind !== "ranked") throw new Error(`expected a ranking, got ${ranking.kind}`);
+    const picked = [...ranking.risers, ...ranking.fallers].find(({ item }) => item.itemId === "runes-second");
+    if (picked === undefined) throw new Error("expected runes-second to be ranked");
+
+    const answer = await readComparison({ reader, query, item: picked.item.itemId });
+
+    expect(answer.kind).toBe("compared");
+    if (answer.kind !== "compared") return;
+    expect(answer.leagues).toEqual([
+      {
+        kind: "traded",
+        league: "Dawn",
+        dayZero: expect.any(String),
+        start: { kind: "late", first: 2 },
+        series: [
+          { kind: "no-data", day: 0 },
+          { kind: "no-data", day: 1 },
+          { kind: "rate", day: 2, rate: expect.closeTo(2), index: expect.closeTo(100) },
+          { kind: "rate", day: 3, rate: expect.closeTo(3), index: expect.closeTo(150) },
+          { kind: "rate", day: 4, rate: expect.closeTo(5), index: expect.closeTo(250) },
+        ],
+      },
+      {
+        kind: "traded",
+        league: "Ember",
+        dayZero: expect.any(String),
+        start: { kind: "day-zero" },
+        series: [
+          { kind: "rate", day: 0, rate: expect.closeTo(4), index: expect.closeTo(100) },
+          { kind: "rate", day: 1, rate: expect.closeTo(4), index: expect.closeTo(100) },
+          { kind: "rate", day: 2, rate: expect.closeTo(4), index: expect.closeTo(100) },
+          { kind: "rate", day: 3, rate: expect.closeTo(4), index: expect.closeTo(100) },
+          { kind: "rate", day: 4, rate: expect.closeTo(8), index: expect.closeTo(200) },
+        ],
+      },
+    ]);
+  } finally {
+    await reader.close();
+    await store.close();
+  }
+});

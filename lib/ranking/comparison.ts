@@ -1,6 +1,6 @@
 import { BASE_CURRENCY_ITEMS, toBaseCurrency } from "@/lib/economy/conversion";
 import { type ItemId, type LeagueName, type Rate, leagueDay } from "@/lib/economy/types";
-import type { ComparedPoint, ComparisonAnswer, Index, LeagueComparison, RankingQuery } from "@/lib/ranking/contract";
+import type { ComparedPoint, ComparisonAnswer, Index, ItemStart, LeagueComparison, RankingQuery } from "@/lib/ranking/contract";
 import { leagueDayOf } from "@/lib/ranking/league-tables";
 import type { LeagueStore, RankingInputs } from "@/lib/store/league-store";
 
@@ -49,12 +49,15 @@ function compareLeague(
   if (history === undefined) throw new Error(`Item ${item} has no data in League ${league}`);
   const points = toBaseCurrency({ item: history.points, base: inputs.base });
   const rateByDay = new Map(points.map((point) => [leagueDayOf(inputs.dayZero, point.day), point.rate]));
-  const anchor = points[0]?.rate;
-  if (anchor === undefined) throw new Error(`Item ${item} has no data in League ${league}`);
+  const firstPoint = points[0];
+  if (firstPoint === undefined) throw new Error(`Item ${item} has no data in League ${league}`);
+  const anchor = firstPoint.rate;
+  const firstDay = leagueDayOf(inputs.dayZero, firstPoint.day);
+  const start: ItemStart = firstDay > 0 ? { kind: "late", first: firstDay } : { kind: "day-zero" };
   const series = Array.from({ length: query.upTo + 1 }, (_, offset): ComparedPoint => {
     const day = leagueDay(offset);
     const rate: Rate | undefined = rateByDay.get(day);
     return rate === undefined ? { kind: "no-data", day } : { kind: "rate", day, rate, index: ((rate / anchor) * 100) as Index };
   });
-  return { name: history.name, comparison: { kind: "traded", league, dayZero: inputs.dayZero, series } };
+  return { name: history.name, comparison: { kind: "traded", league, dayZero: inputs.dayZero, series, start } };
 }

@@ -81,6 +81,7 @@ export type LeagueComparison = {
   readonly kind: "traded";
   readonly league: LeagueName;
   readonly dayZero: IsoDay;
+  readonly start: ItemStart;
   readonly series: readonly ComparedPoint[];
 };
 
