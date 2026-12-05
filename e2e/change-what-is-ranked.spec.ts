@@ -246,3 +246,64 @@ test('setting "Up to day" to 7 recomputes every Change from Day 0 to League day 
   await expect(await ranking.cell("Fallers", "item-0", "Change")).toHaveText("-50%");
   await expect(await ranking.cell("Fallers", "item-2", "Change")).toHaveText("-20%");
 });
+
+test('clicking another League\'s "Rank by" tab ranks the Risers and the Fallers by that League, and the chip columns show every other selected League', async ({
+  page,
+  seedLeague,
+}) => {
+  // Day 0s older than every League the other flows seed, so none of these takes over their fresh-visit default.
+  // The same four items in each League, ranked in a different order by each: A ranks item-0 over item-1 and item-2 over item-3,
+  // B the other way round in both tables, and C with Changes of its own.
+  const leagueA = await seedLeague(
+    leagueWithItems({
+      realm: "poe1",
+      standing: "current",
+      listed: 4,
+      synced: 4,
+      start: known("2094-09-01"),
+      histories: [daily([1, 1.2, 1.5, 2]), daily([1, 1.1, 1.3, 1.5]), daily([1, 0.9, 0.7, 0.5]), daily([1, 0.95, 0.9, 0.8])],
+    }),
+  );
+  const leagueB = await seedLeague(
+    leagueWithItems({
+      realm: "poe1",
+      standing: "current",
+      listed: 4,
+      synced: 4,
+      start: known("2094-06-01"),
+      histories: [daily([1, 1.1, 1.2, 1.25]), daily([1, 1.5, 2, 3]), daily([1, 0.95, 0.92, 0.9]), daily([1, 0.8, 0.5, 0.25])],
+    }),
+  );
+  const leagueC = await seedLeague(
+    leagueWithItems({
+      realm: "poe1",
+      standing: "current",
+      listed: 4,
+      synced: 4,
+      start: known("2094-03-01"),
+      histories: [daily([1, 2, 3, 4]), daily([1, 1.05, 1.08, 1.1]), daily([1, 0.8, 0.6, 0.4]), daily([1, 0.98, 0.96, 0.95])],
+    }),
+  );
+  const ranking = new RankingPage(page);
+
+  await ranking.goto({ leagues: [leagueA.name, leagueB.name, leagueC.name], rankBy: leagueA.name });
+
+  await expect(ranking.rowHeaders("Risers")).toHaveText([/item-0/, /item-1/]);
+  await expect(ranking.rowHeaders("Fallers")).toHaveText([/item-2/, /item-3/]);
+
+  await ranking.rankByTab(leagueB.name).click();
+
+  await expect(ranking.activeRankByTab()).toHaveAccessibleName(leagueB.name);
+  // Full lists of rows, in B's order rather than A's.
+  await expect(ranking.rowHeaders("Risers")).toHaveText([/item-1/, /item-0/]);
+  await expect(ranking.rowHeaders("Fallers")).toHaveText([/item-3/, /item-2/]);
+  await expect(await ranking.cell("Risers", "item-1", "Change")).toHaveText("+200%");
+  await expect(await ranking.cell("Risers", "item-0", "Change")).toHaveText("+25%");
+  await expect(await ranking.cell("Fallers", "item-3", "Change")).toHaveText("-75%");
+  await expect(await ranking.cell("Fallers", "item-2", "Change")).toHaveText("-10%");
+  for (const table of ["Risers", "Fallers"] as const) {
+    await expect(ranking.columnHeader(table, leagueA.name)).toBeVisible();
+    await expect(ranking.columnHeader(table, leagueC.name)).toBeVisible();
+    await expect(ranking.columnHeader(table, leagueB.name)).toHaveCount(0);
+  }
+});
