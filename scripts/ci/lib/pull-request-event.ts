@@ -86,9 +86,11 @@ export async function readPullRequestIdentity(
 }
 
 export type PullRequestOrigin =
-  { readonly kind: "repository" } | { readonly kind: "fork" };
+  | { readonly kind: "repository" }
+  | { readonly kind: "fork" }
+  | { readonly kind: "dependabot" };
 
-/** Tells whether the pull request's head lives in the base repository or in a fork, from the event payload at `GITHUB_EVENT_PATH`; throws an Error naming what is missing. */
+/** Tells whether the pull request's head lives in a fork, or in the base repository and was opened by Dependabot or by anyone else, from the event payload at `GITHUB_EVENT_PATH`; a fork is decided first, whoever opened it; throws an Error naming what is missing. */
 export async function readPullRequestOrigin(
   ctx: Pick<GateContext, "env">,
 ): Promise<PullRequestOrigin> {
@@ -115,9 +117,17 @@ export async function readPullRequestOrigin(
       `the event payload at ${path} has no pull_request.head.repo`,
     );
   }
-  return headRepo.full_name === baseName
-    ? { kind: "repository" }
-    : { kind: "fork" };
+  if (headRepo.full_name !== baseName) return { kind: "fork" };
+  const user = isRecord(pullRequest?.user) ? pullRequest.user : undefined;
+  const login = user?.login;
+  if (typeof login !== "string") {
+    throw new Error(
+      `the event payload at ${path} has no pull_request.user.login`,
+    );
+  }
+  return login === "dependabot[bot]"
+    ? { kind: "dependabot" }
+    : { kind: "repository" };
 }
 
 export type PullRequestCommits = {

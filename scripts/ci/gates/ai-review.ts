@@ -17,6 +17,7 @@ const SKIP_REASONS: {
   ]: string;
 } = {
   fork: "skipped for a fork pull request; push the branch to the repository to get it reviewed",
+  dependabot: "skipped for a Dependabot pull request",
 };
 
 export const gate: Gate<"ai-review"> = {

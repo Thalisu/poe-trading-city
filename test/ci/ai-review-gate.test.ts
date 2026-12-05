@@ -92,17 +92,18 @@ const commitOnTop = (
 };
 
 /**
- * Plants a pull request event payload into `o/trading-city`, opened by a non-Dependabot user, whose head lives in
- * `headRepo`: the same repository by default, another repository's `{ full_name }` for a fork, or `null` for a fork
- * deleted after the pull request was opened.
+ * Plants a pull request event payload into `o/trading-city`, opened by `login` (a non-Dependabot user by default),
+ * whose head lives in `headRepo`: the same repository by default, another repository's `{ full_name }` for a fork, or
+ * `null` for a fork deleted after the pull request was opened.
  */
 const pullRequestEvent = ({
   headRepo = { full_name: "o/trading-city" },
-}: { headRepo?: { full_name: string } | null } = {}) =>
+  login = "an-outside-contributor",
+}: { headRepo?: { full_name: string } | null; login?: string } = {}) =>
   plantEventPayload({
     pull_request: {
       number: 7,
-      user: { login: "an-outside-contributor" },
+      user: { login },
       base: {
         sha: "1111111111111111111111111111111111111111",
         repo: { full_name: "o/trading-city" },
@@ -189,6 +190,31 @@ test.each([
   },
   60_000,
 );
+
+test("pnpm gate ai-review ends green on a single SKIPPED line naming Dependabot, with no token and no reviewer asked, on a Dependabot pull request", async () => {
+  vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", undefined);
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  const claude = plantFakeClaude();
+  const tree = plantTree({ "README.md": "fixture\n" });
+
+  const { code, lines } = await runGateCli({
+    id: "ai-review",
+    tree,
+    env: {
+      PATH: claude.path,
+      GITHUB_EVENT_PATH: pullRequestEvent({ login: "dependabot[bot]" }),
+      RUNNER_TEMP: scratchDir("runner-temp-"),
+    },
+  });
+
+  expect({ code, lines, reviewerAsked: claude.wasStarted() }).toEqual({
+    code: 0,
+    lines: ["AI review gate SKIPPED: skipped for a Dependabot pull request"],
+    reviewerAsked: false,
+  });
+}, 60_000);
 
 test.each([
   { touched: "README.md", content: "fixture, edited\n" },
