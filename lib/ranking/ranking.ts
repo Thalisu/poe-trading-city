@@ -1,7 +1,7 @@
 import { BASE_CURRENCY_ITEMS, toBaseCurrency } from "@/lib/economy/conversion";
-import { type IsoDay, type LeagueDay, leagueDay, type Volume, volume } from "@/lib/economy/types";
-import type { Change, Rank, Reach, RankedRow, RankingAnswer, RankingQuery, SeriesPoint } from "@/lib/ranking/contract";
-import type { LeagueStore, PivotHistory } from "@/lib/store/league-store";
+import { type IsoDay, type ItemId, type LeagueDay, type LeagueName, leagueDay, type Volume, volume } from "@/lib/economy/types";
+import type { Change, Rank, RankChip, Reach, RankedRow, RankingAnswer, RankingQuery, SeriesPoint } from "@/lib/ranking/contract";
+import type { LeagueStore, PivotHistory, RankingInputs } from "@/lib/store/league-store";
 
 /** Ranks the type's items of the "Rank by" League by Change over the Window, with a rank chip per other selected League, reading the store only. */
 export async function readRanking(args: {
@@ -14,33 +14,63 @@ export async function readRanking(args: {
     case "none":
       return { kind: "nothing-selected" };
     case "some": {
-      const inputs = await reader.rankingInputs({
-        league: { realm: query.realm, name: leagues.rankBy },
-        type: query.type,
-        throughDay: query.upTo,
-        base: BASE_CURRENCY_ITEMS[query.base],
-      });
-      if (inputs.kind === "unstarted") {
+      const readLeague = (league: LeagueName) =>
+        reader.rankingInputs({
+          league: { realm: query.realm, name: league },
+          type: query.type,
+          throughDay: query.upTo,
+          base: BASE_CURRENCY_ITEMS[query.base],
+        });
+      const [inputs, ...otherInputs] = await Promise.all([leagues.rankBy, ...leagues.others].map(readLeague));
+      if (inputs === undefined || inputs.kind === "unstarted") {
         return { kind: "none-synced", league: leagues.rankBy, type: query.type };
       }
-      const converted = inputs.items
-        .map((item) => ({ ...item, points: toBaseCurrency({ item: item.points, base: inputs.base }) }))
-        .filter(({ points }) => points.length > 0);
-      if (converted.length === 0) {
+      const tables = rankLeague(inputs, query);
+      if (tables === null) {
         return { kind: "none-synced", league: leagues.rankBy, type: query.type };
       }
-      const rows = converted
-        .map((item) => unrankedRow(inputs.dayZero, item, query.volumeFloor))
-        .filter((row) => query.lowVolume === "shown" || row.mark.kind === "normal");
-      const byChange = rows.toSorted((a, b) => b.change - a.change);
+      const otherTables = otherInputs.map((other) => (other.kind === "unstarted" ? null : rankLeague(other, query)));
+      const withChips = (rows: readonly RankedRow[]): RankedRow[] =>
+        rows.map((row) => ({
+          ...row,
+          chips: leagues.others.map((league, index) => chipFor(league, otherTables[index] ?? null, row.item.itemId)),
+        }));
       return {
         kind: "ranked",
         leagues: [{ league: leagues.rankBy, reach: reachOf(leagueDayOf(inputs.dayZero, inputs.lastDay), query.upTo) }],
-        risers: ranked(byChange.filter((row) => row.change >= 0)),
-        fallers: ranked(byChange.filter((row) => row.change < 0).reverse()),
+        risers: withChips(tables.risers),
+        fallers: withChips(tables.fallers),
       };
     }
   }
+}
+
+type LeagueTables = { readonly risers: readonly RankedRow[]; readonly fallers: readonly RankedRow[] };
+
+/** Ranks one League's inputs into risers and fallers; null when no item has a point. */
+function rankLeague(inputs: Extract<RankingInputs, { kind: "read" }>, query: RankingQuery): LeagueTables | null {
+  const converted = inputs.items
+    .map((item) => ({ ...item, points: toBaseCurrency({ item: item.points, base: inputs.base }) }))
+    .filter(({ points }) => points.length > 0);
+  if (converted.length === 0) return null;
+  const rows = converted
+    .map((item) => unrankedRow(inputs.dayZero, item, query.volumeFloor))
+    .filter((row) => query.lowVolume === "shown" || row.mark.kind === "normal");
+  const byChange = rows.toSorted((a, b) => b.change - a.change);
+  return {
+    risers: ranked(byChange.filter((row) => row.change >= 0)),
+    fallers: ranked(byChange.filter((row) => row.change < 0).reverse()),
+  };
+}
+
+function chipFor(league: LeagueName, tables: LeagueTables | null, itemId: ItemId): RankChip {
+  if (tables !== null) {
+    for (const table of ["risers", "fallers"] as const) {
+      const found = tables[table].find((row) => row.item.itemId === itemId);
+      if (found !== undefined) return { kind: "ranked", league, rank: found.rank, table, mark: found.mark };
+    }
+  }
+  return { kind: "not-traded", league };
 }
 
 function reachOf(last: LeagueDay, of: LeagueDay): Reach {
