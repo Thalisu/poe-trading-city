@@ -89,3 +89,19 @@ test("a step that breaks", () => {
   },
   120_000,
 );
+
+test.each<{ runner: string; env: Record<string, string> }>([
+  { runner: "a maintainer's shell", env: {} },
+  { runner: "CI", env: { CI: "true" } },
+])(
+  "passes on the repository's own Playwright setup under a line saying there is no E2E flow to run, run from $runner",
+  async ({ env }) => {
+    const { code, lines } = await runGateCli({ id: "e2e", tree: atRepositoryRoot(""), env });
+
+    expect({ code, lastTwoLines: lines.slice(-2) }).toEqual({
+      code: 0,
+      lastTwoLines: ["no E2E flow to run", "E2E gate PASSED"],
+    });
+  },
+  120_000,
+);
