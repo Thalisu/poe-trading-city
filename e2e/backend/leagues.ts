@@ -1,7 +1,9 @@
+import { connectStore } from "@/lib/store/league-store";
 import {
   localDatabase as localDatabaseAt,
   localE2eDatabaseUrl,
 } from "@/test/helpers/local-database";
+import type { LeagueName } from "@/lib/economy/types";
 import type { HistoryDay, LeagueSeed } from "../data/league";
 
 const localDatabase = () => localDatabaseAt(localE2eDatabaseUrl);
