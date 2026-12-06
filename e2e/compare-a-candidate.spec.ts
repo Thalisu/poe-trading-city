@@ -53,24 +53,34 @@ test("clicking a row stacks the tables into a narrower column without volume or 
 
   await ranking.itemRow("Risers", "item-0").click();
 
-  const panel = ranking.overview("item-0");
+  const panel = ranking.overviewPanel.overview("item-0");
   await expect(
     panel.getByRole("heading", { level: 2, name: "item-0", exact: true }),
   ).toBeVisible();
   await expect(
     panel.getByText("Rose in 2 of 3 leagues", { exact: true }),
   ).toBeVisible();
-  await expect(ranking.chartScale("item-0", "Index")).toBeChecked();
-  await expect(ranking.chartScale("item-0", "Rate")).not.toBeChecked();
-  await expect(ranking.overviewCloseButton("item-0")).toBeVisible();
-  await expect(ranking.overviewChart("item-0")).toBeVisible();
-  await expect(ranking.chartLines("item-0")).toHaveCount(3);
-  await expect(ranking.coverageLanes("item-0")).toHaveCount(3);
-  await expect(ranking.factsLeagues("item-0")).toHaveCount(3);
+  await expect(
+    ranking.overviewPanel.chartScale("item-0", "Index"),
+  ).toBeChecked();
+  await expect(
+    ranking.overviewPanel.chartScale("item-0", "Rate"),
+  ).not.toBeChecked();
+  await expect(
+    ranking.overviewPanel.overviewCloseButton("item-0"),
+  ).toBeVisible();
+  await expect(ranking.overviewPanel.overviewChart("item-0")).toBeVisible();
+  await expect(ranking.overviewPanel.chartLines("item-0")).toHaveCount(3);
+  await expect(ranking.overviewPanel.coverageLanes("item-0")).toHaveCount(3);
+  await expect(ranking.overviewPanel.factsLeagues("item-0")).toHaveCount(3);
   for (const league of leagues) {
-    await expect(ranking.coverageLane("item-0", league)).toBeVisible();
     await expect(
-      ranking.factsLeagues("item-0").getByText(league, { exact: true }),
+      ranking.overviewPanel.coverageLane("item-0", league),
+    ).toBeVisible();
+    await expect(
+      ranking.overviewPanel
+        .factsLeagues("item-0")
+        .getByText(league, { exact: true }),
     ).toBeVisible();
   }
 
@@ -148,7 +158,7 @@ test("the down and up keys walk the selection and the overview through the visib
 
   await ranking.itemRow("Risers", "item-0").click();
   await expect(
-    ranking
+    ranking.overviewPanel
       .overview("item-0")
       .getByRole("heading", { level: 2, name: "item-0", exact: true }),
   ).toBeVisible();
@@ -179,7 +189,7 @@ test("the down and up keys walk the selection and the overview through the visib
       `${key} leaves one row selected`,
     ).toHaveCount(1);
     await expect(
-      ranking
+      ranking.overviewPanel
         .overview(item)
         .getByRole("heading", { level: 2, name: item, exact: true }),
       `the overview follows ${key} to ${item}`,
@@ -221,35 +231,35 @@ test("pressing Rate turns the overview's lines from the Index into each League's
 
   await ranking.goto({ leagues: [cheap.name, dear.name], rankBy: cheap.name });
   await ranking.itemRow("Risers", "item-0").click();
-  await expect(ranking.coverageLaneValue("item-0", cheap.name)).toHaveText(
-    "200",
-  );
-  await expect(ranking.coverageLaneValue("item-0", dear.name)).toHaveText(
-    "200",
-  );
-
-  await ranking.chartScale("item-0", "Rate").click();
-
-  await expect(ranking.chartScale("item-0", "Rate")).toBeChecked();
   await expect(
-    ranking
+    ranking.overviewPanel.coverageLaneValue("item-0", cheap.name),
+  ).toHaveText("200");
+  await expect(
+    ranking.overviewPanel.coverageLaneValue("item-0", dear.name),
+  ).toHaveText("200");
+
+  await ranking.overviewPanel.chartScale("item-0", "Rate").click();
+
+  await expect(
+    ranking.overviewPanel.chartScale("item-0", "Rate"),
+  ).toBeChecked();
+  await expect(
+    ranking.overviewPanel
       .overviewChart("item-0")
       .getByText("Rate in Divine", { exact: true }),
   ).toBeVisible();
-  await expect(ranking.coverageLaneValue("item-0", cheap.name)).toHaveText(
-    "20",
-  );
-  await expect(ranking.coverageLaneValue("item-0", cheap.name)).toHaveAttribute(
-    "title",
-    "20 Divine on day 3",
-  );
-  await expect(ranking.coverageLaneValue("item-0", dear.name)).toHaveText(
-    "2,000",
-  );
-  await expect(ranking.coverageLaneValue("item-0", dear.name)).toHaveAttribute(
-    "title",
-    "2,000 Divine on day 3",
-  );
+  await expect(
+    ranking.overviewPanel.coverageLaneValue("item-0", cheap.name),
+  ).toHaveText("20");
+  await expect(
+    ranking.overviewPanel.coverageLaneValue("item-0", cheap.name),
+  ).toHaveAttribute("title", "20 Divine on day 3");
+  await expect(
+    ranking.overviewPanel.coverageLaneValue("item-0", dear.name),
+  ).toHaveText("2,000");
+  await expect(
+    ranking.overviewPanel.coverageLaneValue("item-0", dear.name),
+  ).toHaveAttribute("title", "2,000 Divine on day 3");
 });
 
 test('the overview stays on the item through an "Up to day" and a "Rank by" change while it is a row, and a Type switch that drops it closes the overview and gives the tables their full width back', async ({
@@ -358,16 +368,16 @@ test('Esc or "×" closes the overview, gives the tables their full width back wi
 
   await ranking.goto({ leagues: [league.name], rankBy: league.name });
   await ranking.itemRow("Risers", "item-0").click();
-  await expect(ranking.overview("item-0")).toBeVisible();
+  await expect(ranking.overviewPanel.overview("item-0")).toBeVisible();
   await page.keyboard.press("ArrowDown");
-  await expect(ranking.overview("item-1")).toBeVisible();
+  await expect(ranking.overviewPanel.overview("item-1")).toBeVisible();
 
   await page.keyboard.press("Escape");
 
   await closedOn("Fallers", "item-1", "Esc");
 
   await ranking.itemRow("Risers", "item-0").click();
-  await ranking.overviewCloseButton("item-0").click();
+  await ranking.overviewPanel.overviewCloseButton("item-0").click();
 
   await closedOn("Risers", "item-0", 'the "×"');
 });
@@ -432,45 +442,45 @@ test('a late item\'s lane reads "no data" before its first point, a short League
   });
   await ranking.itemRow("Risers", "item-0").click();
 
-  await expect(ranking.coverageLanes("item-0")).toHaveCount(4);
-  await expect(ranking.coverageLane("item-0", late.name)).toContainText(
-    "no data",
-  );
-  await expect(ranking.coverageLane("item-0", short.name)).toContainText(
-    "day 2 of 3",
-  );
-  await expect(ranking.coverageLane("item-0", notTraded.name)).toContainText(
-    "Not traded",
-  );
-  await expect(ranking.coverageLane("item-0", rankBy.name)).not.toContainText(
-    /no data|day \d+ of \d+|Not traded/,
-  );
-  await expect(ranking.chartLines("item-0")).toHaveCount(3);
+  await expect(ranking.overviewPanel.coverageLanes("item-0")).toHaveCount(4);
   await expect(
-    await ranking.chartLine("item-0", notTraded.name),
+    ranking.overviewPanel.coverageLane("item-0", late.name),
+  ).toContainText("no data");
+  await expect(
+    ranking.overviewPanel.coverageLane("item-0", short.name),
+  ).toContainText("day 2 of 3");
+  await expect(
+    ranking.overviewPanel.coverageLane("item-0", notTraded.name),
+  ).toContainText("Not traded");
+  await expect(
+    ranking.overviewPanel.coverageLane("item-0", rankBy.name),
+  ).not.toContainText(/no data|day \d+ of \d+|Not traded/);
+  await expect(ranking.overviewPanel.chartLines("item-0")).toHaveCount(3);
+  await expect(
+    await ranking.overviewPanel.chartLine("item-0", notTraded.name),
     "no line where item-0 is not traded",
   ).toHaveCount(0);
 
-  const full = await ranking.chartLineSpan("item-0", rankBy.name);
+  const full = await ranking.overviewPanel.chartLineSpan("item-0", rankBy.name);
   expect(full.from, `the line of ${rankBy.name} starts on Day 0`).toBeCloseTo(
     0,
     1,
   );
   expect(full.to, `the line of ${rankBy.name} runs to day 3`).toBeCloseTo(1, 1);
   expect(
-    (await ranking.chartLineSpan("item-0", late.name)).from,
+    (await ranking.overviewPanel.chartLineSpan("item-0", late.name)).from,
     "the late line starts at its first point, day 2",
   ).toBeCloseTo(2 / 3, 1);
   expect(
-    (await ranking.coverageLaneSpan("item-0", late.name)).from,
+    (await ranking.overviewPanel.coverageLaneSpan("item-0", late.name)).from,
     "the late lane is drawn from day 2, after its no data",
   ).toBeCloseTo(2 / 3, 1);
   expect(
-    (await ranking.coverageLaneSpan("item-0", short.name)).to,
+    (await ranking.overviewPanel.coverageLaneSpan("item-0", short.name)).to,
     "the short lane ends at its last day, day 2",
   ).toBeCloseTo(2 / 3, 1);
   expect(
-    (await ranking.chartLineSpan("item-0", short.name)).to,
+    (await ranking.overviewPanel.chartLineSpan("item-0", short.name)).to,
     "the short line ends at its last day, day 2",
   ).toBeCloseTo(2 / 3, 1);
 });
@@ -495,14 +505,14 @@ test('with one League selected, the verdict reads "Only {league} selected" inste
   await ranking.goto({ leagues: [only.name], rankBy: only.name });
   await ranking.itemRow("Risers", "item-0").click();
 
-  const panel = ranking.overview("item-0");
+  const panel = ranking.overviewPanel.overview("item-0");
   await expect(
     panel.getByText(`Only ${only.name} selected`, { exact: true }),
   ).toBeVisible();
   await expect(
     panel.getByText(/\b(Rose|Fell) in \d+ of \d+ leagues\b/),
   ).toHaveCount(0);
-  await expect(ranking.chartLines("item-0")).toHaveCount(1);
+  await expect(ranking.overviewPanel.chartLines("item-0")).toHaveCount(1);
 });
 
 test('a faller\'s verdict reads "Fell in {k} of {n} leagues", and the facts table holds one row per selected League with its Day 0, first data day, first rate, rate on day N, Change, rank and volume', async ({
@@ -556,11 +566,11 @@ test('a faller\'s verdict reads "Fell in {k} of {n} leagues", and the facts tabl
   await ranking.itemRow("Fallers", "item-1").click();
 
   await expect(
-    ranking
+    ranking.overviewPanel
       .overview("item-1")
       .getByText("Fell in 2 of 3 leagues", { exact: true }),
   ).toBeVisible();
-  await expect(ranking.factsColumns("item-1")).toHaveText([
+  await expect(ranking.overviewPanel.factsColumns("item-1")).toHaveText([
     "League",
     "Day 0",
     "First data day",
@@ -570,14 +580,14 @@ test('a faller\'s verdict reads "Fell in {k} of {n} leagues", and the facts tabl
     "Rank",
     "Volume",
   ]);
-  await expect(ranking.factsLeagues("item-1")).toHaveCount(3);
+  await expect(ranking.overviewPanel.factsLeagues("item-1")).toHaveCount(3);
   await expect(
-    ranking.factsRow("item-1", rankBy.name).getByRole("cell"),
+    ranking.overviewPanel.factsRow("item-1", rankBy.name).getByRole("cell"),
   ).toHaveText(["Sep 1, 2089", "day 0", "4", "2", "-50%", "▼1", "1.5K"]);
   await expect(
-    ranking.factsRow("item-1", alsoFell.name).getByRole("cell"),
+    ranking.overviewPanel.factsRow("item-1", alsoFell.name).getByRole("cell"),
   ).toHaveText(["Jun 1, 2089", "day 0", "10", "7.5", "-25%", "▼2", "250"]);
   await expect(
-    ranking.factsRow("item-1", rose.name).getByRole("cell"),
+    ranking.overviewPanel.factsRow("item-1", rose.name).getByRole("cell"),
   ).toHaveText(["Mar 1, 2089", "day 0", "0.5", "0.8", "+60%", "▲2", "100"]);
 });

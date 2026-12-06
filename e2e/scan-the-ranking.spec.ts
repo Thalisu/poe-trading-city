@@ -187,7 +187,7 @@ test("each row shows the item's icon, name, Change, volume, a sparkline over the
   await ranking.itemRow("Risers", "item-0").click();
 
   const overviewArtwork = ranking.itemArtwork(
-    ranking.overview("item-0"),
+    ranking.overviewPanel.overview("item-0"),
     "item-0",
   );
   await expect(overviewArtwork).toHaveJSProperty(
