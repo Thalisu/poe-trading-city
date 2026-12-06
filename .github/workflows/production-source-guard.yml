@@ -1,0 +1,59 @@
+# On pull_request a fork's own workflow and gate code run, so a check computed
+# there can be made to pass. This workflow runs on pull_request_target instead:
+# its file and checkout come from development, the default branch, whatever the
+# pull request changes. The verdict is a commit status, not a check run, since a
+# fork's read-only token cannot post one, and a required name matched by both a
+# check and a status needs both to pass (ADR 0008).
+name: production-source-guard
+
+on:
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
+    branches: [production]
+    types: [opened, edited, synchronize, reopened]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  judge-source:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm gate production-source-guard
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  report-source:
+    needs: judge-source
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: write
+    steps:
+      - name: report the verdict as the production-source-guard status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          VERDICT: ${{ needs.judge-source.result == 'success' && 'success' || 'failure' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: >-
+          gh api --method POST "repos/$REPOSITORY/statuses/$HEAD_SHA"
+          -f state="$VERDICT"
+          -f context=production-source-guard
+          -f description="head branch must be development of this repository"
+          -f target_url="$RUN_URL"

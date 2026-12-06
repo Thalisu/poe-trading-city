@@ -8,7 +8,7 @@ import {
   atRepositoryRoot,
   readJsonAtRoot,
 } from "@/test/helpers/repository-root";
-import { readWorkflow } from "@/test/helpers/workflows";
+import { listWorkflowFiles, readWorkflow } from "@/test/helpers/workflows";
 
 const readRuleset = (fileName: string) =>
   parseVersionedRuleset({
@@ -106,8 +106,20 @@ test("the production ruleset blocks deletion and force pushes, requires a merge-
   ]);
 });
 
-test("every required status check of every versioned ruleset is reported by a job of the CI workflow", () => {
-  const jobs = Object.keys(readWorkflow("ci.yml").jobs ?? {});
+test("every required status check of every versioned ruleset is reported by a job of the CI workflow or by a commit status a workflow posts", () => {
+  const statusContexts = listWorkflowFiles().flatMap((fileName) =>
+    Object.values(readWorkflow(fileName).jobs ?? {}).flatMap((job) =>
+      (job.steps ?? []).flatMap((step) => {
+        const run = step.run ?? "";
+        const context = /\/statuses\/[\s\S]*\bcontext=([\w-]+)/.exec(run);
+        return context ? [context[1]] : [];
+      }),
+    ),
+  );
+  const jobs = [
+    ...Object.keys(readWorkflow("ci.yml").jobs ?? {}),
+    ...statusContexts,
+  ];
   const files = listRulesetFiles();
   expect(files.length).toBeGreaterThan(0);
 
