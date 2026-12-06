@@ -305,15 +305,15 @@ test('the overview stays on the item through an "Up to day" and a "Rank by" chan
     rankBy: rankBy.name,
   });
   await ranking.itemRow("Risers", "item-0").click();
-  await panelOn("item-0", "the click");
+  await ranking.expectOverviewOn("Risers", "item-0", "the click");
 
   await ranking.upToDay.fill("2");
   await expect(page).toHaveURL(/[?&]upTo=2(&|$)/);
-  await panelOn("item-0", '"Up to day" 2');
+  await ranking.expectOverviewOn("Risers", "item-0", '"Up to day" 2');
 
   await ranking.rankByTab(other.name).click();
   await expect(ranking.activeRankByTab()).toHaveAccessibleName(other.name);
-  await panelOn("item-0", `"Rank by" ${other.name}`);
+  await ranking.expectOverviewOn("Risers", "item-0", `"Rank by" ${other.name}`);
 
   await ranking.typeSelect.selectOption({ label: "Essence" });
 
@@ -430,7 +430,7 @@ test('a late item\'s lane reads "no data" before its first point, a short League
       listed: 2,
       synced: 2,
       start: known("2090-01-15"),
-      histories: [daily([1, 1.2, 1.5]), daily([1, 0.9, 0.7])],
+      histories: oneRiserOneFallerToDayTwo,
     }),
   );
   const notTraded = await seedLeague(

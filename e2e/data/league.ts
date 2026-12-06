@@ -38,6 +38,18 @@ export const oneRiserOneFaller = [
   daily([1, 0.9, 0.7, 0.5]),
 ];
 
+/** `oneRiserOneFaller` cut at day 2: the first item gains +50% over days 0..2 and the second loses -30%. */
+export const oneRiserOneFallerToDayTwo = [daily([1, 1.2, 1.5]), daily([1, 0.9, 0.7])];
+
+/**
+ * Day-3 points for `oneRiserOneFallerToDayTwo`, keyed by the default item ids, that flip both items once stored:
+ * item-0 then falls -50% over days 0..3 and item-1 rises +100%.
+ */
+export const flipOnDayThree: Readonly<Record<string, readonly HistoryDay[]>> = {
+  "item-0": [{ day: 3, rate: 0.5, volume: 100 }],
+  "item-1": [{ day: 3, rate: 2, volume: 100 }],
+};
+
 export type ItemSeed = {
   readonly itemId: string;
   readonly type: EconomyType;

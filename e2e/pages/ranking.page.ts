@@ -162,6 +162,17 @@ export class RankingPage {
     });
   }
 
+  /**
+   * Asserts the one overview open is on `item`, and `item`'s row in the table titled `title` is the one row selected;
+   * `after` names the step that led here, for the failure message.
+   */
+  async expectOverviewOn(title: RankingTableTitle, item: string, after: string): Promise<void> {
+    await expect(this.overview(item).getByRole("heading", { level: 2, name: item, exact: true }), `the overview stays on ${item} after ${after}`).toBeVisible();
+    await expect(this.page.getByRole("complementary"), `one overview after ${after}`).toHaveCount(1);
+    await expect(this.row(title, item), `${item} stays selected after ${after}`).toHaveAttribute("aria-selected", "true");
+    await expect(this.selectedRows, `one row selected after ${after}`).toHaveCount(1);
+  }
+
   /** The overlay chart of `item`'s overview. */
   overviewChart(item: string): Locator {
     return this.overview(item).getByRole("figure");

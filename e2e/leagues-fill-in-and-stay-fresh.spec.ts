@@ -1,5 +1,5 @@
 import { markItemSynced, realmLeagueNames, storeHistory, withRealmEmptied } from "./backend/leagues";
-import { daily, known, leagueWithItems, oneRiserOneFaller } from "./data/league";
+import { flipOnDayThree, known, leagueWithItems, oneRiserOneFaller, oneRiserOneFallerToDayTwo } from "./data/league";
 import { expect, test } from "./fixtures/league-store";
 import { RankingPage } from "./pages/ranking.page";
 
@@ -74,7 +74,7 @@ test("newer data stored while the ranking is open brings a notice above the tabl
         listed: 2,
         synced: 2,
         start: known("2100-03-01"),
-        histories: [daily([1, 1.2, 1.5]), daily([1, 0.9, 0.7])],
+        histories: oneRiserOneFallerToDayTwo,
         dataChangedAt: new Date(Date.now() - 3_600_000),
       }),
     );
@@ -88,11 +88,7 @@ test("newer data stored while the ranking is open brings a notice above the tabl
     await expect(await ranking.cell("Fallers", "item-1", "Change")).toHaveText("-30%");
     await expect(ranking.newDataNotice).toHaveCount(0);
 
-    await storeHistory({
-      seed: live,
-      histories: { "item-0": [{ day: 3, rate: 0.5, volume: 100 }], "item-1": [{ day: 3, rate: 2, volume: 100 }] },
-      at: new Date(),
-    });
+    await storeHistory({ seed: live, histories: flipOnDayThree, at: new Date() });
 
     // The page polls the sync status every 10 seconds, so the notice lands within one poll and a margin.
     await expect(ranking.showNewDataButton).toBeVisible({ timeout: 20_000 });
@@ -103,5 +99,45 @@ test("newer data stored while the ranking is open brings a notice above the tabl
     await expect(ranking.rowHeaders("Fallers")).toHaveText([/item-1/]);
     await expect(await ranking.cell("Risers", "item-0", "Change")).toHaveText("+50%");
     await expect(await ranking.cell("Fallers", "item-1", "Change")).toHaveText("-30%");
+  });
+});
+
+test("pressing \"Show new data\" re-ranks the tables with the newer data, keeps the opened item's row selected and its overview open where it moved, and removes the notice", async ({
+  page,
+  seedLeague,
+}) => {
+  const ranking = new RankingPage(page);
+
+  // The ranking flows seed poe1 with newer current Leagues, so it is emptied and held for this flow's League to be the default "Rank by".
+  await withRealmEmptied("poe1", async () => {
+    // History through day 2 only, so the Window ends on day 2 until the day-3 points stored below, which flip both items.
+    const live = await seedLeague(
+      leagueWithItems({
+        realm: "poe1",
+        standing: "current",
+        listed: 2,
+        synced: 2,
+        start: known("2100-03-01"),
+        histories: oneRiserOneFallerToDayTwo,
+        dataChangedAt: new Date(Date.now() - 3_600_000),
+      }),
+    );
+    expect(await realmLeagueNames("poe1"), "another League sits in the Realm beside the live one").toEqual([live.name]);
+
+    await ranking.goto();
+    await ranking.itemRow("Risers", "item-0").click();
+    await ranking.expectOverviewOn("Risers", "item-0", "the click");
+
+    await storeHistory({ seed: live, histories: flipOnDayThree, at: new Date() });
+
+    // The page polls the sync status every 10 seconds, so the notice lands within one poll and a margin.
+    await ranking.showNewDataButton.click({ timeout: 20_000 });
+
+    await expect(ranking.rowHeaders("Risers")).toHaveText([/item-1/]);
+    await expect(ranking.rowHeaders("Fallers")).toHaveText([/item-0/]);
+    await expect(await ranking.cell("Risers", "item-1", "Change")).toHaveText("+100%");
+    await expect(await ranking.cell("Fallers", "item-0", "Change")).toHaveText("-50%");
+    await ranking.expectOverviewOn("Fallers", "item-0", 'pressing "Show new data"');
+    await expect(ranking.newDataNotice).toHaveCount(0);
   });
 });
