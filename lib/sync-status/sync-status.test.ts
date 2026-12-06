@@ -22,8 +22,8 @@ import {
 import { fakeClock } from "@/test/mocks/clock";
 import {
   cutCoreSecondaryDetails,
+  cutDetailsRequest,
   fakePoeNinjaFetch,
-  type Interruption,
 } from "@/test/mocks/poe-ninja";
 import {
   closeLocalDatabase,
@@ -82,15 +82,11 @@ test("a poll answers each league's synced items out of the items found: a league
   };
   const cutType = types[2];
   const cutDetailsId = mirageEconomy[cutType].overview.items[1].detailsId;
-  const cut: Interruption = {
-    matches: (url) =>
-      url.pathname.endsWith("/details") &&
-      url.searchParams.get("league") === "Mirage" &&
-      url.searchParams.get("type") === cutType &&
-      url.searchParams.get("id") === cutDetailsId,
-    status: 404,
-    times: 1,
-  };
+  const cut = cutDetailsRequest({
+    league: "Mirage",
+    type: cutType,
+    detailsId: cutDetailsId,
+  });
 
   const clock = fakeClock();
   const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });

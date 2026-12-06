@@ -35,6 +35,27 @@ export type Interruption = {
   times: number;
 };
 
+/** Cuts `league`'s sync run once with a 404 on the details request of `detailsId` in `type`. */
+export function cutDetailsRequest({
+  league,
+  type,
+  detailsId,
+}: {
+  league: string;
+  type: string;
+  detailsId: string;
+}): Interruption {
+  return {
+    matches: (url) =>
+      url.pathname.endsWith("/details") &&
+      url.searchParams.get("league") === league &&
+      url.searchParams.get("type") === type &&
+      url.searchParams.get("id") === detailsId,
+    status: 404,
+    times: 1,
+  };
+}
+
 /**
  * Cuts `league`'s sync run once on the details request of its Core pair's secondary item (Currency),
  * so the run stops before that league gets a Day 0 and leaves it awaiting one.
@@ -53,15 +74,11 @@ export function cutCoreSecondaryDetails({
   )?.detailsId;
   if (coreSecondaryDetailsId === undefined)
     throw new Error(`${league}'s Currency core has no secondary item to cut`);
-  return {
-    matches: (url) =>
-      url.pathname.endsWith("/details") &&
-      url.searchParams.get("league") === league &&
-      url.searchParams.get("type") === "Currency" &&
-      url.searchParams.get("id") === coreSecondaryDetailsId,
-    status: 404,
-    times: 1,
-  };
+  return cutDetailsRequest({
+    league,
+    type: "Currency",
+    detailsId: coreSecondaryDetailsId,
+  });
 }
 
 /** The `ETag` the fake answers `url` with when `etags` is on: deterministic, distinct per URL. */

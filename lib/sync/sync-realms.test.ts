@@ -16,6 +16,7 @@ import {
 import { fakeClock } from "@/test/mocks/clock";
 import {
   cutCoreSecondaryDetails,
+  cutDetailsRequest,
   etagFor,
   fakePoeNinjaFetch,
   type Interruption,
@@ -766,14 +767,11 @@ test("a run cut short is resumed by the next run, which requests none of the ite
   };
   const cutType = types[2];
   const cutDetailsId = economy[cutType].overview.items[1].detailsId;
-  const cut: Interruption = {
-    matches: (url) =>
-      url.pathname.endsWith("/details") &&
-      url.searchParams.get("type") === cutType &&
-      url.searchParams.get("id") === cutDetailsId,
-    status: 404,
-    times: 1,
-  };
+  const cut = cutDetailsRequest({
+    league: "Covens",
+    type: cutType,
+    detailsId: cutDetailsId,
+  });
   const itemOf = (url: string) => detailsItemId(economy, url);
   const itemIdsWithHistory = async () =>
     new Set(
@@ -855,14 +853,11 @@ test("answers per league how many listed items have their history stored out of 
   };
   const cutType = types[2];
   const cutDetailsId = economy[cutType].overview.items[1].detailsId;
-  const cut: Interruption = {
-    matches: (url) =>
-      url.pathname.endsWith("/details") &&
-      url.searchParams.get("type") === cutType &&
-      url.searchParams.get("id") === cutDetailsId,
-    status: 404,
-    times: 1,
-  };
+  const cut = cutDetailsRequest({
+    league: "Covens",
+    type: cutType,
+    detailsId: cutDetailsId,
+  });
   const listedIn = (requests: readonly { url: string }[]) =>
     new Set(
       requests
