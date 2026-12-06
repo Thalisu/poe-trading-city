@@ -1,7 +1,7 @@
 // @vitest-environment node
 import net from "node:net";
 import { afterAll, beforeEach, expect, test } from "vitest";
-import { REALM_TYPES } from "@/lib/economy/realms";
+import { type EconomyType, REALM_TYPES } from "@/lib/economy/realms";
 import { leagueDay } from "@/lib/economy/types";
 import { connectStore } from "@/lib/store/league-store";
 import { syncRealms } from "@/lib/sync/sync-realms";
@@ -195,8 +195,17 @@ test("rankingInputs gives each synced item the image path poe.ninja's overview l
   }
 });
 
-test("rankingInputs answers within one second for a League of 300 items with 100 days of history each", async () => {
-  const [type] = REALM_TYPES.poe1;
+/**
+ * Seeds League Covens (Core pair divine/chaos, Day 0 2026-01-01) with the synced items 'divine' and 'item-1'..'item-300'
+ * plus `alsoPricedInDivine`, all of `type`; every item but 'divine' gets 100 days of history in pair 'divine'.
+ */
+async function seedCovensOf300Items({
+  type,
+  alsoPricedInDivine,
+}: {
+  type: EconomyType;
+  alsoPricedInDivine: string[];
+}): Promise<void> {
   const sql = localDatabase();
   await sql`
     insert into leagues (realm, name, standing, core_primary, core_secondary, day_zero)
@@ -209,13 +218,24 @@ test("rankingInputs answers within one second for a League of 300 items with 100
       select 'divine' as item_id
       union all
       select 'item-' || n from generate_series(1, 300) as n
+      union all
+      select unnest(${alsoPricedInDivine}::text[])
     ) as seeded
   `;
   await sql`
     insert into item_history (realm, league, item_id, pair, day, rate, volume)
-    select 'poe1', 'Covens', 'item-' || n, 'divine', date '2026-01-01' + d, 1 + n + d, 10
-    from generate_series(1, 300) as n, generate_series(0, 99) as d
+    select 'poe1', 'Covens', item_id, 'divine', date '2026-01-01' + d, 1 + n + d, 10
+    from (
+      select 'item-' || n as item_id, n from generate_series(1, 300) as n
+      union all
+      select item_id, 0 from unnest(${alsoPricedInDivine}::text[]) as item_id
+    ) as priced, generate_series(0, 99) as d
   `;
+}
+
+test("rankingInputs answers within one second for a League of 300 items with 100 days of history each", async () => {
+  const [type] = REALM_TYPES.poe1;
+  await seedCovensOf300Items({ type, alsoPricedInDivine: [] });
   const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
 
   try {
@@ -236,6 +256,38 @@ test("rankingInputs answers within one second for a League of 300 items with 100
 
     expect(inputs.kind).toBe("read");
     expect(inputs.kind === "read" ? inputs.items.length : 0).toBe(300);
+    expect(elapsed).toBeLessThan(1000);
+  } finally {
+    await store.close();
+  }
+}, 60000);
+
+test("rankingInputs answers within one second for a League of 300 items with 100 days of history each when the Base is not the Pivot and has its own 100 days against it", async () => {
+  const [type] = REALM_TYPES.poe1;
+  await seedCovensOf300Items({ type, alsoPricedInDivine: ["chaos"] });
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+
+  try {
+    const [covens] = await store.leagueStates({ realm: "poe1" });
+    if (covens?.start.kind !== "known")
+      throw new Error(
+        "expected the seeded League to have its Core pair and Day 0",
+      );
+
+    const startedAt = performance.now();
+    const inputs = await store.rankingInputs({
+      league: covens.league,
+      type,
+      throughDay: leagueDay(99),
+      base: covens.start.corePair.secondary,
+    });
+    const elapsed = performance.now() - startedAt;
+
+    expect(inputs.kind).toBe("read");
+    expect(inputs.kind === "read" ? inputs.items.length : 0).toBe(301);
+    const base = inputs.kind === "read" ? inputs.base : null;
+    expect(base?.kind).toBe("rates");
+    expect(base?.kind === "rates" ? base.points : []).toHaveLength(100);
     expect(elapsed).toBeLessThan(1000);
   } finally {
     await store.close();
