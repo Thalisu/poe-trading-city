@@ -1,7 +1,16 @@
 // @vitest-environment node
-import { mkdirSync, symlinkSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  globSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 
 import { plantTree, runGateCli } from "@/test/helpers/gate-cli";
 import { atRepositoryRoot } from "@/test/helpers/repository-root";
@@ -84,22 +93,49 @@ test("a step that breaks", () => {
   });
 }, 120_000);
 
+const listRepositoryFlows = (env: Record<string, string>) => {
+  const dir = mkdtempSync(join(tmpdir(), "e2e-list-"));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  const reportFile = join(dir, "report.json");
+  const inherited = { ...process.env };
+  delete inherited.CI;
+  execFileSync(
+    atRepositoryRoot("node_modules/.bin/playwright"),
+    ["test", "--pass-with-no-tests", "--reporter=json", "--list"],
+    {
+      cwd: atRepositoryRoot(""),
+      env: { ...inherited, ...env, PLAYWRIGHT_JSON_OUTPUT_FILE: reportFile },
+      stdio: "ignore",
+    },
+  );
+  return JSON.parse(readFileSync(reportFile, "utf8")) as {
+    errors: unknown[];
+    suites: { file: string; specs: unknown[] }[];
+  };
+};
+
+// The full run of the repository's flows is the CI `e2e` job's `pnpm gate e2e`, which has the browser, database and
+// server they need; `--list` loads the same config and flows the gate runs without launching any of them.
 test.each<{ runner: string; env: Record<string, string> }>([
   { runner: "a maintainer's shell", env: {} },
   { runner: "CI", env: { CI: "true" } },
 ])(
-  "passes on the repository's own Playwright setup and flows, run from $runner",
-  async ({ env }) => {
-    const { code, lines } = await runGateCli({
-      id: "e2e",
-      tree: atRepositoryRoot(""),
-      env,
-    });
+  "loads every E2E flow of the repository's own Playwright setup the gate runs, with no load error, from $runner",
+  ({ env }) => {
+    const flowFiles = globSync("**/*.spec.ts", {
+      cwd: atRepositoryRoot("e2e"),
+    }).sort();
 
-    expect({ code, lastLine: lines.at(-1) }).toEqual({
-      code: 0,
-      lastLine: "E2E gate PASSED",
-    });
+    const report = listRepositoryFlows(env);
+
+    expect({
+      errors: report.errors,
+      loaded: report.suites
+        .filter((suite) => suite.specs.length > 0)
+        .map((suite) => suite.file)
+        .sort(),
+    }).toEqual({ errors: [], loaded: flowFiles });
+    expect(flowFiles).not.toEqual([]);
   },
   120_000,
 );
