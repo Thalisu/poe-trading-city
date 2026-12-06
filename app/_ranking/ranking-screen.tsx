@@ -52,6 +52,10 @@ export async function RankingScreen(props: {
         <div className="empty">
           <p className="empty-title">No leagues synced yet. The first sync starts within 30 minutes.</p>
         </div>
+      ) : rankByStatus?.history.kind === "waiting-for-day-zero" ? (
+        <div className="empty" id="ranking-tables" role="tabpanel" aria-labelledby="rank-by-active">
+          <p className="empty-title">{`Waiting for ${rankByStatus.league}'s first day of history.`}</p>
+        </div>
       ) : answer.kind === "ranked" && query.leagues.kind === "some" ? (
         <>
           {rankByStatus?.items.kind === "filling" ? (
