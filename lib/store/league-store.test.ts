@@ -2,6 +2,7 @@
 import net from "node:net";
 import { afterAll, beforeEach, expect, test } from "vitest";
 import { REALM_TYPES } from "@/lib/economy/realms";
+import { leagueDay } from "@/lib/economy/types";
 import { connectStore } from "@/lib/store/league-store";
 import { syncRealms } from "@/lib/sync/sync-realms";
 import {
@@ -14,6 +15,7 @@ import { fakePoeNinjaFetch } from "@/test/mocks/poe-ninja";
 import {
   closeLocalDatabase,
   emptyLeagueTables,
+  localDatabase,
   localSupabaseDatabaseUrl,
 } from "@/test/helpers/local-database";
 
@@ -135,3 +137,50 @@ test("the store runs every query as an unnamed statement, so a transaction-mode 
   expect(relay.parsedStatementNames.length).toBeGreaterThan(0);
   expect(relay.parsedStatementNames.filter((name) => name !== "")).toEqual([]);
 });
+
+test("rankingInputs answers within one second for a League of 300 items with 100 days of history each", async () => {
+  const [type] = REALM_TYPES.poe1;
+  const sql = localDatabase();
+  await sql`
+    insert into leagues (realm, name, standing, core_primary, core_secondary, day_zero)
+    values ('poe1', 'Covens', 'current', 'divine', 'chaos', '2026-01-01')
+  `;
+  await sql`
+    insert into items (realm, league, item_id, details_id, type, name, history_synced_at)
+    select 'poe1', 'Covens', item_id, item_id, ${type}, item_id, now()
+    from (
+      select 'divine' as item_id
+      union all
+      select 'item-' || n from generate_series(1, 300) as n
+    ) as seeded
+  `;
+  await sql`
+    insert into item_history (realm, league, item_id, pair, day, rate, volume)
+    select 'poe1', 'Covens', 'item-' || n, 'divine', date '2026-01-01' + d, 1 + n + d, 10
+    from generate_series(1, 300) as n, generate_series(0, 99) as d
+  `;
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+
+  try {
+    const [covens] = await store.leagueStates({ realm: "poe1" });
+    if (covens?.start.kind !== "known")
+      throw new Error(
+        "expected the seeded League to have its Core pair and Day 0",
+      );
+
+    const startedAt = performance.now();
+    const inputs = await store.rankingInputs({
+      league: covens.league,
+      type,
+      throughDay: leagueDay(99),
+      base: covens.start.corePair.primary,
+    });
+    const elapsed = performance.now() - startedAt;
+
+    expect(inputs.kind).toBe("read");
+    expect(inputs.kind === "read" ? inputs.items.length : 0).toBe(300);
+    expect(elapsed).toBeLessThan(1000);
+  } finally {
+    await store.close();
+  }
+}, 60000);

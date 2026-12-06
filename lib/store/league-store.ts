@@ -254,22 +254,32 @@ async function queryRankingInputs(
       baseSynced: boolean;
     }[]
   >`
+    with l as (
+      select realm, name, core_primary, day_zero from leagues
+      where realm = ${league.realm} and name = ${league.name}
+    ),
+    facts as materialized (
+      select l.realm, l.name,
+        (select max(m.day) from item_history m
+          where m.realm = l.realm and m.league = l.name) as last_day,
+        (select coalesce(json_agg(json_build_object('day', to_char(b.day, 'YYYY-MM-DD'), 'rate', b.rate, 'volume', b.volume) order by b.day), '[]'::json)
+          from item_history b
+          where b.realm = l.realm and b.league = l.name and b.item_id = ${base} and b.pair = l.core_primary
+            and b.day between l.day_zero and l.day_zero + ${throughDay}::int) as base_points,
+        exists (select 1 from items bi
+          where bi.realm = l.realm and bi.league = l.name and bi.item_id = ${base}
+            and bi.history_synced_at is not null) as base_synced
+      from l
+    )
     select l.core_primary as pivot, to_char(l.day_zero, 'YYYY-MM-DD') as "dayZero",
-      (select to_char(coalesce(max(m.day), l.day_zero), 'YYYY-MM-DD') from item_history m
-        where m.realm = l.realm and m.league = l.name) as "lastDay",
+      to_char(coalesce(f.last_day, l.day_zero), 'YYYY-MM-DD') as "lastDay",
       i.item_id as "itemId", i.name, to_char(h.day, 'YYYY-MM-DD') as day, h.rate, h.volume,
-      (select coalesce(json_agg(json_build_object('day', to_char(b.day, 'YYYY-MM-DD'), 'rate', b.rate, 'volume', b.volume) order by b.day), '[]'::json)
-        from item_history b
-        where b.realm = l.realm and b.league = l.name and b.item_id = ${base} and b.pair = l.core_primary
-          and b.day between l.day_zero and l.day_zero + ${throughDay}::int) as "basePoints",
-      exists (select 1 from items bi
-        where bi.realm = l.realm and bi.league = l.name and bi.item_id = ${base}
-          and bi.history_synced_at is not null) as "baseSynced"
-    from leagues l
+      f.base_points as "basePoints", f.base_synced as "baseSynced"
+    from l
+    join facts f on f.realm = l.realm and f.name = l.name
     left join items i on i.realm = l.realm and i.league = l.name and i.type = ${type}
     left join item_history h on h.realm = i.realm and h.league = i.league and h.item_id = i.item_id
       and h.pair = l.core_primary and h.day between l.day_zero and l.day_zero + ${throughDay}::int
-    where l.realm = ${league.realm} and l.name = ${league.name}
     order by i.item_id, h.day
   `;
   const first = rows[0];

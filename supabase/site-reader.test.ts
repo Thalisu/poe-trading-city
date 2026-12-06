@@ -134,3 +134,11 @@ test("the site_reader role is refused every insert, update and delete on the sto
   expect(outcomes).toEqual(refusals);
   expect(await storedRows()).toEqual(before);
 });
+
+test("the site_reader role runs every statement under a 10 second statement_timeout", async () => {
+  const [role] = await localDatabase()<
+    { settings: string[] }[]
+  >`select coalesce(rolconfig, '{}') as settings from pg_roles where rolname = 'site_reader'`;
+
+  expect(role.settings).toContain("statement_timeout=10s");
+});
