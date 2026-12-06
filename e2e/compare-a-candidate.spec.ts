@@ -1,4 +1,9 @@
-import { daily, known, leagueWithItems, oneRiserOneFaller } from "./data/league";
+import {
+  daily,
+  known,
+  leagueWithItems,
+  oneRiserOneFaller,
+} from "./data/league";
 import { expect, test } from "./fixtures/league-store";
 import { RankingPage, type RankingTableTitle } from "./pages/ranking.page";
 
@@ -8,10 +13,24 @@ test("clicking a row stacks the tables into a narrower column without volume or 
 }) => {
   // Day 0s in the future yet older than every other flow's, so the default selection of the ranking flows holds while all run in parallel.
   const rankBy = await seedLeague(
-    leagueWithItems({ realm: "poe1", standing: "current", listed: 2, synced: 2, start: known("2092-09-01"), histories: oneRiserOneFaller }),
+    leagueWithItems({
+      realm: "poe1",
+      standing: "current",
+      listed: 2,
+      synced: 2,
+      start: known("2092-09-01"),
+      histories: oneRiserOneFaller,
+    }),
   );
   const alsoRose = await seedLeague(
-    leagueWithItems({ realm: "poe1", standing: "ended", listed: 2, synced: 2, start: known("2092-06-01"), histories: oneRiserOneFaller }),
+    leagueWithItems({
+      realm: "poe1",
+      standing: "ended",
+      listed: 2,
+      synced: 2,
+      start: known("2092-06-01"),
+      histories: oneRiserOneFaller,
+    }),
   );
   // item-0 falls here, so it rises in two of the three selected Leagues.
   const fell = await seedLeague(
@@ -34,8 +53,12 @@ test("clicking a row stacks the tables into a narrower column without volume or 
   await ranking.itemRow("Risers", "item-0").click();
 
   const panel = ranking.overview("item-0");
-  await expect(panel.getByRole("heading", { level: 2, name: "item-0", exact: true })).toBeVisible();
-  await expect(panel.getByText("Rose in 2 of 3 leagues", { exact: true })).toBeVisible();
+  await expect(
+    panel.getByRole("heading", { level: 2, name: "item-0", exact: true }),
+  ).toBeVisible();
+  await expect(
+    panel.getByText("Rose in 2 of 3 leagues", { exact: true }),
+  ).toBeVisible();
   await expect(ranking.chartScale("item-0", "Index")).toBeChecked();
   await expect(ranking.chartScale("item-0", "Rate")).not.toBeChecked();
   await expect(ranking.overviewCloseButton("item-0")).toBeVisible();
@@ -45,11 +68,16 @@ test("clicking a row stacks the tables into a narrower column without volume or 
   await expect(ranking.factsLeagues("item-0")).toHaveCount(3);
   for (const league of leagues) {
     await expect(ranking.coverageLane("item-0", league)).toBeVisible();
-    await expect(ranking.factsLeagues("item-0").getByText(league, { exact: true })).toBeVisible();
+    await expect(
+      ranking.factsLeagues("item-0").getByText(league, { exact: true }),
+    ).toBeVisible();
   }
 
   await expect(ranking.selectedRows).toHaveCount(1);
-  await expect(ranking.row("Risers", "item-0")).toHaveAttribute("aria-selected", "true");
+  await expect(ranking.row("Risers", "item-0")).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
 
   for (const title of ["Risers", "Fallers"] as const) {
     await expect(ranking.columnHeader(title, alsoRose.name)).toBeVisible();
@@ -66,11 +94,28 @@ test("clicking a row stacks the tables into a narrower column without volume or 
   expect(risers, "the Risers table has no box").not.toBeNull();
   expect(fallers, "the Fallers table has no box").not.toBeNull();
   expect(overview, "the overview has no box").not.toBeNull();
-  if (column === null || risers === null || fallers === null || overview === null) return;
-  expect(fallers.y, "Fallers sits below Risers").toBeGreaterThanOrEqual(risers.y + risers.height);
-  expect(fallers.x, "Fallers starts where Risers starts").toBeCloseTo(risers.x, 0);
-  expect(overview.x, "the overview sits right of the tables column").toBeGreaterThanOrEqual(column.x + column.width);
-  expect(column.width / (overview.x + overview.width - column.x), "the tables column takes about 45% of the workspace").toBeCloseTo(0.45, 1);
+  if (
+    column === null ||
+    risers === null ||
+    fallers === null ||
+    overview === null
+  )
+    return;
+  expect(fallers.y, "Fallers sits below Risers").toBeGreaterThanOrEqual(
+    risers.y + risers.height,
+  );
+  expect(fallers.x, "Fallers starts where Risers starts").toBeCloseTo(
+    risers.x,
+    0,
+  );
+  expect(
+    overview.x,
+    "the overview sits right of the tables column",
+  ).toBeGreaterThanOrEqual(column.x + column.width);
+  expect(
+    column.width / (overview.x + overview.width - column.x),
+    "the tables column takes about 45% of the workspace",
+  ).toBeCloseTo(0.45, 1);
 });
 
 test("the down and up keys walk the selection and the overview through the visible rows, from the end of Risers into Fallers, and stop on the first and last row", async ({
@@ -86,7 +131,12 @@ test("the down and up keys walk the selection and the overview through the visib
       listed: 4,
       synced: 4,
       start: known("2091-09-01"),
-      histories: [daily([1, 1.2, 1.5, 2]), daily([1, 1.1, 1.3, 1.5]), daily([1, 0.9, 0.7, 0.5]), daily([1, 0.95, 0.9, 0.8])],
+      histories: [
+        daily([1, 1.2, 1.5, 2]),
+        daily([1, 1.1, 1.3, 1.5]),
+        daily([1, 0.9, 0.7, 0.5]),
+        daily([1, 0.95, 0.9, 0.8]),
+      ],
     }),
   );
   const ranking = new RankingPage(page);
@@ -96,7 +146,11 @@ test("the down and up keys walk the selection and the overview through the visib
   await expect(ranking.rowHeaders("Fallers")).toHaveText([/item-2/, /item-3/]);
 
   await ranking.itemRow("Risers", "item-0").click();
-  await expect(ranking.overview("item-0").getByRole("heading", { level: 2, name: "item-0", exact: true })).toBeVisible();
+  await expect(
+    ranking
+      .overview("item-0")
+      .getByRole("heading", { level: 2, name: "item-0", exact: true }),
+  ).toBeVisible();
   await expect(ranking.row("Risers", "item-0")).toBeFocused();
 
   // A key that stays is followed by one that moves, so a wrap or a lost focus shows up in the move.
@@ -111,11 +165,28 @@ test("the down and up keys walk the selection and the overview through the visib
   ] as const;
   for (const { key, title, item } of walk) {
     await page.keyboard.press(key);
-    await expect(ranking.row(title, item), `${key} lands on ${item}`).toBeFocused();
-    await expect(ranking.row(title, item), `${key} selects ${item}`).toHaveAttribute("aria-selected", "true");
-    await expect(ranking.selectedRows, `${key} leaves one row selected`).toHaveCount(1);
-    await expect(ranking.overview(item).getByRole("heading", { level: 2, name: item, exact: true }), `the overview follows ${key} to ${item}`).toBeVisible();
-    await expect(page.getByRole("complementary"), `one overview after ${key}`).toHaveCount(1);
+    await expect(
+      ranking.row(title, item),
+      `${key} lands on ${item}`,
+    ).toBeFocused();
+    await expect(
+      ranking.row(title, item),
+      `${key} selects ${item}`,
+    ).toHaveAttribute("aria-selected", "true");
+    await expect(
+      ranking.selectedRows,
+      `${key} leaves one row selected`,
+    ).toHaveCount(1);
+    await expect(
+      ranking
+        .overview(item)
+        .getByRole("heading", { level: 2, name: item, exact: true }),
+      `the overview follows ${key} to ${item}`,
+    ).toBeVisible();
+    await expect(
+      page.getByRole("complementary"),
+      `one overview after ${key}`,
+    ).toHaveCount(1);
   }
 });
 
@@ -149,17 +220,35 @@ test("pressing Rate turns the overview's lines from the Index into each League's
 
   await ranking.goto({ leagues: [cheap.name, dear.name], rankBy: cheap.name });
   await ranking.itemRow("Risers", "item-0").click();
-  await expect(ranking.coverageLaneValue("item-0", cheap.name)).toHaveText("200");
-  await expect(ranking.coverageLaneValue("item-0", dear.name)).toHaveText("200");
+  await expect(ranking.coverageLaneValue("item-0", cheap.name)).toHaveText(
+    "200",
+  );
+  await expect(ranking.coverageLaneValue("item-0", dear.name)).toHaveText(
+    "200",
+  );
 
   await ranking.chartScale("item-0", "Rate").click();
 
   await expect(ranking.chartScale("item-0", "Rate")).toBeChecked();
-  await expect(ranking.overviewChart("item-0").getByText("Rate in Divine", { exact: true })).toBeVisible();
-  await expect(ranking.coverageLaneValue("item-0", cheap.name)).toHaveText("20");
-  await expect(ranking.coverageLaneValue("item-0", cheap.name)).toHaveAttribute("title", "20 Divine on day 3");
-  await expect(ranking.coverageLaneValue("item-0", dear.name)).toHaveText("2,000");
-  await expect(ranking.coverageLaneValue("item-0", dear.name)).toHaveAttribute("title", "2,000 Divine on day 3");
+  await expect(
+    ranking
+      .overviewChart("item-0")
+      .getByText("Rate in Divine", { exact: true }),
+  ).toBeVisible();
+  await expect(ranking.coverageLaneValue("item-0", cheap.name)).toHaveText(
+    "20",
+  );
+  await expect(ranking.coverageLaneValue("item-0", cheap.name)).toHaveAttribute(
+    "title",
+    "20 Divine on day 3",
+  );
+  await expect(ranking.coverageLaneValue("item-0", dear.name)).toHaveText(
+    "2,000",
+  );
+  await expect(ranking.coverageLaneValue("item-0", dear.name)).toHaveAttribute(
+    "title",
+    "2,000 Divine on day 3",
+  );
 });
 
 test('the overview stays on the item through an "Up to day" and a "Rank by" change while it is a row, and a Type switch that drops it closes the overview and gives the tables their full width back', async ({
@@ -175,17 +264,46 @@ test('the overview stays on the item through an "Up to day" and a "Rank by" chan
     types: ["Currency", "Currency", "Essence", "Essence"],
     histories: [...oneRiserOneFaller, ...oneRiserOneFaller],
   } as const;
-  const rankBy = await seedLeague(leagueWithItems({ ...essenceToo, standing: "current", start: known("2090-09-01") }));
-  const other = await seedLeague(leagueWithItems({ ...essenceToo, standing: "ended", start: known("2090-06-01") }));
+  const rankBy = await seedLeague(
+    leagueWithItems({
+      ...essenceToo,
+      standing: "current",
+      start: known("2090-09-01"),
+    }),
+  );
+  const other = await seedLeague(
+    leagueWithItems({
+      ...essenceToo,
+      standing: "ended",
+      start: known("2090-06-01"),
+    }),
+  );
   const ranking = new RankingPage(page);
   const panelOn = async (item: string, after: string) => {
-    await expect(ranking.overview(item).getByRole("heading", { level: 2, name: item, exact: true }), `the overview stays on ${item} after ${after}`).toBeVisible();
-    await expect(page.getByRole("complementary"), `one overview after ${after}`).toHaveCount(1);
-    await expect(ranking.row("Risers", item), `${item} stays selected after ${after}`).toHaveAttribute("aria-selected", "true");
-    await expect(ranking.selectedRows, `one row selected after ${after}`).toHaveCount(1);
+    await expect(
+      ranking
+        .overview(item)
+        .getByRole("heading", { level: 2, name: item, exact: true }),
+      `the overview stays on ${item} after ${after}`,
+    ).toBeVisible();
+    await expect(
+      page.getByRole("complementary"),
+      `one overview after ${after}`,
+    ).toHaveCount(1);
+    await expect(
+      ranking.row("Risers", item),
+      `${item} stays selected after ${after}`,
+    ).toHaveAttribute("aria-selected", "true");
+    await expect(
+      ranking.selectedRows,
+      `one row selected after ${after}`,
+    ).toHaveCount(1);
   };
 
-  await ranking.goto({ leagues: [rankBy.name, other.name], rankBy: rankBy.name });
+  await ranking.goto({
+    leagues: [rankBy.name, other.name],
+    rankBy: rankBy.name,
+  });
   await ranking.itemRow("Risers", "item-0").click();
   await panelOn("item-0", "the click");
 
@@ -217,17 +335,43 @@ test('Esc or "×" closes the overview, gives the tables their full width back wi
 }) => {
   // Day 0 older than every other flow's, so it never takes over their default selection while all run in parallel.
   const league = await seedLeague(
-    leagueWithItems({ realm: "poe1", standing: "current", listed: 2, synced: 2, start: known("2090-03-01"), histories: oneRiserOneFaller }),
+    leagueWithItems({
+      realm: "poe1",
+      standing: "current",
+      listed: 2,
+      synced: 2,
+      start: known("2090-03-01"),
+      histories: oneRiserOneFaller,
+    }),
   );
   const ranking = new RankingPage(page);
-  const closedOn = async (title: RankingTableTitle, item: string, after: string) => {
+  const closedOn = async (
+    title: RankingTableTitle,
+    item: string,
+    after: string,
+  ) => {
     for (const table of ["Risers", "Fallers"] as const) {
-      await expect(ranking.columnHeader(table, "Volume"), `${table} shows Volume again after ${after}`).toBeVisible();
-      await expect(ranking.columnHeader(table, "Day 0–3"), `${table} shows the sparkline again after ${after}`).toBeVisible();
+      await expect(
+        ranking.columnHeader(table, "Volume"),
+        `${table} shows Volume again after ${after}`,
+      ).toBeVisible();
+      await expect(
+        ranking.columnHeader(table, "Day 0–3"),
+        `${table} shows the sparkline again after ${after}`,
+      ).toBeVisible();
     }
-    await expect(page.getByRole("complementary"), `no overview after ${after}`).toHaveCount(0);
-    await expect(ranking.selectedRows, `no row selected after ${after}`).toHaveCount(0);
-    await expect(ranking.row(title, item), `${item} keeps focus after ${after}`).toBeFocused();
+    await expect(
+      page.getByRole("complementary"),
+      `no overview after ${after}`,
+    ).toHaveCount(0);
+    await expect(
+      ranking.selectedRows,
+      `no row selected after ${after}`,
+    ).toHaveCount(0);
+    await expect(
+      ranking.row(title, item),
+      `${item} keeps focus after ${after}`,
+    ).toBeFocused();
     await ranking.expectTablesSideBySide();
   };
 
@@ -254,7 +398,14 @@ test('a late item\'s lane reads "no data" before its first point, a short League
   // Day 0s older than every other flow's, so they never take over their default selection while all run in parallel.
   // item-0 rises from Day 0 through day 3 in `rankBy`; item-1 sets each other League's days, so its reach never hangs on item-0.
   const rankBy = await seedLeague(
-    leagueWithItems({ realm: "poe1", standing: "current", listed: 2, synced: 2, start: known("2090-02-15"), histories: oneRiserOneFaller }),
+    leagueWithItems({
+      realm: "poe1",
+      standing: "current",
+      listed: 2,
+      synced: 2,
+      start: known("2090-02-15"),
+      histories: oneRiserOneFaller,
+    }),
   );
   const late = await seedLeague(
     leagueWithItems({
@@ -283,28 +434,64 @@ test('a late item\'s lane reads "no data" before its first point, a short League
     }),
   );
   const notTraded = await seedLeague(
-    leagueWithItems({ realm: "poe1", standing: "ended", listed: 2, synced: 2, start: known("2090-01-01"), histories: [[], daily([1, 0.9, 0.7, 0.5])] }),
+    leagueWithItems({
+      realm: "poe1",
+      standing: "ended",
+      listed: 2,
+      synced: 2,
+      start: known("2090-01-01"),
+      histories: [[], daily([1, 0.9, 0.7, 0.5])],
+    }),
   );
   const ranking = new RankingPage(page);
 
-  await ranking.goto({ leagues: [rankBy.name, late.name, short.name, notTraded.name], rankBy: rankBy.name });
+  await ranking.goto({
+    leagues: [rankBy.name, late.name, short.name, notTraded.name],
+    rankBy: rankBy.name,
+  });
   await ranking.itemRow("Risers", "item-0").click();
 
   await expect(ranking.coverageLanes("item-0")).toHaveCount(4);
-  await expect(ranking.coverageLane("item-0", late.name)).toContainText("no data");
-  await expect(ranking.coverageLane("item-0", short.name)).toContainText("day 2 of 3");
-  await expect(ranking.coverageLane("item-0", notTraded.name)).toContainText("Not traded");
-  await expect(ranking.coverageLane("item-0", rankBy.name)).not.toContainText(/no data|day \d+ of \d+|Not traded/);
+  await expect(ranking.coverageLane("item-0", late.name)).toContainText(
+    "no data",
+  );
+  await expect(ranking.coverageLane("item-0", short.name)).toContainText(
+    "day 2 of 3",
+  );
+  await expect(ranking.coverageLane("item-0", notTraded.name)).toContainText(
+    "Not traded",
+  );
+  await expect(ranking.coverageLane("item-0", rankBy.name)).not.toContainText(
+    /no data|day \d+ of \d+|Not traded/,
+  );
   await expect(ranking.chartLines("item-0")).toHaveCount(3);
-  await expect(await ranking.chartLine("item-0", notTraded.name), "no line where item-0 is not traded").toHaveCount(0);
+  await expect(
+    await ranking.chartLine("item-0", notTraded.name),
+    "no line where item-0 is not traded",
+  ).toHaveCount(0);
 
   const full = await ranking.chartLineSpan("item-0", rankBy.name);
-  expect(full.from, `the line of ${rankBy.name} starts on Day 0`).toBeCloseTo(0, 1);
+  expect(full.from, `the line of ${rankBy.name} starts on Day 0`).toBeCloseTo(
+    0,
+    1,
+  );
   expect(full.to, `the line of ${rankBy.name} runs to day 3`).toBeCloseTo(1, 1);
-  expect((await ranking.chartLineSpan("item-0", late.name)).from, "the late line starts at its first point, day 2").toBeCloseTo(2 / 3, 1);
-  expect((await ranking.coverageLaneSpan("item-0", late.name)).from, "the late lane is drawn from day 2, after its no data").toBeCloseTo(2 / 3, 1);
-  expect((await ranking.coverageLaneSpan("item-0", short.name)).to, "the short lane ends at its last day, day 2").toBeCloseTo(2 / 3, 1);
-  expect((await ranking.chartLineSpan("item-0", short.name)).to, "the short line ends at its last day, day 2").toBeCloseTo(2 / 3, 1);
+  expect(
+    (await ranking.chartLineSpan("item-0", late.name)).from,
+    "the late line starts at its first point, day 2",
+  ).toBeCloseTo(2 / 3, 1);
+  expect(
+    (await ranking.coverageLaneSpan("item-0", late.name)).from,
+    "the late lane is drawn from day 2, after its no data",
+  ).toBeCloseTo(2 / 3, 1);
+  expect(
+    (await ranking.coverageLaneSpan("item-0", short.name)).to,
+    "the short lane ends at its last day, day 2",
+  ).toBeCloseTo(2 / 3, 1);
+  expect(
+    (await ranking.chartLineSpan("item-0", short.name)).to,
+    "the short line ends at its last day, day 2",
+  ).toBeCloseTo(2 / 3, 1);
 });
 
 test('with one League selected, the verdict reads "Only {league} selected" instead of a count across leagues, and the chart draws one line', async ({
@@ -313,7 +500,14 @@ test('with one League selected, the verdict reads "Only {league} selected" inste
 }) => {
   // Day 0 older than every other flow's, so it never takes over their default selection while all run in parallel.
   const only = await seedLeague(
-    leagueWithItems({ realm: "poe1", standing: "current", listed: 2, synced: 2, start: known("2091-12-01"), histories: oneRiserOneFaller }),
+    leagueWithItems({
+      realm: "poe1",
+      standing: "current",
+      listed: 2,
+      synced: 2,
+      start: known("2091-12-01"),
+      histories: oneRiserOneFaller,
+    }),
   );
   const ranking = new RankingPage(page);
 
@@ -321,8 +515,12 @@ test('with one League selected, the verdict reads "Only {league} selected" inste
   await ranking.itemRow("Risers", "item-0").click();
 
   const panel = ranking.overview("item-0");
-  await expect(panel.getByText(`Only ${only.name} selected`, { exact: true })).toBeVisible();
-  await expect(panel.getByText(/\b(Rose|Fell) in \d+ of \d+ leagues\b/)).toHaveCount(0);
+  await expect(
+    panel.getByText(`Only ${only.name} selected`, { exact: true }),
+  ).toBeVisible();
+  await expect(
+    panel.getByText(/\b(Rose|Fell) in \d+ of \d+ leagues\b/),
+  ).toHaveCount(0);
   await expect(ranking.chartLines("item-0")).toHaveCount(1);
 });
 
@@ -350,7 +548,11 @@ test('a faller\'s verdict reads "Fell in {k} of {n} leagues", and the facts tabl
       listed: 3,
       synced: 3,
       start: known("2089-06-01"),
-      histories: [daily([1, 1.2, 1.5, 2]), daily([10, 9, 8, 7.5], 250), daily([1, 0.8, 0.5, 0.25])],
+      histories: [
+        daily([1, 1.2, 1.5, 2]),
+        daily([10, 9, 8, 7.5], 250),
+        daily([1, 0.8, 0.5, 0.25]),
+      ],
     }),
   );
   // item-0 rises harder here, so item-1 ranks second among the risers.
@@ -366,13 +568,35 @@ test('a faller\'s verdict reads "Fell in {k} of {n} leagues", and the facts tabl
   );
   const ranking = new RankingPage(page);
 
-  await ranking.goto({ leagues: [rankBy.name, alsoFell.name, rose.name], rankBy: rankBy.name });
+  await ranking.goto({
+    leagues: [rankBy.name, alsoFell.name, rose.name],
+    rankBy: rankBy.name,
+  });
   await ranking.itemRow("Fallers", "item-1").click();
 
-  await expect(ranking.overview("item-1").getByText("Fell in 2 of 3 leagues", { exact: true })).toBeVisible();
-  await expect(ranking.factsColumns("item-1")).toHaveText(["League", "Day 0", "First data day", "First rate", "Rate on day 3", "Change", "Rank", "Volume"]);
+  await expect(
+    ranking
+      .overview("item-1")
+      .getByText("Fell in 2 of 3 leagues", { exact: true }),
+  ).toBeVisible();
+  await expect(ranking.factsColumns("item-1")).toHaveText([
+    "League",
+    "Day 0",
+    "First data day",
+    "First rate",
+    "Rate on day 3",
+    "Change",
+    "Rank",
+    "Volume",
+  ]);
   await expect(ranking.factsLeagues("item-1")).toHaveCount(3);
-  await expect(ranking.factsRow("item-1", rankBy.name).getByRole("cell")).toHaveText(["Sep 1, 2089", "day 0", "4", "2", "-50%", "▼1", "1.5K"]);
-  await expect(ranking.factsRow("item-1", alsoFell.name).getByRole("cell")).toHaveText(["Jun 1, 2089", "day 0", "10", "7.5", "-25%", "▼2", "250"]);
-  await expect(ranking.factsRow("item-1", rose.name).getByRole("cell")).toHaveText(["Mar 1, 2089", "day 0", "0.5", "0.8", "+60%", "▲2", "100"]);
+  await expect(
+    ranking.factsRow("item-1", rankBy.name).getByRole("cell"),
+  ).toHaveText(["Sep 1, 2089", "day 0", "4", "2", "-50%", "▼1", "1.5K"]);
+  await expect(
+    ranking.factsRow("item-1", alsoFell.name).getByRole("cell"),
+  ).toHaveText(["Jun 1, 2089", "day 0", "10", "7.5", "-25%", "▼2", "250"]);
+  await expect(
+    ranking.factsRow("item-1", rose.name).getByRole("cell"),
+  ).toHaveText(["Mar 1, 2089", "day 0", "0.5", "0.8", "+60%", "▲2", "100"]);
 });

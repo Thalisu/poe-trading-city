@@ -6,12 +6,22 @@ import { indexStateSchema } from "@/lib/poe-ninja/schemas";
 import { indexStateLeague } from "@/test/factories/poe-ninja";
 
 const leagueNamed = (name: string): LeagueName =>
-  indexStateSchema.parse({ economyLeagues: [indexStateLeague("poe2", name)], oldEconomyLeagues: [] })
-    .economyLeagues[0].name;
+  indexStateSchema.parse({
+    economyLeagues: [indexStateLeague("poe2", name)],
+    oldEconomyLeagues: [],
+  }).economyLeagues[0].name;
 
 test("a chip for a League without Exalted Orb history reads unranked and names the missing history", () => {
-  render(<RankChip chip={{ kind: "base-unsynced", league: leagueNamed("Dawn of the Hunt") }} reach={undefined} base="exalted" />);
+  render(
+    <RankChip
+      chip={{ kind: "base-unsynced", league: leagueNamed("Dawn of the Hunt") }}
+      reach={undefined}
+      base="exalted"
+    />,
+  );
 
-  const chip = screen.getByTitle("Exalted Orb history not synced for Dawn of the Hunt yet.");
+  const chip = screen.getByTitle(
+    "Exalted Orb history not synced for Dawn of the Hunt yet.",
+  );
   expect(chip.textContent).toBe("–");
 });

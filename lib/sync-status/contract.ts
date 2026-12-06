@@ -18,7 +18,11 @@ export type SyncStatusQuery = z.infer<typeof syncStatusQuerySchema>;
 
 const leagueItemsSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("unread") }),
-  z.object({ kind: z.literal("filling"), done: z.number().int().nonnegative(), total: z.number().int().positive() }),
+  z.object({
+    kind: z.literal("filling"),
+    done: z.number().int().nonnegative(),
+    total: z.number().int().positive(),
+  }),
   z.object({ kind: z.literal("synced"), total: z.number().int().positive() }),
 ]);
 
@@ -51,7 +55,10 @@ const leagueStatusSchema = z.object({
 
 const leaguesSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("none") }),
-  z.object({ kind: z.literal("some"), leagues: z.tuple([leagueStatusSchema], leagueStatusSchema) }),
+  z.object({
+    kind: z.literal("some"),
+    leagues: z.tuple([leagueStatusSchema], leagueStatusSchema),
+  }),
 ]);
 
 const newerDataSchema = z.discriminatedUnion("kind", [
@@ -63,7 +70,10 @@ const newerDataSchema = z.discriminatedUnion("kind", [
 export type NewerData = z.infer<typeof newerDataSchema>;
 
 /** The answer of a sync status poll. */
-export const syncStatusAnswerSchema = z.object({ leagues: leaguesSchema, newerData: newerDataSchema });
+export const syncStatusAnswerSchema = z.object({
+  leagues: leaguesSchema,
+  newerData: newerDataSchema,
+});
 export type SyncStatusAnswer = z.infer<typeof syncStatusAnswerSchema>;
 export type Leagues = SyncStatusAnswer["leagues"];
 export type LeagueStatus = z.infer<typeof leagueStatusSchema>;

@@ -1,11 +1,24 @@
 import type { BaseCurrency } from "@/lib/economy/conversion";
 import type { EconomyType } from "@/lib/economy/realms";
-import type { Brand, IsoDay, ItemId, LeagueDay, LeagueName, Rate, Realm, Volume } from "@/lib/economy/types";
+import type {
+  Brand,
+  IsoDay,
+  ItemId,
+  LeagueDay,
+  LeagueName,
+  Rate,
+  Realm,
+  Volume,
+} from "@/lib/economy/types";
 
 /** The "Rank by" League is held apart from the others, so it is always one of the selected Leagues. */
 export type Selection =
   | { readonly kind: "none" }
-  | { readonly kind: "some"; readonly rankBy: LeagueName; readonly others: readonly LeagueName[] };
+  | {
+      readonly kind: "some";
+      readonly rankBy: LeagueName;
+      readonly others: readonly LeagueName[];
+    };
 
 export type RankingQuery = {
   readonly realm: Realm;
@@ -25,17 +38,26 @@ export type Table = "risers" | "fallers";
 
 export type Reach =
   | { readonly kind: "full" }
-  | { readonly kind: "capped"; readonly last: LeagueDay; readonly of: LeagueDay }
+  | {
+      readonly kind: "capped";
+      readonly last: LeagueDay;
+      readonly of: LeagueDay;
+    }
   | { readonly kind: "unstarted" }
   | { readonly kind: "base-unsynced" };
 
-export type LeagueReach = { readonly league: LeagueName; readonly reach: Reach };
+export type LeagueReach = {
+  readonly league: LeagueName;
+  readonly reach: Reach;
+};
 
 export type SeriesPoint =
   | { readonly kind: "no-data"; readonly day: LeagueDay }
   | { readonly kind: "rate"; readonly day: LeagueDay; readonly rate: Rate };
 
-export type ItemStart = { readonly kind: "day-zero" } | { readonly kind: "late"; readonly first: LeagueDay };
+export type ItemStart =
+  | { readonly kind: "day-zero" }
+  | { readonly kind: "late"; readonly first: LeagueDay };
 
 export type VolumeMark = { readonly kind: "normal" } | { readonly kind: "low" };
 
@@ -52,7 +74,12 @@ export type RankChip =
   | { readonly kind: "base-unsynced"; readonly league: LeagueName };
 
 export type Standing =
-  | { readonly kind: "ranked"; readonly rank: Rank; readonly table: Table; readonly mark: VolumeMark }
+  | {
+      readonly kind: "ranked";
+      readonly rank: Rank;
+      readonly table: Table;
+      readonly mark: VolumeMark;
+    }
   | { readonly kind: "under-floor" };
 
 export type LeagueFacts = {
@@ -76,8 +103,16 @@ export type RankedRow = {
 
 export type RankingAnswer =
   | { readonly kind: "nothing-selected" }
-  | { readonly kind: "none-synced"; readonly league: LeagueName; readonly type: EconomyType }
-  | { readonly kind: "base-unsynced"; readonly league: LeagueName; readonly base: BaseCurrency }
+  | {
+      readonly kind: "none-synced";
+      readonly league: LeagueName;
+      readonly type: EconomyType;
+    }
+  | {
+      readonly kind: "base-unsynced";
+      readonly league: LeagueName;
+      readonly base: BaseCurrency;
+    }
   | {
       readonly kind: "ranked";
       readonly leagues: readonly [LeagueReach, ...LeagueReach[]];
@@ -90,7 +125,12 @@ export type Index = Brand<number, "Index">;
 
 export type ComparedPoint =
   | { readonly kind: "no-data"; readonly day: LeagueDay }
-  | { readonly kind: "rate"; readonly day: LeagueDay; readonly rate: Rate; readonly index: Index };
+  | {
+      readonly kind: "rate";
+      readonly day: LeagueDay;
+      readonly rate: Rate;
+      readonly index: Index;
+    };
 
 export type LeagueComparison =
   | {
@@ -112,11 +152,20 @@ export type LeagueComparison =
 
 export type Verdict =
   | { readonly kind: "only"; readonly league: LeagueName }
-  | { readonly kind: "agreement"; readonly direction: "rose" | "fell"; readonly agreeing: number; readonly of: number };
+  | {
+      readonly kind: "agreement";
+      readonly direction: "rose" | "fell";
+      readonly agreeing: number;
+      readonly of: number;
+    };
 
 export type ComparisonAnswer =
   | { readonly kind: "nothing-selected" }
-  | { readonly kind: "base-unsynced"; readonly league: LeagueName; readonly base: BaseCurrency }
+  | {
+      readonly kind: "base-unsynced";
+      readonly league: LeagueName;
+      readonly base: BaseCurrency;
+    }
   | { readonly kind: "not-ranked"; readonly league: LeagueName }
   | {
       readonly kind: "compared";

@@ -15,7 +15,11 @@ import {
 } from "@/test/factories/poe-ninja";
 import { fakeClock } from "@/test/mocks/clock";
 import { fakePoeNinjaFetch } from "@/test/mocks/poe-ninja";
-import { closeLocalDatabase, emptyLeagueTables, localSupabaseDatabaseUrl } from "@/test/helpers/local-database";
+import {
+  closeLocalDatabase,
+  emptyLeagueTables,
+  localSupabaseDatabaseUrl,
+} from "@/test/helpers/local-database";
 
 beforeEach(async () => {
   await emptyLeagueTables();
@@ -60,7 +64,13 @@ test("answers that none are synced when the Rank by League holds no synced item 
         buildLeagues: [],
       },
       economies: {
-        Dawn: { ...economy, [type]: { overview: { ...runes.overview, lines: [], items: [] }, details: {} } },
+        Dawn: {
+          ...economy,
+          [type]: {
+            overview: { ...runes.overview, lines: [], items: [] },
+            details: {},
+          },
+        },
       },
     },
   };
@@ -69,8 +79,15 @@ test("answers that none are synced when the Rank by League holds no synced item 
   const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
   const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
   try {
-    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
-    const dawn = (await store.leagueStates({ realm })).find(({ league }) => league.name === "Dawn");
+    await syncRealms({
+      realms: [realm],
+      fetch: fakePoeNinjaFetch({ scenario, clock }).fetch,
+      clock,
+      store,
+    });
+    const dawn = (await store.leagueStates({ realm })).find(
+      ({ league }) => league.name === "Dawn",
+    );
     if (dawn === undefined) throw new Error("expected Dawn to be stored");
     expect(dawn.start.kind).toBe("known");
 
@@ -87,7 +104,11 @@ test("answers that none are synced when the Rank by League holds no synced item 
       },
     });
 
-    expect(answer).toEqual({ kind: "none-synced", league: "Dawn", type: "Runes" });
+    expect(answer).toEqual({
+      kind: "none-synced",
+      league: "Dawn",
+      type: "Runes",
+    });
   } finally {
     await reader.close();
     await store.close();
@@ -110,8 +131,16 @@ test("splits the type's items into Risers and Fallers by Change over the Window,
           ...typeEconomy(realm, type, {
             extraItems: [
               { id: "runes-flat", name: "Flat Rune", detailsId: "flat-rune" },
-              { id: "runes-dip", name: "Dipping Rune", detailsId: "dipping-rune" },
-              { id: "runes-slump", name: "Slumping Rune", detailsId: "slumping-rune" },
+              {
+                id: "runes-dip",
+                name: "Dipping Rune",
+                detailsId: "dipping-rune",
+              },
+              {
+                id: "runes-slump",
+                name: "Slumping Rune",
+                detailsId: "slumping-rune",
+              },
             ],
             dailyRatesByItem: {
               "runes-first": [1, 1.1, 1.2],
@@ -130,8 +159,15 @@ test("splits the type's items into Risers and Fallers by Change over the Window,
   const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
   const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
   try {
-    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
-    const dawn = (await store.leagueStates({ realm })).find(({ league }) => league.name === "Dawn");
+    await syncRealms({
+      realms: [realm],
+      fetch: fakePoeNinjaFetch({ scenario, clock }).fetch,
+      clock,
+      store,
+    });
+    const dawn = (await store.leagueStates({ realm })).find(
+      ({ league }) => league.name === "Dawn",
+    );
     if (dawn === undefined) throw new Error("expected Dawn to be stored");
 
     const answer = await readRanking({
@@ -150,8 +186,14 @@ test("splits the type's items into Risers and Fallers by Change over the Window,
     expect(answer.kind).toBe("ranked");
     if (answer.kind !== "ranked") return;
     const tables = {
-      risers: answer.risers.map(({ item, rank }) => ({ itemId: item.itemId, rank })),
-      fallers: answer.fallers.map(({ item, rank }) => ({ itemId: item.itemId, rank })),
+      risers: answer.risers.map(({ item, rank }) => ({
+        itemId: item.itemId,
+        rank,
+      })),
+      fallers: answer.fallers.map(({ item, rank }) => ({
+        itemId: item.itemId,
+        rank,
+      })),
     };
     expect(tables).toEqual({
       risers: [
@@ -199,8 +241,15 @@ test("answers an item's Change as its rate on League day N over its rate at its 
   const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
   const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
   try {
-    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
-    const dawn = (await store.leagueStates({ realm })).find(({ league }) => league.name === "Dawn");
+    await syncRealms({
+      realms: [realm],
+      fetch: fakePoeNinjaFetch({ scenario, clock }).fetch,
+      clock,
+      store,
+    });
+    const dawn = (await store.leagueStates({ realm })).find(
+      ({ league }) => league.name === "Dawn",
+    );
     if (dawn === undefined) throw new Error("expected Dawn to be stored");
 
     const answer = await readRanking({
@@ -219,7 +268,9 @@ test("answers an item's Change as its rate on League day N over its rate at its 
     expect(answer.kind).toBe("ranked");
     if (answer.kind !== "ranked") return;
     const changeOf = (itemId: string) =>
-      [...answer.risers, ...answer.fallers].find(({ item }) => item.itemId === itemId)?.change;
+      [...answer.risers, ...answer.fallers].find(
+        ({ item }) => item.itemId === itemId,
+      )?.change;
     expect(changeOf("runes-first")).toBeCloseTo(2);
     expect(changeOf("runes-second")).toBeCloseTo(0.4);
   } finally {
@@ -241,11 +292,15 @@ test("converts every rate to the Base currency through the Pivot currency with s
       },
       economies: {
         Dawn: {
-          ...leagueEconomy(realm, REALM_TYPES[realm], { dailyRatesByItem: { divine: divineInChaos } }),
+          ...leagueEconomy(realm, REALM_TYPES[realm], {
+            dailyRatesByItem: { divine: divineInChaos },
+          }),
           ...typeEconomy(realm, type, {
             dailyRatesByItem: {
               divine: divineInChaos,
-              "fossil-first": { byPair: { chaos: [10, 30, 40], divine: [0.5, 0.6, 0.7] } },
+              "fossil-first": {
+                byPair: { chaos: [10, 30, 40], divine: [0.5, 0.6, 0.7] },
+              },
             },
           }),
         },
@@ -257,8 +312,15 @@ test("converts every rate to the Base currency through the Pivot currency with s
   const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
   const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
   try {
-    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
-    const dawn = (await store.leagueStates({ realm })).find(({ league }) => league.name === "Dawn");
+    await syncRealms({
+      realms: [realm],
+      fetch: fakePoeNinjaFetch({ scenario, clock }).fetch,
+      clock,
+      store,
+    });
+    const dawn = (await store.leagueStates({ realm })).find(
+      ({ league }) => league.name === "Dawn",
+    );
     if (dawn === undefined) throw new Error("expected Dawn to be stored");
 
     const answer = await readRanking({
@@ -276,10 +338,14 @@ test("converts every rate to the Base currency through the Pivot currency with s
 
     expect(answer.kind).toBe("ranked");
     if (answer.kind !== "ranked") return;
-    const row = [...answer.risers, ...answer.fallers].find(({ item }) => item.itemId === "fossil-first");
+    const row = [...answer.risers, ...answer.fallers].find(
+      ({ item }) => item.itemId === "fossil-first",
+    );
     expect({
       change: row?.change,
-      series: row?.series.map((point) => (point.kind === "rate" ? point.rate : point.kind)),
+      series: row?.series.map((point) =>
+        point.kind === "rate" ? point.rate : point.kind,
+      ),
     }).toEqual({
       change: expect.closeTo(1),
       series: [expect.closeTo(0.1), expect.closeTo(0.2), expect.closeTo(0.2)],
@@ -307,11 +373,31 @@ test("leaves items under the Volume floor out of both tables by default, and wit
           ...leagueEconomy(realm, REALM_TYPES[realm]),
           ...typeEconomy(realm, type, {
             extraItems: [
-              { id: "runes-thin-up", name: "Thin Rising Rune", detailsId: "thin-rising-rune" },
-              { id: "runes-at-floor", name: "Floor Rune", detailsId: "floor-rune" },
-              { id: "runes-dip", name: "Dipping Rune", detailsId: "dipping-rune" },
-              { id: "runes-slump", name: "Slumping Rune", detailsId: "slumping-rune" },
-              { id: "runes-thin-down", name: "Thin Falling Rune", detailsId: "thin-falling-rune" },
+              {
+                id: "runes-thin-up",
+                name: "Thin Rising Rune",
+                detailsId: "thin-rising-rune",
+              },
+              {
+                id: "runes-at-floor",
+                name: "Floor Rune",
+                detailsId: "floor-rune",
+              },
+              {
+                id: "runes-dip",
+                name: "Dipping Rune",
+                detailsId: "dipping-rune",
+              },
+              {
+                id: "runes-slump",
+                name: "Slumping Rune",
+                detailsId: "slumping-rune",
+              },
+              {
+                id: "runes-thin-down",
+                name: "Thin Falling Rune",
+                detailsId: "thin-falling-rune",
+              },
             ],
             dailyRatesByItem: {
               "runes-first": { rates: [1, 1, 1.5], volumes: busy },
@@ -332,8 +418,15 @@ test("leaves items under the Volume floor out of both tables by default, and wit
   const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
   const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
   try {
-    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
-    const dawn = (await store.leagueStates({ realm })).find(({ league }) => league.name === "Dawn");
+    await syncRealms({
+      realms: [realm],
+      fetch: fakePoeNinjaFetch({ scenario, clock }).fetch,
+      clock,
+      store,
+    });
+    const dawn = (await store.leagueStates({ realm })).find(
+      ({ league }) => league.name === "Dawn",
+    );
     if (dawn === undefined) throw new Error("expected Dawn to be stored");
 
     const tablesWith = async (lowVolume: "hidden" | "shown") => {
@@ -351,12 +444,23 @@ test("leaves items under the Volume floor out of both tables by default, and wit
       });
       if (answer.kind !== "ranked") return answer;
       return {
-        risers: answer.risers.map(({ item, rank, mark }) => ({ itemId: item.itemId, rank, mark: mark.kind })),
-        fallers: answer.fallers.map(({ item, rank, mark }) => ({ itemId: item.itemId, rank, mark: mark.kind })),
+        risers: answer.risers.map(({ item, rank, mark }) => ({
+          itemId: item.itemId,
+          rank,
+          mark: mark.kind,
+        })),
+        fallers: answer.fallers.map(({ item, rank, mark }) => ({
+          itemId: item.itemId,
+          rank,
+          mark: mark.kind,
+        })),
       };
     };
 
-    expect({ hidden: await tablesWith("hidden"), shown: await tablesWith("shown") }).toEqual({
+    expect({
+      hidden: await tablesWith("hidden"),
+      shown: await tablesWith("shown"),
+    }).toEqual({
       hidden: {
         risers: [
           { itemId: "runes-first", rank: 1, mark: "normal" },
@@ -418,8 +522,15 @@ test("starts a late item's Change and sparkline at its first data point, answeri
   const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
   const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
   try {
-    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
-    const dawn = (await store.leagueStates({ realm })).find(({ league }) => league.name === "Dawn");
+    await syncRealms({
+      realms: [realm],
+      fetch: fakePoeNinjaFetch({ scenario, clock }).fetch,
+      clock,
+      store,
+    });
+    const dawn = (await store.leagueStates({ realm })).find(
+      ({ league }) => league.name === "Dawn",
+    );
     if (dawn === undefined) throw new Error("expected Dawn to be stored");
 
     const answer = await readRanking({
@@ -438,10 +549,17 @@ test("starts a late item's Change and sparkline at its first data point, answeri
     expect(answer.kind).toBe("ranked");
     if (answer.kind !== "ranked") return;
     const rowOf = (itemId: string) => {
-      const row = [...answer.risers, ...answer.fallers].find(({ item }) => item.itemId === itemId);
-      return row && { start: row.start, change: row.change, series: row.series };
+      const row = [...answer.risers, ...answer.fallers].find(
+        ({ item }) => item.itemId === itemId,
+      );
+      return (
+        row && { start: row.start, change: row.change, series: row.series }
+      );
     };
-    expect({ late: rowOf("runes-second"), fromDayZero: rowOf("runes-first")?.start }).toEqual({
+    expect({
+      late: rowOf("runes-second"),
+      fromDayZero: rowOf("runes-first")?.start,
+    }).toEqual({
       late: {
         start: { kind: "late", first: 2 },
         change: expect.closeTo(1.5),
@@ -490,8 +608,15 @@ test("ranks a Rank by League with fewer League days than N on its last League da
   const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
   const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
   try {
-    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
-    const dawn = (await store.leagueStates({ realm })).find(({ league }) => league.name === "Dawn");
+    await syncRealms({
+      realms: [realm],
+      fetch: fakePoeNinjaFetch({ scenario, clock }).fetch,
+      clock,
+      store,
+    });
+    const dawn = (await store.leagueStates({ realm })).find(
+      ({ league }) => league.name === "Dawn",
+    );
     if (dawn === undefined) throw new Error("expected Dawn to be stored");
 
     const rankingUpTo = async (day: number) => {
@@ -509,16 +634,26 @@ test("ranks a Rank by League with fewer League days than N on its last League da
       });
       if (answer.kind !== "ranked") return answer;
       const changeOf = (itemId: string) =>
-        [...answer.risers, ...answer.fallers].find(({ item }) => item.itemId === itemId)?.change;
+        [...answer.risers, ...answer.fallers].find(
+          ({ item }) => item.itemId === itemId,
+        )?.change;
       return {
         leagues: answer.leagues,
-        changes: { first: changeOf("runes-first"), second: changeOf("runes-second") },
+        changes: {
+          first: changeOf("runes-first"),
+          second: changeOf("runes-second"),
+        },
       };
     };
 
-    expect({ young: await rankingUpTo(5), reached: await rankingUpTo(2) }).toEqual({
+    expect({
+      young: await rankingUpTo(5),
+      reached: await rankingUpTo(2),
+    }).toEqual({
       young: {
-        leagues: [{ league: "Dawn", reach: { kind: "capped", last: 2, of: 5 } }],
+        leagues: [
+          { league: "Dawn", reach: { kind: "capped", last: 2, of: 5 } },
+        ],
         changes: { first: expect.closeTo(3), second: expect.closeTo(-0.5) },
       },
       reached: {
@@ -535,12 +670,19 @@ test("ranks a Rank by League with fewer League days than N on its last League da
 test("carries on each row one rank chip per other selected League, in their order, with the item's rank and table there, or not traded there", async () => {
   const realm: Realm = "poe2";
   const type = "Runes";
-  const loneRune = { id: "runes-lone", name: "Lone Rune", detailsId: "lone-rune" };
+  const loneRune = {
+    id: "runes-lone",
+    name: "Lone Rune",
+    detailsId: "lone-rune",
+  };
   const scenario: PoeNinjaScenario = {
     [realm]: {
       indexState: {
         economyLeagues: [indexStateLeague(realm, "Dawn")],
-        oldEconomyLeagues: [indexStateLeague(realm, "Ember"), indexStateLeague(realm, "Frost")],
+        oldEconomyLeagues: [
+          indexStateLeague(realm, "Ember"),
+          indexStateLeague(realm, "Frost"),
+        ],
         buildLeagues: [],
       },
       economies: {
@@ -583,15 +725,24 @@ test("carries on each row one rank chip per other selected League, in their orde
   const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
   const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
   try {
-    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
-    const leagues = (await store.leagueStates({ realm })).map(({ league }) => league.name);
+    await syncRealms({
+      realms: [realm],
+      fetch: fakePoeNinjaFetch({ scenario, clock }).fetch,
+      clock,
+      store,
+    });
+    const leagues = (await store.leagueStates({ realm })).map(
+      ({ league }) => league.name,
+    );
     expect(leagues).toEqual(expect.arrayContaining(["Dawn", "Ember", "Frost"]));
     const [dawn, ember, frost] = ["Dawn", "Ember", "Frost"].map((name) => {
       const stored = leagues.find((league) => league === name);
-      if (stored === undefined) throw new Error(`expected ${name} to be stored`);
+      if (stored === undefined)
+        throw new Error(`expected ${name} to be stored`);
       return stored;
     });
-    if (dawn === undefined || ember === undefined || frost === undefined) throw new Error("expected three leagues");
+    if (dawn === undefined || ember === undefined || frost === undefined)
+      throw new Error("expected three leagues");
 
     const answer = await readRanking({
       reader,
@@ -609,23 +760,55 @@ test("carries on each row one rank chip per other selected League, in their orde
     expect(answer.kind).toBe("ranked");
     if (answer.kind !== "ranked") return;
     const chipsOf = (itemId: string) =>
-      [...answer.risers, ...answer.fallers].find(({ item }) => item.itemId === itemId)?.chips;
+      [...answer.risers, ...answer.fallers].find(
+        ({ item }) => item.itemId === itemId,
+      )?.chips;
     expect({
       first: chipsOf("runes-first"),
       second: chipsOf("runes-second"),
       lone: chipsOf("runes-lone"),
     }).toEqual({
       first: [
-        { kind: "ranked", league: "Ember", rank: 1, table: "fallers", mark: { kind: "normal" } },
-        { kind: "ranked", league: "Frost", rank: 2, table: "risers", mark: { kind: "normal" } },
+        {
+          kind: "ranked",
+          league: "Ember",
+          rank: 1,
+          table: "fallers",
+          mark: { kind: "normal" },
+        },
+        {
+          kind: "ranked",
+          league: "Frost",
+          rank: 2,
+          table: "risers",
+          mark: { kind: "normal" },
+        },
       ],
       second: [
-        { kind: "ranked", league: "Ember", rank: 1, table: "risers", mark: { kind: "normal" } },
-        { kind: "ranked", league: "Frost", rank: 1, table: "risers", mark: { kind: "normal" } },
+        {
+          kind: "ranked",
+          league: "Ember",
+          rank: 1,
+          table: "risers",
+          mark: { kind: "normal" },
+        },
+        {
+          kind: "ranked",
+          league: "Frost",
+          rank: 1,
+          table: "risers",
+          mark: { kind: "normal" },
+        },
       ],
       lone: [
         { kind: "not-traded", league: "Ember" },
-        { kind: "ranked", league: "Frost", rank: 1, table: "fallers", mark: { kind: "normal" } },
+        {
+          kind: "ranked",
+          league: "Frost",
+          rank: 1,
+          table: "fallers",
+          mark: { kind: "normal" },
+        },
       ],
     });
   } finally {
@@ -639,12 +822,19 @@ test("answers a chip for a League where the item trades under the Volume floor, 
   const type = "Runes";
   const busy = [10, 10, 10];
   const thin = [1, 1, 1];
-  const loneRune = { id: "runes-lone", name: "Lone Rune", detailsId: "lone-rune" };
+  const loneRune = {
+    id: "runes-lone",
+    name: "Lone Rune",
+    detailsId: "lone-rune",
+  };
   const scenario: PoeNinjaScenario = {
     [realm]: {
       indexState: {
         economyLeagues: [indexStateLeague(realm, "Dawn")],
-        oldEconomyLeagues: [indexStateLeague(realm, "Ember"), indexStateLeague(realm, "Frost")],
+        oldEconomyLeagues: [
+          indexStateLeague(realm, "Ember"),
+          indexStateLeague(realm, "Frost"),
+        ],
         buildLeagues: [],
       },
       economies: {
@@ -687,14 +877,23 @@ test("answers a chip for a League where the item trades under the Volume floor, 
   const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
   const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
   try {
-    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
-    const leagues = (await store.leagueStates({ realm })).map(({ league }) => league.name);
+    await syncRealms({
+      realms: [realm],
+      fetch: fakePoeNinjaFetch({ scenario, clock }).fetch,
+      clock,
+      store,
+    });
+    const leagues = (await store.leagueStates({ realm })).map(
+      ({ league }) => league.name,
+    );
     const [dawn, ember, frost] = ["Dawn", "Ember", "Frost"].map((name) => {
       const stored = leagues.find((league) => league === name);
-      if (stored === undefined) throw new Error(`expected ${name} to be stored`);
+      if (stored === undefined)
+        throw new Error(`expected ${name} to be stored`);
       return stored;
     });
-    if (dawn === undefined || ember === undefined || frost === undefined) throw new Error("expected three leagues");
+    if (dawn === undefined || ember === undefined || frost === undefined)
+      throw new Error("expected three leagues");
 
     const answer = await readRanking({
       reader,
@@ -711,7 +910,9 @@ test("answers a chip for a League where the item trades under the Volume floor, 
 
     expect(answer.kind).toBe("ranked");
     if (answer.kind !== "ranked") return;
-    const lone = [...answer.risers, ...answer.fallers].find(({ item }) => item.itemId === "runes-lone");
+    const lone = [...answer.risers, ...answer.fallers].find(
+      ({ item }) => item.itemId === "runes-lone",
+    );
     expect(lone?.chips).toEqual([
       { kind: "under-floor", league: "Ember" },
       { kind: "not-traded", league: "Frost" },
@@ -761,14 +962,23 @@ test("reports another selected League with fewer League days than N as day {last
   const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
   const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
   try {
-    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
-    const leagues = (await store.leagueStates({ realm })).map(({ league }) => league.name);
+    await syncRealms({
+      realms: [realm],
+      fetch: fakePoeNinjaFetch({ scenario, clock }).fetch,
+      clock,
+      store,
+    });
+    const leagues = (await store.leagueStates({ realm })).map(
+      ({ league }) => league.name,
+    );
     const [dawn, ember] = ["Dawn", "Ember"].map((name) => {
       const stored = leagues.find((league) => league === name);
-      if (stored === undefined) throw new Error(`expected ${name} to be stored`);
+      if (stored === undefined)
+        throw new Error(`expected ${name} to be stored`);
       return stored;
     });
-    if (dawn === undefined || ember === undefined) throw new Error("expected two leagues");
+    if (dawn === undefined || ember === undefined)
+      throw new Error("expected two leagues");
 
     const answer = await readRanking({
       reader,
@@ -786,7 +996,9 @@ test("reports another selected League with fewer League days than N as day {last
     expect(answer.kind).toBe("ranked");
     if (answer.kind !== "ranked") return;
     const chipsOf = (itemId: string) =>
-      [...answer.risers, ...answer.fallers].find(({ item }) => item.itemId === itemId)?.chips;
+      [...answer.risers, ...answer.fallers].find(
+        ({ item }) => item.itemId === itemId,
+      )?.chips;
     expect({
       leagues: answer.leagues,
       first: chipsOf("runes-first"),
@@ -796,8 +1008,24 @@ test("reports another selected League with fewer League days than N as day {last
         { league: "Dawn", reach: { kind: "full" } },
         { league: "Ember", reach: { kind: "capped", last: 2, of: 4 } },
       ],
-      first: [{ kind: "ranked", league: "Ember", rank: 1, table: "fallers", mark: { kind: "normal" } }],
-      second: [{ kind: "ranked", league: "Ember", rank: 1, table: "risers", mark: { kind: "normal" } }],
+      first: [
+        {
+          kind: "ranked",
+          league: "Ember",
+          rank: 1,
+          table: "fallers",
+          mark: { kind: "normal" },
+        },
+      ],
+      second: [
+        {
+          kind: "ranked",
+          league: "Ember",
+          rank: 1,
+          table: "risers",
+          mark: { kind: "normal" },
+        },
+      ],
     });
   } finally {
     await reader.close();
@@ -818,7 +1046,9 @@ test("answers every Change, sparkline rate and table of a League in the Base cur
       },
       economies: {
         Dawn: {
-          ...leagueEconomy(realm, REALM_TYPES[realm], { dailyRatesByItem: { chaos: chaosInDivine } }),
+          ...leagueEconomy(realm, REALM_TYPES[realm], {
+            dailyRatesByItem: { chaos: chaosInDivine },
+          }),
           ...typeEconomy(realm, type, {
             dailyRatesByItem: {
               chaos: chaosInDivine,
@@ -835,8 +1065,15 @@ test("answers every Change, sparkline rate and table of a League in the Base cur
   const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
   const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
   try {
-    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
-    const dawn = (await store.leagueStates({ realm })).find(({ league }) => league.name === "Dawn");
+    await syncRealms({
+      realms: [realm],
+      fetch: fakePoeNinjaFetch({ scenario, clock }).fetch,
+      clock,
+      store,
+    });
+    const dawn = (await store.leagueStates({ realm })).find(
+      ({ league }) => league.name === "Dawn",
+    );
     if (dawn === undefined) throw new Error("expected Dawn to be stored");
 
     const tablesIn = async (base: "divine" | "chaos") => {
@@ -858,19 +1095,28 @@ test("answers every Change, sparkline rate and table of a League in the Base cur
           itemId: item.itemId,
           rank,
           change,
-          series: series.map((point) => (point.kind === "rate" ? point.rate : point.kind)),
+          series: series.map((point) =>
+            point.kind === "rate" ? point.rate : point.kind,
+          ),
         }));
       return { risers: rowsOf(answer.risers), fallers: rowsOf(answer.fallers) };
     };
 
-    expect({ divine: await tablesIn("divine"), chaos: await tablesIn("chaos") }).toEqual({
+    expect({
+      divine: await tablesIn("divine"),
+      chaos: await tablesIn("chaos"),
+    }).toEqual({
       divine: {
         risers: [
           {
             itemId: "runes-second",
             rank: 1,
             change: expect.closeTo(0.5),
-            series: [expect.closeTo(1), expect.closeTo(1.2), expect.closeTo(1.5)],
+            series: [
+              expect.closeTo(1),
+              expect.closeTo(1.2),
+              expect.closeTo(1.5),
+            ],
           },
         ],
         fallers: [
@@ -878,7 +1124,11 @@ test("answers every Change, sparkline rate and table of a League in the Base cur
             itemId: "runes-first",
             rank: 1,
             change: expect.closeTo(-0.2),
-            series: [expect.closeTo(1), expect.closeTo(1.5), expect.closeTo(0.8)],
+            series: [
+              expect.closeTo(1),
+              expect.closeTo(1.5),
+              expect.closeTo(0.8),
+            ],
           },
         ],
       },
@@ -888,13 +1138,21 @@ test("answers every Change, sparkline rate and table of a League in the Base cur
             itemId: "runes-second",
             rank: 1,
             change: expect.closeTo(2),
-            series: [expect.closeTo(100), expect.closeTo(60), expect.closeTo(300)],
+            series: [
+              expect.closeTo(100),
+              expect.closeTo(60),
+              expect.closeTo(300),
+            ],
           },
           {
             itemId: "runes-first",
             rank: 2,
             change: expect.closeTo(0.6),
-            series: [expect.closeTo(100), expect.closeTo(75), expect.closeTo(160)],
+            series: [
+              expect.closeTo(100),
+              expect.closeTo(75),
+              expect.closeTo(160),
+            ],
           },
         ],
         fallers: [],
@@ -924,8 +1182,15 @@ test("answers that the Exalted Orb history is not synced for the Rank by League 
   const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
   const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
   try {
-    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
-    const dawn = (await store.leagueStates({ realm })).find(({ league }) => league.name === "Dawn");
+    await syncRealms({
+      realms: [realm],
+      fetch: fakePoeNinjaFetch({ scenario, clock }).fetch,
+      clock,
+      store,
+    });
+    const dawn = (await store.leagueStates({ realm })).find(
+      ({ league }) => league.name === "Dawn",
+    );
     if (dawn === undefined) throw new Error("expected Dawn to be stored");
 
     const answerIn = (base: "divine" | "exalted") =>
@@ -944,10 +1209,15 @@ test("answers that the Exalted Orb history is not synced for the Rank by League 
     const inDivine = await answerIn("divine");
     const rankedInDivine =
       inDivine.kind === "ranked"
-        ? [...inDivine.risers, ...inDivine.fallers].map(({ item }) => item.itemId).sort()
+        ? [...inDivine.risers, ...inDivine.fallers]
+            .map(({ item }) => item.itemId)
+            .sort()
         : inDivine;
 
-    expect({ divine: rankedInDivine, exalted: await answerIn("exalted") }).toEqual({
+    expect({
+      divine: rankedInDivine,
+      exalted: await answerIn("exalted"),
+    }).toEqual({
       divine: ["fossil-first", "fossil-second"],
       exalted: { kind: "base-unsynced", league: "Dawn", base: "exalted" },
     });
@@ -970,7 +1240,11 @@ test("answers that the Exalted Orb history is not synced for another selected Po
       economies: {
         Dawn: {
           ...leagueEconomy(realm, REALM_TYPES[realm]),
-          ...currencyEconomy(realm, { extraItems: [{ id: "exalted", name: "Exalted Orb", detailsId: "exalted-orb" }] }),
+          ...currencyEconomy(realm, {
+            extraItems: [
+              { id: "exalted", name: "Exalted Orb", detailsId: "exalted-orb" },
+            ],
+          }),
         },
         Ember: leagueEconomy(realm, REALM_TYPES[realm]),
       },
@@ -981,14 +1255,23 @@ test("answers that the Exalted Orb history is not synced for another selected Po
   const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
   const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
   try {
-    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
-    const leagues = (await store.leagueStates({ realm })).map(({ league }) => league.name);
+    await syncRealms({
+      realms: [realm],
+      fetch: fakePoeNinjaFetch({ scenario, clock }).fetch,
+      clock,
+      store,
+    });
+    const leagues = (await store.leagueStates({ realm })).map(
+      ({ league }) => league.name,
+    );
     const [dawn, ember] = ["Dawn", "Ember"].map((name) => {
       const stored = leagues.find((league) => league === name);
-      if (stored === undefined) throw new Error(`expected ${name} to be stored`);
+      if (stored === undefined)
+        throw new Error(`expected ${name} to be stored`);
       return stored;
     });
-    if (dawn === undefined || ember === undefined) throw new Error("expected two leagues");
+    if (dawn === undefined || ember === undefined)
+      throw new Error("expected two leagues");
 
     const answer = await readRanking({
       reader,
@@ -1016,8 +1299,14 @@ test("answers that the Exalted Orb history is not synced for another selected Po
         { league: "Ember", reach: { kind: "base-unsynced" } },
       ],
       rows: [
-        { itemId: "fossil-first", chips: [{ kind: "base-unsynced", league: "Ember" }] },
-        { itemId: "fossil-second", chips: [{ kind: "base-unsynced", league: "Ember" }] },
+        {
+          itemId: "fossil-first",
+          chips: [{ kind: "base-unsynced", league: "Ember" }],
+        },
+        {
+          itemId: "fossil-second",
+          chips: [{ kind: "base-unsynced", league: "Ember" }],
+        },
       ],
     });
   } finally {

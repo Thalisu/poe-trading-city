@@ -57,12 +57,20 @@ export function fakePoeNinjaFetch(args: {
 }): FakePoeNinja {
   const requests: ServedRequest[] = [];
   let inFlight = 0;
-  const pending = (args.interruptions ?? []).map((interruption) => ({ ...interruption, left: interruption.times }));
+  const pending = (args.interruptions ?? []).map((interruption) => ({
+    ...interruption,
+    left: interruption.times,
+  }));
 
   const fetch = async (input: URL, init?: RequestInit): Promise<Response> => {
     const url = new URL(input.toString());
     const ifNoneMatch = new Headers(init?.headers).get("if-none-match");
-    requests.push({ url: url.toString(), startedAt: args.clock.now(), inFlightAtStart: inFlight, ifNoneMatch });
+    requests.push({
+      url: url.toString(),
+      startedAt: args.clock.now(),
+      inFlightAtStart: inFlight,
+      ifNoneMatch,
+    });
     inFlight += 1;
     try {
       // Answers on a later macrotask, like a real response, so a request started concurrently shows as in flight.
@@ -74,10 +82,15 @@ export function fakePoeNinjaFetch(args: {
   };
 
   const answer = (url: URL): Response => {
-    const interruption = pending.find(({ matches, left }) => left > 0 && matches(url));
+    const interruption = pending.find(
+      ({ matches, left }) => left > 0 && matches(url),
+    );
     if (interruption) {
       interruption.left -= 1;
-      return new Response(null, { status: interruption.status, headers: interruption.headers });
+      return new Response(null, {
+        status: interruption.status,
+        headers: interruption.headers,
+      });
     }
     if (url.origin !== "https://poe.ninja") return notFound();
     const match = /^\/(poe1|poe2)\/api\/(.+)$/.exec(url.pathname);
@@ -90,10 +103,14 @@ export function fakePoeNinjaFetch(args: {
 
     const league = url.searchParams.get("league");
     const type = url.searchParams.get("type");
-    const economy = league !== null && type !== null ? realm.economies[league]?.[type] : undefined;
+    const economy =
+      league !== null && type !== null
+        ? realm.economies[league]?.[type]
+        : undefined;
     if (!economy) return notFound();
 
-    if (route === "economy/exchange/current/overview") return json(economy.overview);
+    if (route === "economy/exchange/current/overview")
+      return json(economy.overview);
     if (route === "economy/exchange/current/details") {
       const details = economy.details[url.searchParams.get("id") ?? ""];
       return details ? json(details) : notFound();
@@ -101,10 +118,15 @@ export function fakePoeNinjaFetch(args: {
     return notFound();
   };
 
-  const conditional = (url: URL, ifNoneMatch: string | null, response: Response): Response => {
+  const conditional = (
+    url: URL,
+    ifNoneMatch: string | null,
+    response: Response,
+  ): Response => {
     if (!args.etags || response.status !== 200) return response;
     const etag = etagFor(url.toString());
-    if (ifNoneMatch === etag) return new Response(null, { status: 304, headers: { etag } });
+    if (ifNoneMatch === etag)
+      return new Response(null, { status: 304, headers: { etag } });
     response.headers.set("etag", etag);
     return response;
   };

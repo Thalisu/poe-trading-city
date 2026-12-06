@@ -15,13 +15,24 @@ export type BaseInPivot =
   | { readonly kind: "rates"; readonly points: readonly HistoryPoint[] };
 
 /** An item's points against the Pivot currency, as Base currency rates: each divided by the Base currency's rate in the Pivot on the same day. A day without a same-day Base rate drops out. */
-export function toBaseCurrency(args: { item: readonly HistoryPoint[]; base: BaseInPivot }): readonly HistoryPoint[] {
+export function toBaseCurrency(args: {
+  item: readonly HistoryPoint[];
+  base: BaseInPivot;
+}): readonly HistoryPoint[] {
   const { item, base } = args;
   if (base.kind === "is-pivot") return item;
-  const baseRates = new Map(base.points.map((point) => [point.day, point.rate]));
+  const baseRates = new Map(
+    base.points.map((point) => [point.day, point.rate]),
+  );
   return item.flatMap((point) => {
     const baseRate = baseRates.get(point.day);
     if (baseRate === undefined) return [];
-    return [{ day: point.day, rate: (point.rate / baseRate) as Rate, volume: point.volume }];
+    return [
+      {
+        day: point.day,
+        rate: (point.rate / baseRate) as Rate,
+        volume: point.volume,
+      },
+    ];
   });
 }

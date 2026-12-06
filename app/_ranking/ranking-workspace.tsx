@@ -1,7 +1,16 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useEffectEvent, useOptimistic, useRef, useState, useTransition, type KeyboardEvent, type MouseEvent } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useOptimistic,
+  useRef,
+  useState,
+  useTransition,
+  type KeyboardEvent,
+  type MouseEvent,
+} from "react";
 import type { ItemId } from "@/lib/economy/types";
 import type { LeagueReach, RankedRow } from "@/lib/ranking/contract";
 import { selectionHref, type RankingSelection } from "@/lib/ranking/selection";
@@ -29,24 +38,36 @@ export function RankingWorkspace(props: {
   const { query } = selection;
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [open, setOpen] = useOptimistic<ItemId | undefined>(comparison?.item.itemId);
+  const [open, setOpen] = useOptimistic<ItemId | undefined>(
+    comparison?.item.itemId,
+  );
   const [last, setLast] = useState<ItemId | undefined>(open);
   const tables = useRef<HTMLDivElement>(null);
   const others = query.leagues.kind === "some" ? query.leagues.others : [];
-  const tabStop = open ?? last ?? risers[0]?.item.itemId ?? fallers[0]?.item.itemId;
+  const tabStop =
+    open ?? last ?? risers[0]?.item.itemId ?? fallers[0]?.item.itemId;
 
   const select = (item: ItemId | undefined) => {
     if (item !== undefined) setLast(item);
     startTransition(() => {
       setOpen(item);
-      router.push(selectionHref({ selection, change: item === undefined ? { kind: "close" } : { kind: "open", item } }), { scroll: false });
+      router.push(
+        selectionHref({
+          selection,
+          change:
+            item === undefined ? { kind: "close" } : { kind: "open", item },
+        }),
+        { scroll: false },
+      );
     });
   };
 
   /** Closes the panel and hands focus back to the row it compared, so the arrow keys carry on from there. */
   const close = () => {
     if (open === undefined) return;
-    tables.current?.querySelector<HTMLElement>(`tr[data-item="${CSS.escape(open)}"]`)?.focus();
+    tables.current
+      ?.querySelector<HTMLElement>(`tr[data-item="${CSS.escape(open)}"]`)
+      ?.focus();
     select(undefined);
   };
 
@@ -77,11 +98,15 @@ export function RankingWorkspace(props: {
       if (item !== open) select(item);
       return;
     }
-    const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+    const step =
+      event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
     if (step === 0) return;
     event.preventDefault();
-    const rows = [...event.currentTarget.querySelectorAll<HTMLElement>("tr[data-item]")];
-    const next = rows[rows.findIndex((row) => row.dataset.item === item) + step];
+    const rows = [
+      ...event.currentTarget.querySelectorAll<HTMLElement>("tr[data-item]"),
+    ];
+    const next =
+      rows[rows.findIndex((row) => row.dataset.item === item) + step];
     if (next === undefined) return;
     next.focus();
     select(next.dataset.item as ItemId);
@@ -101,13 +126,27 @@ export function RankingWorkspace(props: {
   );
 
   return (
-    <div className={open === undefined ? "workspace" : "workspace workspace-open"}>
-      <div ref={tables} className="tables" id="ranking-tables" role="tabpanel" aria-labelledby="rank-by-active" onClick={onClick} onKeyDown={onKeyDown}>
+    <div
+      className={open === undefined ? "workspace" : "workspace workspace-open"}
+    >
+      <div
+        ref={tables}
+        className="tables"
+        id="ranking-tables"
+        role="tabpanel"
+        aria-labelledby="rank-by-active"
+        onClick={onClick}
+        onKeyDown={onKeyDown}
+      >
         {table("risers", risers)}
         {table("fallers", fallers)}
       </div>
       {open === undefined ? null : comparison === null ? (
-        <aside className="overview overview-loading" aria-busy="true" aria-label="Loading the overview" />
+        <aside
+          className="overview overview-loading"
+          aria-busy="true"
+          aria-label="Loading the overview"
+        />
       ) : (
         <OverviewPanel
           comparison={comparison}

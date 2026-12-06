@@ -4,10 +4,18 @@ import { afterAll, beforeEach, expect, test } from "vitest";
 import { REALM_TYPES } from "@/lib/economy/realms";
 import { connectStore } from "@/lib/store/league-store";
 import { syncRealms } from "@/lib/sync/sync-realms";
-import { indexStateLeague, leagueEconomy, type PoeNinjaScenario } from "@/test/factories/poe-ninja";
+import {
+  indexStateLeague,
+  leagueEconomy,
+  type PoeNinjaScenario,
+} from "@/test/factories/poe-ninja";
 import { fakeClock } from "@/test/mocks/clock";
 import { fakePoeNinjaFetch } from "@/test/mocks/poe-ninja";
-import { closeLocalDatabase, emptyLeagueTables, localSupabaseDatabaseUrl } from "@/test/helpers/local-database";
+import {
+  closeLocalDatabase,
+  emptyLeagueTables,
+  localSupabaseDatabaseUrl,
+} from "@/test/helpers/local-database";
 
 beforeEach(async () => {
   await emptyLeagueTables();
@@ -36,13 +44,16 @@ async function postgresRelay(): Promise<PostgresRelay> {
   const sockets = new Set<net.Socket>();
 
   const server = net.createServer((client) => {
-    const database = net.connect({ host: upstream.hostname, port: Number(upstream.port) });
+    const database = net.connect({
+      host: upstream.hostname,
+      port: Number(upstream.port),
+    });
     sockets.add(client);
     sockets.add(database);
     let pending = Buffer.alloc(0);
     let untyped = true;
 
-    client.on("data", (chunk) => {
+    client.on("data", (chunk: Buffer) => {
       database.write(chunk);
       pending = Buffer.concat([pending, chunk]);
       for (;;) {
@@ -60,7 +71,9 @@ async function postgresRelay(): Promise<PostgresRelay> {
         if (pending.length < 1 + length) return;
         if (String.fromCharCode(pending[0]) === "P") {
           const body = pending.subarray(5, 1 + length);
-          parsedStatementNames.push(body.subarray(0, body.indexOf(0)).toString("utf8"));
+          parsedStatementNames.push(
+            body.subarray(0, body.indexOf(0)).toString("utf8"),
+          );
         }
         pending = pending.subarray(1 + length);
       }
@@ -74,7 +87,8 @@ async function postgresRelay(): Promise<PostgresRelay> {
 
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
-  if (address === null || typeof address === "string") throw new Error("The relay is not listening on a TCP port");
+  if (address === null || typeof address === "string")
+    throw new Error("The relay is not listening on a TCP port");
   const relayed = new URL(localSupabaseDatabaseUrl);
   relayed.port = String(address.port);
 
@@ -108,7 +122,9 @@ test("the store runs every query as an unnamed statement, so a transaction-mode 
     await syncRealms({ realms: ["poe1"], fetch: poeNinja.fetch, clock, store });
     const progress = await store.leagueProgress({ realm: "poe1" });
 
-    expect(progress.map(({ league }) => `${league.realm}/${league.name}`)).toEqual(["poe1/Covens"]);
+    expect(
+      progress.map(({ league }) => `${league.realm}/${league.name}`),
+    ).toEqual(["poe1/Covens"]);
     expect(progress[0].items.found).toBeGreaterThan(0);
     expect(progress[0].items.synced).toBe(progress[0].items.found);
   } finally {

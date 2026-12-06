@@ -14,10 +14,19 @@ import {
 import { readRanking } from "@/lib/ranking/ranking";
 import { syncRealms } from "@/lib/sync/sync-realms";
 import { connectReader, connectStore } from "@/lib/store/league-store";
-import { indexStateLeague, leagueEconomy, type PoeNinjaScenario, type Realm } from "@/test/factories/poe-ninja";
+import {
+  indexStateLeague,
+  leagueEconomy,
+  type PoeNinjaScenario,
+  type Realm,
+} from "@/test/factories/poe-ninja";
 import { fakeClock } from "@/test/mocks/clock";
 import { fakePoeNinjaFetch } from "@/test/mocks/poe-ninja";
-import { closeLocalDatabase, emptyLeagueTables, localSupabaseDatabaseUrl } from "@/test/helpers/local-database";
+import {
+  closeLocalDatabase,
+  emptyLeagueTables,
+  localSupabaseDatabaseUrl,
+} from "@/test/helpers/local-database";
 
 beforeEach(async () => {
   await emptyLeagueTables();
@@ -47,11 +56,17 @@ test("reads an address with no selections as PoE 1, Divine, Currency, the curren
   const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
   const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
   try {
-    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
+    await syncRealms({
+      realms: [realm],
+      fetch: fakePoeNinjaFetch({ scenario, clock }).fetch,
+      clock,
+      store,
+    });
     const states = await store.leagueStates({ realm });
     for (const name of ["Covens", "Mirage"]) {
       const stored = states.find(({ league }) => league.name === name);
-      if (stored === undefined) throw new Error(`expected ${name} to be stored`);
+      if (stored === undefined)
+        throw new Error(`expected ${name} to be stored`);
       expect(stored.start.kind).toBe("known");
     }
 
@@ -81,12 +96,20 @@ describe("takes as the default Leagues the current League without the Realm's ha
     {
       realm: "poe1" as const,
       current: { softcore: "Keepers", hardcore: "Hardcore Keepers" },
-      ended: { latest: "Mercenaries", older: "Affliction", hardcore: "Hardcore Mercenaries" },
+      ended: {
+        latest: "Mercenaries",
+        older: "Affliction",
+        hardcore: "Hardcore Mercenaries",
+      },
     },
     {
       realm: "poe2" as const,
       current: { softcore: "Runes of Aldur", hardcore: "HC Runes of Aldur" },
-      ended: { latest: "Rise of the Abyssal", older: "Dawn of the Hunt", hardcore: "HC Rise of the Abyssal" },
+      ended: {
+        latest: "Rise of the Abyssal",
+        older: "Dawn of the Hunt",
+        hardcore: "HC Rise of the Abyssal",
+      },
     },
   ])("in $realm", async ({ realm, current, ended }) => {
     const firstDays: Record<string, string> = {
@@ -97,13 +120,21 @@ describe("takes as the default Leagues the current League without the Realm's ha
       [ended.hardcore]: "2026-07-15",
     };
     const economies = Object.fromEntries(
-      Object.entries(firstDays).map(([name, firstDay]) => [name, leagueEconomy(realm, REALM_TYPES[realm], { firstDay })]),
+      Object.entries(firstDays).map(([name, firstDay]) => [
+        name,
+        leagueEconomy(realm, REALM_TYPES[realm], { firstDay }),
+      ]),
     );
     const scenario: PoeNinjaScenario = {
       [realm]: {
         indexState: {
-          economyLeagues: [indexStateLeague(realm, current.hardcore), indexStateLeague(realm, current.softcore)],
-          oldEconomyLeagues: [ended.hardcore, ended.older, ended.latest].map((name) => indexStateLeague(realm, name)),
+          economyLeagues: [
+            indexStateLeague(realm, current.hardcore),
+            indexStateLeague(realm, current.softcore),
+          ],
+          oldEconomyLeagues: [ended.hardcore, ended.older, ended.latest].map(
+            (name) => indexStateLeague(realm, name),
+          ),
           buildLeagues: [],
         },
         economies,
@@ -113,12 +144,21 @@ describe("takes as the default Leagues the current League without the Realm's ha
     const clock = fakeClock();
     const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
     try {
-      await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
+      await syncRealms({
+        realms: [realm],
+        fetch: fakePoeNinjaFetch({ scenario, clock }).fetch,
+        clock,
+        store,
+      });
       const reports = await store.leagueReports({ realm });
       for (const [name, firstDay] of Object.entries(firstDays)) {
         const stored = reports.find(({ league }) => league.name === name);
-        if (stored === undefined) throw new Error(`expected ${name} to be stored`);
-        expect(stored.start).toMatchObject({ kind: "known", dayZero: firstDay });
+        if (stored === undefined)
+          throw new Error(`expected ${name} to be stored`);
+        expect(stored.start).toMatchObject({
+          kind: "known",
+          dayZero: firstDay,
+        });
       }
 
       expect(defaultLeagues({ realm, reports })).toEqual({
@@ -143,15 +183,24 @@ test('lists a Realm\'s Leagues in a "Current" group and an "Ended" group, each h
     Affliction: "2026-01-10",
   };
   const economies = Object.fromEntries(
-    Object.entries(firstDays).map(([name, firstDay]) => [name, leagueEconomy(realm, REALM_TYPES[realm], { firstDay })]),
+    Object.entries(firstDays).map(([name, firstDay]) => [
+      name,
+      leagueEconomy(realm, REALM_TYPES[realm], { firstDay }),
+    ]),
   );
   const scenario: PoeNinjaScenario = {
     [realm]: {
       indexState: {
-        economyLeagues: [indexStateLeague(realm, "Hardcore Keepers"), indexStateLeague(realm, "Keepers")],
-        oldEconomyLeagues: ["Affliction", "Hardcore Mercenaries", "Settlers", "Mercenaries"].map((name) =>
-          indexStateLeague(realm, name),
-        ),
+        economyLeagues: [
+          indexStateLeague(realm, "Hardcore Keepers"),
+          indexStateLeague(realm, "Keepers"),
+        ],
+        oldEconomyLeagues: [
+          "Affliction",
+          "Hardcore Mercenaries",
+          "Settlers",
+          "Mercenaries",
+        ].map((name) => indexStateLeague(realm, name)),
         buildLeagues: [],
       },
       economies,
@@ -162,11 +211,17 @@ test('lists a Realm\'s Leagues in a "Current" group and an "Ended" group, each h
   const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
   const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
   try {
-    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
+    await syncRealms({
+      realms: [realm],
+      fetch: fakePoeNinjaFetch({ scenario, clock }).fetch,
+      clock,
+      store,
+    });
     const reports = await store.leagueReports({ realm });
     for (const [name, firstDay] of Object.entries(firstDays)) {
       const stored = reports.find(({ league }) => league.name === name);
-      if (stored === undefined) throw new Error(`expected ${name} to be stored`);
+      if (stored === undefined)
+        throw new Error(`expected ${name} to be stored`);
       expect(stored.start).toMatchObject({ kind: "known", dayZero: firstDay });
     }
 
@@ -202,20 +257,33 @@ function addressParams(href: string): AddressParams {
 
 function withOthersAsSet(query: RankingQuery): RankingQuery {
   if (query.leagues.kind === "none") return query;
-  return { ...query, leagues: { ...query.leagues, others: [...query.leagues.others].sort() } };
+  return {
+    ...query,
+    leagues: { ...query.leagues, others: [...query.leagues.others].sort() },
+  };
 }
 
 test('reopens the same Realm, Base currency, type, Leagues, "Rank by" League and League day N from the address written for a selection', async () => {
   const realm: Realm = "poe1";
-  const firstDays: Record<string, string> = { Covens: "2026-11-20", Mirage: "2026-06-01", Affliction: "2026-01-10" };
+  const firstDays: Record<string, string> = {
+    Covens: "2026-11-20",
+    Mirage: "2026-06-01",
+    Affliction: "2026-01-10",
+  };
   const economies = Object.fromEntries(
-    Object.entries(firstDays).map(([name, firstDay]) => [name, leagueEconomy(realm, REALM_TYPES[realm], { firstDay, days: 10 })]),
+    Object.entries(firstDays).map(([name, firstDay]) => [
+      name,
+      leagueEconomy(realm, REALM_TYPES[realm], { firstDay, days: 10 }),
+    ]),
   );
   const scenario: PoeNinjaScenario = {
     [realm]: {
       indexState: {
         economyLeagues: [indexStateLeague(realm, "Covens")],
-        oldEconomyLeagues: [indexStateLeague(realm, "Affliction"), indexStateLeague(realm, "Mirage")],
+        oldEconomyLeagues: [
+          indexStateLeague(realm, "Affliction"),
+          indexStateLeague(realm, "Mirage"),
+        ],
         buildLeagues: [],
       },
       economies,
@@ -226,41 +294,85 @@ test('reopens the same Realm, Base currency, type, Leagues, "Rank by" League and
   const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
   const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
   try {
-    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
+    await syncRealms({
+      realms: [realm],
+      fetch: fakePoeNinjaFetch({ scenario, clock }).fetch,
+      clock,
+      store,
+    });
     const reports = await store.leagueReports({ realm });
     for (const [name, firstDay] of Object.entries(firstDays)) {
       const stored = reports.find(({ league }) => league.name === name);
-      if (stored === undefined) throw new Error(`expected ${name} to be stored`);
+      if (stored === undefined)
+        throw new Error(`expected ${name} to be stored`);
       expect(stored.start).toMatchObject({ kind: "known", dayZero: firstDay });
     }
 
-    const reopen = async (selection: RankingSelection, change: SelectionChange): Promise<RankingSelection> =>
-      readSelection({ reader, params: addressParams(selectionHref({ selection, change })) });
+    const reopen = async (
+      selection: RankingSelection,
+      change: SelectionChange,
+    ): Promise<RankingSelection> =>
+      readSelection({
+        reader,
+        params: addressParams(selectionHref({ selection, change })),
+      });
 
     let selection = await readSelection({ reader, params: {} });
-    const unselected = [...selection.leagues.current, ...selection.leagues.ended].find(({ checked }) => !checked);
-    if (unselected === undefined) throw new Error("expected a League left out of the default selection");
-    if (selection.query.leagues.kind === "none") throw new Error("expected default Leagues to be selected");
-    const { rankBy: defaultRankBy, others: defaultOthers } = selection.query.leagues;
+    const unselected = [
+      ...selection.leagues.current,
+      ...selection.leagues.ended,
+    ].find(({ checked }) => !checked);
+    if (unselected === undefined)
+      throw new Error("expected a League left out of the default selection");
+    if (selection.query.leagues.kind === "none")
+      throw new Error("expected default Leagues to be selected");
+    const { rankBy: defaultRankBy, others: defaultOthers } =
+      selection.query.leagues;
 
-    const steps: readonly { change: SelectionChange; applied: Partial<RankingQuery> }[] = [
+    const steps: readonly {
+      change: SelectionChange;
+      applied: Partial<RankingQuery>;
+    }[] = [
       { change: { kind: "base", base: "chaos" }, applied: { base: "chaos" } },
-      { change: { kind: "type", type: "Essence" }, applied: { type: "Essence" } },
+      {
+        change: { kind: "type", type: "Essence" },
+        applied: { type: "Essence" },
+      },
       {
         change: { kind: "check", league: unselected.name },
-        applied: { leagues: { kind: "some", rankBy: defaultRankBy, others: [...defaultOthers, unselected.name] } },
+        applied: {
+          leagues: {
+            kind: "some",
+            rankBy: defaultRankBy,
+            others: [...defaultOthers, unselected.name],
+          },
+        },
       },
       {
         change: { kind: "rank-by", league: unselected.name },
-        applied: { leagues: { kind: "some", rankBy: unselected.name, others: [...defaultOthers, defaultRankBy] } },
+        applied: {
+          leagues: {
+            kind: "some",
+            rankBy: unselected.name,
+            others: [...defaultOthers, defaultRankBy],
+          },
+        },
       },
-      { change: { kind: "up-to", day: leagueDay(7) }, applied: { upTo: leagueDay(7) } },
-      { change: { kind: "low-volume", lowVolume: "shown" }, applied: { lowVolume: "shown" } },
+      {
+        change: { kind: "up-to", day: leagueDay(7) },
+        applied: { upTo: leagueDay(7) },
+      },
+      {
+        change: { kind: "low-volume", lowVolume: "shown" },
+        applied: { lowVolume: "shown" },
+      },
     ];
     for (const { change, applied } of steps) {
       const previous = selection.query;
       selection = await reopen(selection, change);
-      expect(withOthersAsSet(selection.query), change.kind).toEqual(withOthersAsSet({ ...previous, ...applied }));
+      expect(withOthersAsSet(selection.query), change.kind).toEqual(
+        withOthersAsSet({ ...previous, ...applied }),
+      );
     }
   } finally {
     await reader.close();
@@ -268,13 +380,22 @@ test('reopens the same Realm, Base currency, type, Leagues, "Rank by" League and
   }
 });
 
-async function syncBothRealms(store: ReturnType<typeof connectStore>): Promise<void> {
+async function syncBothRealms(
+  store: ReturnType<typeof connectStore>,
+): Promise<void> {
   const realmLeagues = {
     poe1: { current: ["Covens"], ended: ["Affliction", "Mirage"] },
-    poe2: { current: ["HC Runes of Aldur", "Runes of Aldur"], ended: ["Dawn of the Hunt", "Rise of the Abyssal"] },
+    poe2: {
+      current: ["HC Runes of Aldur", "Runes of Aldur"],
+      ended: ["Dawn of the Hunt", "Rise of the Abyssal"],
+    },
   } as const;
   const firstDays: Record<Realm, Record<string, string>> = {
-    poe1: { Covens: "2026-11-20", Mirage: "2026-06-01", Affliction: "2026-01-10" },
+    poe1: {
+      Covens: "2026-11-20",
+      Mirage: "2026-06-01",
+      Affliction: "2026-01-10",
+    },
     poe2: {
       "Runes of Aldur": "2026-11-20",
       "HC Runes of Aldur": "2026-11-20",
@@ -288,8 +409,12 @@ async function syncBothRealms(store: ReturnType<typeof connectStore>): Promise<v
       realm,
       {
         indexState: {
-          economyLeagues: realmLeagues[realm].current.map((name) => indexStateLeague(realm, name)),
-          oldEconomyLeagues: realmLeagues[realm].ended.map((name) => indexStateLeague(realm, name)),
+          economyLeagues: realmLeagues[realm].current.map((name) =>
+            indexStateLeague(realm, name),
+          ),
+          oldEconomyLeagues: realmLeagues[realm].ended.map((name) =>
+            indexStateLeague(realm, name),
+          ),
           buildLeagues: [],
         },
         economies: Object.fromEntries(
@@ -303,12 +428,18 @@ async function syncBothRealms(store: ReturnType<typeof connectStore>): Promise<v
   );
 
   const clock = fakeClock();
-  await syncRealms({ realms: [...realms], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
+  await syncRealms({
+    realms: [...realms],
+    fetch: fakePoeNinjaFetch({ scenario, clock }).fetch,
+    clock,
+    store,
+  });
   for (const realm of realms) {
     const reports = await store.leagueReports({ realm });
     for (const [name, firstDay] of Object.entries(firstDays[realm])) {
       const stored = reports.find(({ league }) => league.name === name);
-      if (stored === undefined) throw new Error(`expected ${name} to be stored in ${realm}`);
+      if (stored === undefined)
+        throw new Error(`expected ${name} to be stored in ${realm}`);
       expect(stored.start).toMatchObject({ kind: "known", dayZero: firstDay });
     }
   }
@@ -320,22 +451,52 @@ test("resets the Leagues on a Realm switch to that Realm's current League plus i
   try {
     await syncBothRealms(store);
 
-    const reopen = async (selection: RankingSelection, change: SelectionChange): Promise<RankingSelection> =>
-      readSelection({ reader, params: addressParams(selectionHref({ selection, change })) });
+    const reopen = async (
+      selection: RankingSelection,
+      change: SelectionChange,
+    ): Promise<RankingSelection> =>
+      readSelection({
+        reader,
+        params: addressParams(selectionHref({ selection, change })),
+      });
 
     let selection = await readSelection({ reader, params: {} });
-    const unselected = [...selection.leagues.current, ...selection.leagues.ended].find(({ checked }) => !checked);
-    if (unselected === undefined) throw new Error("expected a PoE 1 League left out of the default selection");
-    selection = await reopen(selection, { kind: "check", league: unselected.name });
-    selection = await reopen(selection, { kind: "rank-by", league: unselected.name });
-    expect(selection.query).toMatchObject({ realm: "poe1", type: "Currency", leagues: { rankBy: unselected.name } });
+    const unselected = [
+      ...selection.leagues.current,
+      ...selection.leagues.ended,
+    ].find(({ checked }) => !checked);
+    if (unselected === undefined)
+      throw new Error(
+        "expected a PoE 1 League left out of the default selection",
+      );
+    selection = await reopen(selection, {
+      kind: "check",
+      league: unselected.name,
+    });
+    selection = await reopen(selection, {
+      kind: "rank-by",
+      league: unselected.name,
+    });
+    expect(selection.query).toMatchObject({
+      realm: "poe1",
+      type: "Currency",
+      leagues: { rankBy: unselected.name },
+    });
 
     const switched = await reopen(selection, { kind: "realm", realm: "poe2" });
 
-    expect({ realm: switched.query.realm, type: switched.query.type, leagues: switched.query.leagues }).toEqual({
+    expect({
+      realm: switched.query.realm,
+      type: switched.query.type,
+      leagues: switched.query.leagues,
+    }).toEqual({
       realm: "poe2",
       type: "Currency",
-      leagues: { kind: "some", rankBy: "Runes of Aldur", others: ["Rise of the Abyssal"] },
+      leagues: {
+        kind: "some",
+        rankBy: "Runes of Aldur",
+        others: ["Rise of the Abyssal"],
+      },
     });
   } finally {
     await reader.close();
@@ -349,15 +510,27 @@ test("takes the Realm's first type on a Realm switch when the Realm does not off
   try {
     await syncBothRealms(store);
 
-    const reopen = async (selection: RankingSelection, change: SelectionChange): Promise<RankingSelection> =>
-      readSelection({ reader, params: addressParams(selectionHref({ selection, change })) });
+    const reopen = async (
+      selection: RankingSelection,
+      change: SelectionChange,
+    ): Promise<RankingSelection> =>
+      readSelection({
+        reader,
+        params: addressParams(selectionHref({ selection, change })),
+      });
 
-    const essence = await reopen(await readSelection({ reader, params: {} }), { kind: "type", type: "Essence" });
+    const essence = await reopen(await readSelection({ reader, params: {} }), {
+      kind: "type",
+      type: "Essence",
+    });
     expect(essence.query).toMatchObject({ realm: "poe1", type: "Essence" });
 
     const switched = await reopen(essence, { kind: "realm", realm: "poe2" });
 
-    expect({ realm: switched.query.realm, type: switched.query.type }).toEqual({ realm: "poe2", type: "Currency" });
+    expect({ realm: switched.query.realm, type: switched.query.type }).toEqual({
+      realm: "poe2",
+      type: "Currency",
+    });
   } finally {
     await reader.close();
     await store.close();
@@ -372,13 +545,19 @@ test('bounds "Up to day" from League day 1 to the last League day of the longest
     Affliction: { firstDay: "2026-01-10", days: 20 },
   };
   const economies = Object.fromEntries(
-    Object.entries(histories).map(([name, history]) => [name, leagueEconomy(realm, REALM_TYPES[realm], history)]),
+    Object.entries(histories).map(([name, history]) => [
+      name,
+      leagueEconomy(realm, REALM_TYPES[realm], history),
+    ]),
   );
   const scenario: PoeNinjaScenario = {
     [realm]: {
       indexState: {
         economyLeagues: [indexStateLeague(realm, "Covens")],
-        oldEconomyLeagues: [indexStateLeague(realm, "Affliction"), indexStateLeague(realm, "Mirage")],
+        oldEconomyLeagues: [
+          indexStateLeague(realm, "Affliction"),
+          indexStateLeague(realm, "Mirage"),
+        ],
         buildLeagues: [],
       },
       economies,
@@ -389,18 +568,31 @@ test('bounds "Up to day" from League day 1 to the last League day of the longest
   const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
   const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
   try {
-    await syncRealms({ realms: [realm], fetch: fakePoeNinjaFetch({ scenario, clock }).fetch, clock, store });
+    await syncRealms({
+      realms: [realm],
+      fetch: fakePoeNinjaFetch({ scenario, clock }).fetch,
+      clock,
+      store,
+    });
     const reports = await store.leagueReports({ realm });
     for (const [name, { firstDay }] of Object.entries(histories)) {
       const stored = reports.find(({ league }) => league.name === name);
-      if (stored === undefined) throw new Error(`expected ${name} to be stored`);
+      if (stored === undefined)
+        throw new Error(`expected ${name} to be stored`);
       expect(stored.start).toMatchObject({ kind: "known", dayZero: firstDay });
     }
 
     const selection = await readSelection({ reader, params: {} });
-    expect(selection.query.leagues).toEqual({ kind: "some", rankBy: "Covens", others: ["Mirage"] });
+    expect(selection.query.leagues).toEqual({
+      kind: "some",
+      rankBy: "Covens",
+      others: ["Mirage"],
+    });
 
-    expect(selection.upToRange).toEqual({ first: leagueDay(1), last: leagueDay(11) });
+    expect(selection.upToRange).toEqual({
+      first: leagueDay(1),
+      last: leagueDay(11),
+    });
 
     const beyond = await readSelection({ reader, params: { upTo: "40" } });
 
@@ -419,18 +611,39 @@ test('moves "Rank by" to the first League still selected, in listing order, when
 
     const selection = await readSelection({
       reader,
-      params: { realm: "poe1", league: ["Covens", "Affliction", "Mirage"], rankBy: "Covens" },
+      params: {
+        realm: "poe1",
+        league: ["Covens", "Affliction", "Mirage"],
+        rankBy: "Covens",
+      },
     });
-    expect(selection.query.leagues).toEqual({ kind: "some", rankBy: "Covens", others: ["Affliction", "Mirage"] });
-    expect(selection.leagues.ended.map(({ name }) => name)).toEqual(["Mirage", "Affliction"]);
-    if (selection.query.leagues.kind !== "some") throw new Error("expected Leagues to be selected");
+    expect(selection.query.leagues).toEqual({
+      kind: "some",
+      rankBy: "Covens",
+      others: ["Affliction", "Mirage"],
+    });
+    expect(selection.leagues.ended.map(({ name }) => name)).toEqual([
+      "Mirage",
+      "Affliction",
+    ]);
+    if (selection.query.leagues.kind !== "some")
+      throw new Error("expected Leagues to be selected");
 
     const unchecked = await readSelection({
       reader,
-      params: addressParams(selectionHref({ selection, change: { kind: "uncheck", league: selection.query.leagues.rankBy } })),
+      params: addressParams(
+        selectionHref({
+          selection,
+          change: { kind: "uncheck", league: selection.query.leagues.rankBy },
+        }),
+      ),
     });
 
-    expect(unchecked.query.leagues).toEqual({ kind: "some", rankBy: "Mirage", others: ["Affliction"] });
+    expect(unchecked.query.leagues).toEqual({
+      kind: "some",
+      rankBy: "Mirage",
+      others: ["Affliction"],
+    });
   } finally {
     await reader.close();
     await store.close();
@@ -443,17 +656,32 @@ test("selects no League once the last selected League is unchecked, so the ranki
   try {
     await syncBothRealms(store);
 
-    const selection = await readSelection({ reader, params: { realm: "poe1", league: "Mirage", rankBy: "Mirage" } });
-    expect(selection.query.leagues).toEqual({ kind: "some", rankBy: "Mirage", others: [] });
-    if (selection.query.leagues.kind !== "some") throw new Error("expected a League to be selected");
+    const selection = await readSelection({
+      reader,
+      params: { realm: "poe1", league: "Mirage", rankBy: "Mirage" },
+    });
+    expect(selection.query.leagues).toEqual({
+      kind: "some",
+      rankBy: "Mirage",
+      others: [],
+    });
+    if (selection.query.leagues.kind !== "some")
+      throw new Error("expected a League to be selected");
 
     const unchecked = await readSelection({
       reader,
-      params: addressParams(selectionHref({ selection, change: { kind: "uncheck", league: selection.query.leagues.rankBy } })),
+      params: addressParams(
+        selectionHref({
+          selection,
+          change: { kind: "uncheck", league: selection.query.leagues.rankBy },
+        }),
+      ),
     });
 
     expect(unchecked.query.leagues).toEqual({ kind: "none" });
-    expect(await readRanking({ reader, query: unchecked.query })).toEqual({ kind: "nothing-selected" });
+    expect(await readRanking({ reader, query: unchecked.query })).toEqual({
+      kind: "nothing-selected",
+    });
   } finally {
     await reader.close();
     await store.close();

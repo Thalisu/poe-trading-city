@@ -1,21 +1,42 @@
 import { randomUUID } from "node:crypto";
 import type { EconomyType } from "@/lib/economy/realms";
-import type { IsoDay, ItemId, LeagueStanding, LeagueStart, Realm } from "@/lib/economy/types";
+import type {
+  IsoDay,
+  ItemId,
+  LeagueStanding,
+  LeagueStart,
+  Realm,
+} from "@/lib/economy/types";
 
 /** One day of an item's history against the League's Core primary; `day` counts days from Day 0. */
-export type HistoryDay = { readonly day: number; readonly rate: number; readonly volume: number };
+export type HistoryDay = {
+  readonly day: number;
+  readonly rate: number;
+  readonly volume: number;
+};
 
 /** The Core pair the flows seed: history stored against Divine, so the Divine Base currency reads it as is. */
-export const corePair = { primary: "divine" as ItemId, secondary: "chaos" as ItemId };
+export const corePair = {
+  primary: "divine" as ItemId,
+  secondary: "chaos" as ItemId,
+};
 
 /** One history day per rate, from Day 0 on, each traded at `volume`. */
-export const daily = (rates: readonly number[], volume = 100): HistoryDay[] => rates.map((rate, day) => ({ day, rate, volume }));
+export const daily = (rates: readonly number[], volume = 100): HistoryDay[] =>
+  rates.map((rate, day) => ({ day, rate, volume }));
 
 /** A League start under `corePair` whose Day 0 is `dayZero`. */
-export const known = (dayZero: string) => ({ kind: "known" as const, corePair, dayZero: dayZero as IsoDay });
+export const known = (dayZero: string) => ({
+  kind: "known" as const,
+  corePair,
+  dayZero: dayZero as IsoDay,
+});
 
 /** The first item gains over days 0..3 and the second loses, so both the Risers and the Fallers table hold a row. */
-export const oneRiserOneFaller = [daily([1, 1.2, 1.5, 2]), daily([1, 0.9, 0.7, 0.5])];
+export const oneRiserOneFaller = [
+  daily([1, 1.2, 1.5, 2]),
+  daily([1, 0.9, 0.7, 0.5]),
+];
 
 export type ItemSeed = {
   readonly itemId: string;
@@ -59,7 +80,10 @@ export function leagueWithItems(args: {
   itemPrefix?: string;
   secondaryHistory?: readonly HistoryDay[];
 }): LeagueSeed {
-  const secondary = args.start !== undefined && args.start.kind !== "unread" ? args.start.corePair.secondary : corePair.secondary;
+  const secondary =
+    args.start !== undefined && args.start.kind !== "unread"
+      ? args.start.corePair.secondary
+      : corePair.secondary;
   return {
     realm: args.realm,
     name: `E2E ${randomUUID()}`,
@@ -72,7 +96,17 @@ export function leagueWithItems(args: {
         historySynced: index < args.synced,
         history: args.histories?.[index] ?? [],
       })),
-      ...(args.secondaryHistory === undefined ? [] : [{ itemId: secondary, type: "Currency" as const, listed: true, historySynced: true, history: args.secondaryHistory }]),
+      ...(args.secondaryHistory === undefined
+        ? []
+        : [
+            {
+              itemId: secondary,
+              type: "Currency" as const,
+              listed: true,
+              historySynced: true,
+              history: args.secondaryHistory,
+            },
+          ]),
     ],
     dataChangedAt: args.dataChangedAt ?? null,
     start: args.start ?? { kind: "unread" },

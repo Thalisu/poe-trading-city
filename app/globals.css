@@ -53,7 +53,9 @@
 
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 
-  --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+  --font-ui:
+    "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system,
+    "Helvetica Neue", sans-serif;
 }
 
 html {
@@ -852,7 +854,8 @@ select.select {
 }
 
 /* While a control's new ranking loads, the one on screen stays readable but reads as stale. */
-.screen:has(.controls[aria-busy="true"]) :is(.tabs-row, .tables, .empty, .overview),
+.screen:has(.controls[aria-busy="true"])
+  :is(.tabs-row, .tables, .empty, .overview),
 .screen:has(.tab-pending) :is(.tables, .empty) {
   opacity: 0.55;
   transition: opacity 240ms var(--ease-out) 120ms;
@@ -1229,7 +1232,11 @@ select.select {
   position: absolute;
   top: 0;
   bottom: 0;
-  background: repeating-linear-gradient(135deg, transparent 0 4px, var(--line-soft) 4px 5px);
+  background: repeating-linear-gradient(
+    135deg,
+    transparent 0 4px,
+    var(--line-soft) 4px 5px
+  );
   border-radius: var(--radius-s);
 }
 

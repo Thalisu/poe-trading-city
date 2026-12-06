@@ -25,7 +25,11 @@ import type { ItemDetails, Overview } from "@/lib/poe-ninja/schemas";
 export type LeaguePass =
   | { readonly kind: "unstarted" }
   | { readonly kind: "running"; readonly startedAt: Date }
-  | { readonly kind: "complete"; readonly startedAt: Date; readonly completedAt: Date };
+  | {
+      readonly kind: "complete";
+      readonly startedAt: Date;
+      readonly completedAt: Date;
+    };
 
 export type LeagueSyncState = {
   readonly league: LeagueRef;
@@ -38,7 +42,8 @@ export type LeagueProgress = {
   readonly league: LeagueRef;
   readonly standing: LeagueStanding;
   readonly items: { readonly synced: number; readonly found: number };
-  readonly lastUpdated: { readonly kind: "never" } | { readonly kind: "at"; readonly at: Date };
+  readonly lastUpdated:
+    { readonly kind: "never" } | { readonly kind: "at"; readonly at: Date };
 };
 
 /** A League's progress and its start, as one read of the League's row. */
@@ -53,7 +58,11 @@ export type TypeCursor =
   | { readonly kind: "items"; readonly pending: readonly PendingItem[] }
   | { readonly kind: "complete" };
 
-export type PendingItem = { readonly itemId: ItemId; readonly detailsId: DetailsId; readonly etag: Etag | null };
+export type PendingItem = {
+  readonly itemId: ItemId;
+  readonly detailsId: DetailsId;
+  readonly etag: Etag | null;
+};
 
 /** One item of the type with history in the League, its points against the Pivot currency only. */
 export type PivotHistory = {
@@ -88,7 +97,11 @@ export type RankingInputs =
  */
 export type LeagueStore = {
   listingEtag(args: { realm: Realm }): Promise<Etag | null>;
-  recordListing(args: { realm: Realm; leagues: readonly ListedLeague[]; etag: Etag | null }): Promise<void>;
+  recordListing(args: {
+    realm: Realm;
+    leagues: readonly ListedLeague[];
+    etag: Etag | null;
+  }): Promise<void>;
   leagueStates(args: { realm: Realm }): Promise<readonly LeagueSyncState[]>;
   /**
    * Per League of the Realm, the listed items with history captured out of the listed items found,
@@ -98,11 +111,27 @@ export type LeagueStore = {
   /** Per League of the Realm, ordered by name: its progress and its start, read in one statement. */
   leagueReports(args: { realm: Realm }): Promise<readonly LeagueReport[]>;
   /** For one League, in one statement: Day 0, the Pivot currency, the type's items with their points against the Pivot and the Base currency's own points against the Pivot, from Day 0 through Day 0 + throughDay. */
-  rankingInputs(args: { league: LeagueRef; type: EconomyType; throughDay: LeagueDay; base: ItemId }): Promise<RankingInputs>;
-  recordDayZero(args: { league: LeagueRef; corePair: CorePair; dayZero: IsoDay }): Promise<void>;
+  rankingInputs(args: {
+    league: LeagueRef;
+    type: EconomyType;
+    throughDay: LeagueDay;
+    base: ItemId;
+  }): Promise<RankingInputs>;
+  recordDayZero(args: {
+    league: LeagueRef;
+    corePair: CorePair;
+    dayZero: IsoDay;
+  }): Promise<void>;
   beginPass(args: { league: LeagueRef; at: Date }): Promise<void>;
-  typeCursor(args: { league: LeagueRef; type: EconomyType }): Promise<TypeCursor>;
-  recordOverview(args: { league: LeagueRef; type: EconomyType; answer: Conditional<Overview> }): Promise<void>;
+  typeCursor(args: {
+    league: LeagueRef;
+    type: EconomyType;
+  }): Promise<TypeCursor>;
+  recordOverview(args: {
+    league: LeagueRef;
+    type: EconomyType;
+    answer: Conditional<Overview>;
+  }): Promise<void>;
   recordItem(args: {
     league: LeagueRef;
     type: EconomyType;
@@ -116,12 +145,22 @@ export type LeagueStore = {
 };
 
 /** The narrowed view a progress reader, such as a route handler, takes. */
-export type LeagueProgressReader = Pick<LeagueStore, "leagueProgress" | "close">;
+export type LeagueProgressReader = Pick<
+  LeagueStore,
+  "leagueProgress" | "close"
+>;
 
 /** The narrowed view the site takes: it reads League reports and ranking inputs and never writes. */
-export type LeagueReader = Pick<LeagueStore, "leagueReports" | "rankingInputs" | "close">;
+export type LeagueReader = Pick<
+  LeagueStore,
+  "leagueReports" | "rankingInputs" | "close"
+>;
 
-function startOf(corePrimary: ItemId | null, coreSecondary: ItemId | null, dayZero: IsoDay | null): LeagueStart {
+function startOf(
+  corePrimary: ItemId | null,
+  coreSecondary: ItemId | null,
+  dayZero: IsoDay | null,
+): LeagueStart {
   if (corePrimary === null || coreSecondary === null) return { kind: "unread" };
   const corePair = { primary: corePrimary, secondary: coreSecondary };
   if (dayZero === null) return { kind: "awaiting-day-zero", corePair };
@@ -134,7 +173,10 @@ function passOf(startedAt: Date | null, completedAt: Date | null): LeaguePass {
   return { kind: "complete", startedAt, completedAt };
 }
 
-async function queryLeagueReports(sql: postgres.Sql, realm: Realm): Promise<readonly LeagueReport[]> {
+async function queryLeagueReports(
+  sql: postgres.Sql,
+  realm: Realm,
+): Promise<readonly LeagueReport[]> {
   const rows = await sql<
     {
       name: LeagueName;
@@ -161,19 +203,42 @@ async function queryLeagueReports(sql: postgres.Sql, realm: Realm): Promise<read
     group by l.realm, l.name
     order by l.name
   `;
-  return rows.map(({ name, standing, synced, found, changedAt, corePrimary, coreSecondary, dayZero, lastLeagueDay }) => ({
-    league: { realm, name },
-    standing,
-    items: { synced, found },
-    lastUpdated: changedAt === null ? { kind: "never" } : { kind: "at", at: changedAt },
-    start: startOf(corePrimary, coreSecondary, dayZero),
-    lastLeagueDay: leagueDay(lastLeagueDay),
-  }));
+  return rows.map(
+    ({
+      name,
+      standing,
+      synced,
+      found,
+      changedAt,
+      corePrimary,
+      coreSecondary,
+      dayZero,
+      lastLeagueDay,
+    }) => ({
+      league: { realm, name },
+      standing,
+      items: { synced, found },
+      lastUpdated:
+        changedAt === null ? { kind: "never" } : { kind: "at", at: changedAt },
+      start: startOf(corePrimary, coreSecondary, dayZero),
+      lastLeagueDay: leagueDay(lastLeagueDay),
+    }),
+  );
 }
 
 async function queryRankingInputs(
   sql: postgres.Sql,
-  { league, type, throughDay, base }: { league: LeagueRef; type: EconomyType; throughDay: LeagueDay; base: ItemId },
+  {
+    league,
+    type,
+    throughDay,
+    base,
+  }: {
+    league: LeagueRef;
+    type: EconomyType;
+    throughDay: LeagueDay;
+    base: ItemId;
+  },
 ): Promise<RankingInputs> {
   const rows = await sql<
     {
@@ -208,10 +273,26 @@ async function queryRankingInputs(
     order by i.item_id, h.day
   `;
   const first = rows[0];
-  if (first === undefined || first.pivot === null || first.dayZero === null || first.lastDay === null) return { kind: "unstarted" };
-  const items = new Map<ItemId, { itemId: ItemId; name: string; points: HistoryPoint[] }>();
+  if (
+    first === undefined ||
+    first.pivot === null ||
+    first.dayZero === null ||
+    first.lastDay === null
+  )
+    return { kind: "unstarted" };
+  const items = new Map<
+    ItemId,
+    { itemId: ItemId; name: string; points: HistoryPoint[] }
+  >();
   for (const { itemId, name, day, rate, volume } of rows) {
-    if (itemId === null || name === null || day === null || rate === null || volume === null) continue;
+    if (
+      itemId === null ||
+      name === null ||
+      day === null ||
+      rate === null ||
+      volume === null
+    )
+      continue;
     const item = items.get(itemId) ?? { itemId, name, points: [] };
     item.points.push({ day, rate, volume });
     items.set(itemId, item);
@@ -222,7 +303,14 @@ async function queryRankingInputs(
       : first.baseSynced
         ? { kind: "rates", points: first.basePoints }
         : { kind: "unsynced" };
-  return { kind: "read", dayZero: first.dayZero, pivot: first.pivot, lastDay: first.lastDay, base: baseInPivot, items: [...items.values()] };
+  return {
+    kind: "read",
+    dayZero: first.dayZero,
+    pivot: first.pivot,
+    lastDay: first.lastDay,
+    base: baseInPivot,
+    items: [...items.values()],
+  };
 }
 
 /**
@@ -230,7 +318,10 @@ async function queryRankingInputs(
  * through Supabase's transaction-mode pooler, which does not support prepared statements.
  */
 export function connectReader(args: { databaseUrl: string }): LeagueReader {
-  const sql = postgres(args.databaseUrl, { prepare: false, onnotice: () => {} });
+  const sql = postgres(args.databaseUrl, {
+    prepare: false,
+    onnotice: () => {},
+  });
   return {
     leagueReports: ({ realm }) => queryLeagueReports(sql, realm),
     rankingInputs: (args) => queryRankingInputs(sql, args),
@@ -252,7 +343,11 @@ export function connectStore(args: { databaseUrl: string }): LeagueStore {
       return row?.etag ?? null;
     },
     async recordListing({ realm, leagues, etag }) {
-      const rows = leagues.map(({ name, standing }) => ({ realm, name, standing }));
+      const rows = leagues.map(({ name, standing }) => ({
+        realm,
+        name,
+        standing,
+      }));
       const names = leagues.map(({ name }) => name);
       await sql.begin(async (tx) => {
         if (rows.length > 0) {
@@ -287,12 +382,22 @@ export function connectStore(args: { databaseUrl: string }): LeagueStore {
           core_primary as "corePrimary", core_secondary as "coreSecondary", to_char(day_zero, 'YYYY-MM-DD') as "dayZero"
         from leagues where realm = ${realm} order by name
       `;
-      return rows.map(({ name, standing, startedAt, completedAt, corePrimary, coreSecondary, dayZero }) => ({
-        league: { realm, name },
-        standing,
-        pass: passOf(startedAt, completedAt),
-        start: startOf(corePrimary, coreSecondary, dayZero),
-      }));
+      return rows.map(
+        ({
+          name,
+          standing,
+          startedAt,
+          completedAt,
+          corePrimary,
+          coreSecondary,
+          dayZero,
+        }) => ({
+          league: { realm, name },
+          standing,
+          pass: passOf(startedAt, completedAt),
+          start: startOf(corePrimary, coreSecondary, dayZero),
+        }),
+      );
     },
     async leagueProgress({ realm }) {
       const rows = await sql<
@@ -317,7 +422,10 @@ export function connectStore(args: { databaseUrl: string }): LeagueStore {
         league: { realm, name },
         standing,
         items: { synced, found },
-        lastUpdated: changedAt === null ? { kind: "never" } : { kind: "at", at: changedAt },
+        lastUpdated:
+          changedAt === null
+            ? { kind: "never" }
+            : { kind: "at", at: changedAt },
       }));
     },
     leagueReports: ({ realm }) => queryLeagueReports(sql, realm),
@@ -350,14 +458,23 @@ export function connectStore(args: { databaseUrl: string }): LeagueStore {
       });
     },
     async typeCursor({ league, type }) {
-      const [row] = await sql<{ state: "unread" | "items" | "complete"; etag: Etag | null; after: ItemId | null }[]>`
+      const [row] = await sql<
+        {
+          state: "unread" | "items" | "complete";
+          etag: Etag | null;
+          after: ItemId | null;
+        }[]
+      >`
         select state, overview_etag as etag, after_item_id as after from type_cursors
         where realm = ${league.realm} and league = ${league.name} and type = ${type}
       `;
       if (row === undefined) return { kind: "unread", overviewEtag: null };
-      if (row.state === "unread") return { kind: "unread", overviewEtag: row.etag };
+      if (row.state === "unread")
+        return { kind: "unread", overviewEtag: row.etag };
       if (row.state === "complete") return { kind: "complete" };
-      const pending = await sql<{ itemId: ItemId; detailsId: DetailsId; etag: Etag | null }[]>`
+      const pending = await sql<
+        { itemId: ItemId; detailsId: DetailsId; etag: Etag | null }[]
+      >`
         select i.item_id as "itemId", i.details_id as "detailsId", i.details_etag as etag
         from items i
         join leagues l on l.realm = i.realm and l.name = i.league
@@ -420,7 +537,9 @@ export function connectStore(args: { databaseUrl: string }): LeagueStore {
     async recordItem({ league, type, itemId, answer, at }) {
       await sql.begin(async (tx) => {
         if (answer.kind === "fresh") {
-          const points = answer.value.pairs.flatMap(({ pair, points }) => points.map((point) => ({ pair, ...point })));
+          const points = answer.value.pairs.flatMap(({ pair, points }) =>
+            points.map((point) => ({ pair, ...point })),
+          );
           if (points.length > 0) {
             const changed = await tx`
               insert into item_history (realm, league, item_id, pair, day, rate, volume)

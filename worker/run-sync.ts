@@ -19,7 +19,12 @@ export async function runSync(args: {
   const { DATABASE_URL } = envSchema.parse(args.env);
   const store = connectStore({ databaseUrl: DATABASE_URL });
   try {
-    await syncRealms({ realms: ["poe1", "poe2"], fetch: args.fetch, clock: args.clock, store });
+    await syncRealms({
+      realms: ["poe1", "poe2"],
+      fetch: args.fetch,
+      clock: args.clock,
+      store,
+    });
   } finally {
     await store.close();
   }

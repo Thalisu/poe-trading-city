@@ -17,13 +17,13 @@ export default defineConfig({
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
-    command: "npm run dev",
+    command: "pnpm dev",
     // An answer from `/` rather than an open port: `next dev` listens before it compiles the page, and on a busy machine
     // that first compile outlasted the flows' 30 s timeout.
     url: baseURL,
     timeout: 180_000,
     reuseExistingServer: !process.env.CI,
     // The flows seed the E2E database, so the server must read that one whatever DATABASE_URL the shell holds.
-    env: { DATABASE_URL: localE2eDatabaseUrl },
+    env: { NODE_ENV: "development", DATABASE_URL: localE2eDatabaseUrl },
   },
 });

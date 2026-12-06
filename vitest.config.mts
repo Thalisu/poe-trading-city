@@ -8,7 +8,14 @@ export default defineConfig({
     // The database-backed test files share one local database and empty its tables before each test.
     fileParallelism: false,
     environment: "jsdom",
+    setupFiles: ["test/v8-coverage.setup.ts"],
     include: ["**/*.test.{ts,tsx}"],
-    exclude: ["node_modules/**", ".next/**", "e2e/**", ".claude/**"],
+    exclude: [
+      "node_modules/**",
+      ".next/**",
+      "e2e/**",
+      ".claude/**",
+      ".stryker-tmp/**",
+    ],
   },
 });

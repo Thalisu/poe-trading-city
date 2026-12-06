@@ -6,7 +6,10 @@ import { ItemIcon } from "./item-icon";
 import { RankChip } from "./rank-chip";
 import { Sparkline } from "./sparkline";
 
-const TITLES: { readonly [T in Table]: string } = { risers: "Risers", fallers: "Fallers" };
+const TITLES: { readonly [T in Table]: string } = {
+  risers: "Risers",
+  fallers: "Fallers",
+};
 
 export function RankingTable(props: {
   table: Table;
@@ -21,7 +24,8 @@ export function RankingTable(props: {
   tabStop: ItemId | undefined;
 }) {
   const { table, rows, upTo, others, reaches, base, selected, tabStop } = props;
-  const reachOf = (league: LeagueName) => reaches.find((entry) => entry.league === league)?.reach;
+  const reachOf = (league: LeagueName) =>
+    reaches.find((entry) => entry.league === league)?.reach;
   const titleId = `${table}-title`;
   return (
     <section className={`ranking ranking-${table}`} aria-labelledby={titleId}>
@@ -41,17 +45,34 @@ export function RankingTable(props: {
               <th scope="col" className="col-item">
                 Item
               </th>
-              <th scope="col" className="col-change" title={`Rate in ${BASE_LABELS[base]} on day ${upTo} over the item's first rate in the Window, minus one`}>
+              <th
+                scope="col"
+                className="col-change"
+                title={`Rate in ${BASE_LABELS[base]} on day ${upTo} over the item's first rate in the Window, minus one`}
+              >
                 Change
               </th>
-              <th scope="col" className="col-volume" title="Average daily volume over the Window">
+              <th
+                scope="col"
+                className="col-volume"
+                title="Average daily volume over the Window"
+              >
                 Volume
               </th>
-              <th scope="col" className="col-spark" title={`Daily rate in ${BASE_LABELS[base]} from Day 0 to League day ${upTo}`}>
+              <th
+                scope="col"
+                className="col-spark"
+                title={`Daily rate in ${BASE_LABELS[base]} from Day 0 to League day ${upTo}`}
+              >
                 Day 0–{upTo}
               </th>
               {others.map((league) => (
-                <th key={league} scope="col" className="col-chip" title={`Rank in ${league}`}>
+                <th
+                  key={league}
+                  scope="col"
+                  className="col-chip"
+                  title={`Rank in ${league}`}
+                >
                   <span className="chip-head">{league}</span>
                 </th>
               ))}
@@ -72,25 +93,42 @@ export function RankingTable(props: {
                     <ItemIcon name={row.item.name} />
                     <span className="item-name">{row.item.name}</span>
                     {row.start.kind === "late" ? (
-                      <span className="tag tag-late" title={`No data from day 0 to day ${row.start.first - 1}`}>
+                      <span
+                        className="tag tag-late"
+                        title={`No data from day 0 to day ${row.start.first - 1}`}
+                      >
                         from day {row.start.first}
                       </span>
                     ) : null}
                     {row.mark.kind === "low" ? (
-                      <span className="tag tag-low" title="Traded under the volume floor over the Window">
+                      <span
+                        className="tag tag-low"
+                        title="Traded under the volume floor over the Window"
+                      >
                         low volume
                       </span>
                     ) : null}
                   </span>
                 </th>
-                <td className={`col-change num change-${table}`}>{formatChange(row.change)}</td>
+                <td className={`col-change num change-${table}`}>
+                  {formatChange(row.change)}
+                </td>
                 <td className="col-volume num">{formatVolume(row.volume)}</td>
                 <td className="col-spark">
-                  <Sparkline series={row.series} upTo={upTo} table={table} label={`${row.item.name} rate, day ${row.start.kind === "late" ? row.start.first : 0} to ${upTo}`} />
+                  <Sparkline
+                    series={row.series}
+                    upTo={upTo}
+                    table={table}
+                    label={`${row.item.name} rate, day ${row.start.kind === "late" ? row.start.first : 0} to ${upTo}`}
+                  />
                 </td>
                 {row.chips.map((chip) => (
                   <td key={chip.league} className="col-chip">
-                    <RankChip chip={chip} reach={reachOf(chip.league)} base={base} />
+                    <RankChip
+                      chip={chip}
+                      reach={reachOf(chip.league)}
+                      base={base}
+                    />
                   </td>
                 ))}
               </tr>

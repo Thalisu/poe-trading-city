@@ -2,15 +2,28 @@ import { expect, type Locator, type Page } from "@playwright/test";
 
 export type RankingTableTitle = "Risers" | "Fallers";
 
-const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const escapeRegExp = (text: string) =>
+  text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** A stretch of the overview's League-day axis, as shares of its width: 0 at Day 0, 1 at day N. */
 export type AxisSpan = { readonly from: number; readonly to: number };
 
-async function spanWithin(first: Locator, last: Locator, frame: Locator): Promise<AxisSpan> {
-  const [start, end, box] = await Promise.all([first.boundingBox(), last.boundingBox(), frame.boundingBox()]);
-  if (start === null || end === null || box === null) throw new Error("A span on the overview's axis has no box");
-  return { from: (start.x - box.x) / box.width, to: (end.x + end.width - box.x) / box.width };
+async function spanWithin(
+  first: Locator,
+  last: Locator,
+  frame: Locator,
+): Promise<AxisSpan> {
+  const [start, end, box] = await Promise.all([
+    first.boundingBox(),
+    last.boundingBox(),
+    frame.boundingBox(),
+  ]);
+  if (start === null || end === null || box === null)
+    throw new Error("A span on the overview's axis has no box");
+  return {
+    from: (start.x - box.x) / box.width,
+    to: (end.x + end.width - box.x) / box.width,
+  };
 }
 
 /** The ranking screen at `/`, reached by role only, so the pages `cacheComponents` keeps hidden stay out of reach. */
@@ -27,13 +40,20 @@ export class RankingPage {
     this.controls = page.getByRole("group", { name: "Ranking controls" });
     this.typeSelect = this.controls.getByRole("combobox", { name: "Type" });
     this.upToDay = this.controls.getByRole("spinbutton", { name: "Up to day" });
-    this.lowVolumeSwitch = this.controls.getByRole("switch", { name: "Show low volume" });
+    this.lowVolumeSwitch = this.controls.getByRole("switch", {
+      name: "Show low volume",
+    });
     this.rankByTabs = page.getByRole("tablist", { name: "Rank by" });
-    this.selectedRows = page.getByRole("table").getByRole("row", { selected: true });
+    this.selectedRows = page
+      .getByRole("table")
+      .getByRole("row", { selected: true });
   }
 
   /** Opens the screen with no query string, in its default state; with `selection`, pinned to those Leagues ranked by `rankBy`. */
-  async goto(selection?: { leagues: readonly string[]; rankBy: string }): Promise<void> {
+  async goto(selection?: {
+    leagues: readonly string[];
+    rankBy: string;
+  }): Promise<void> {
     if (selection === undefined) {
       await this.page.goto("/");
     } else {
@@ -65,18 +85,24 @@ export class RankingPage {
 
   /** The radio of `option` in the controls' segmented choice under `legend`, such as Realm or Base currency. */
   segment(legend: string, option: string): Locator {
-    return this.controls.getByRole("group", { name: legend, exact: true }).getByRole("radio", { name: option, exact: true });
+    return this.controls
+      .getByRole("group", { name: legend, exact: true })
+      .getByRole("radio", { name: option, exact: true });
   }
 
   /** Opens the Leagues picker and returns it; its checkboxes are hidden until it is open. */
   async openLeagues(): Promise<Locator> {
-    await this.controls.getByRole("button", { description: "Leagues", exact: true }).click();
+    await this.controls
+      .getByRole("button", { description: "Leagues", exact: true })
+      .click();
     return this.controls.getByRole("group", { name: "Leagues", exact: true });
   }
 
   /** The block of the open Leagues `picker` under the `heading` "Current" or "Ended"; the heading is plain text, so the block is the picker's child holding it. */
   leaguesGroup(picker: Locator, heading: "Current" | "Ended"): Locator {
-    return picker.locator(":scope > *").filter({ has: this.page.getByText(heading, { exact: true }) });
+    return picker
+      .locator(":scope > *")
+      .filter({ has: this.page.getByText(heading, { exact: true }) });
   }
 
   /** Flips "Show low volume" through its label, as a user does: the drawn track covers the switch's own input, so a click on the input never lands. */
@@ -94,7 +120,9 @@ export class RankingPage {
    * to the tab, and anchored there, so a "Hardcore {league}" twin's tab never matches.
    */
   rankByTab(league: string): Locator {
-    return this.rankByTabs.getByRole("tab", { name: new RegExp(`^${escapeRegExp(league)}`) });
+    return this.rankByTabs.getByRole("tab", {
+      name: new RegExp(`^${escapeRegExp(league)}`),
+    });
   }
 
   /** The column holding the Risers and Fallers tables, the tab panel of the active "Rank by" tab. */
@@ -109,12 +137,17 @@ export class RankingPage {
 
   /** The radio of `option`, "Index" or "Rate", in the "Chart scale" choice of `item`'s overview. */
   chartScale(item: string, option: "Index" | "Rate"): Locator {
-    return this.overview(item).getByRole("group", { name: "Chart scale", exact: true }).getByRole("radio", { name: option, exact: true });
+    return this.overview(item)
+      .getByRole("group", { name: "Chart scale", exact: true })
+      .getByRole("radio", { name: option, exact: true });
   }
 
   /** The button closing `item`'s overview; it draws a × with no text, so it is reached by its accessible name. */
   overviewCloseButton(item: string): Locator {
-    return this.overview(item).getByRole("button", { name: "Close the overview", exact: true });
+    return this.overview(item).getByRole("button", {
+      name: "Close the overview",
+      exact: true,
+    });
   }
 
   /** The overlay chart of `item`'s overview. */
@@ -129,12 +162,16 @@ export class RankingPage {
 
   /** The coverage lanes under `item`'s overlay chart, one per selected League. */
   coverageLanes(item: string): Locator {
-    return this.overview(item).getByRole("list", { name: "Coverage by League", exact: true }).getByRole("listitem");
+    return this.overview(item)
+      .getByRole("list", { name: "Coverage by League", exact: true })
+      .getByRole("listitem");
   }
 
   /** The coverage lane of `league` in `item`'s overview; each lane starts with its League's name. */
   coverageLane(item: string, league: string): Locator {
-    return this.coverageLanes(item).filter({ hasText: new RegExp(`^${escapeRegExp(league)}`) });
+    return this.coverageLanes(item).filter({
+      hasText: new RegExp(`^${escapeRegExp(league)}`),
+    });
   }
 
   /**
@@ -150,9 +187,14 @@ export class RankingPage {
    * from assistive technology, so the colour is matched through the `series-{n}` class they share.
    */
   async chartLine(item: string, league: string): Promise<Locator> {
-    const swatch = await this.coverageLane(item, league).locator(".lane-swatch").getAttribute("class");
+    const swatch = await this.coverageLane(item, league)
+      .locator(".lane-swatch")
+      .getAttribute("class");
     const series = swatch?.match(/\bseries-\d+\b/)?.[0];
-    if (series === undefined) throw new Error(`The coverage lane of ${league} in the overview of ${item} has no colour`);
+    if (series === undefined)
+      throw new Error(
+        `The coverage lane of ${league} in the overview of ${item} has no colour`,
+      );
     return this.overviewChart(item).locator(`svg path.chart-line.${series}`);
   }
 
@@ -162,7 +204,11 @@ export class RankingPage {
    */
   async chartLineSpan(item: string, league: string): Promise<AxisSpan> {
     const line = await this.chartLine(item, league);
-    return spanWithin(line, line, this.overviewChart(item).locator("svg.chart-svg"));
+    return spanWithin(
+      line,
+      line,
+      this.overviewChart(item).locator("svg.chart-svg"),
+    );
   }
 
   /**
@@ -177,7 +223,10 @@ export class RankingPage {
 
   /** The facts table of `item`'s overview, one row per selected League. */
   factsTable(item: string): Locator {
-    return this.overview(item).getByRole("table", { name: "Facts by League", exact: true });
+    return this.overview(item).getByRole("table", {
+      name: "Facts by League",
+      exact: true,
+    });
   }
 
   /** The League row headers of `item`'s facts table, one per selected League. */
@@ -194,7 +243,9 @@ export class RankingPage {
   factsRow(item: string, league: string): Locator {
     return this.factsTable(item)
       .getByRole("row")
-      .filter({ has: this.page.getByRole("rowheader", { name: league, exact: true }) });
+      .filter({
+        has: this.page.getByRole("rowheader", { name: league, exact: true }),
+      });
   }
 
   table(title: RankingTableTitle): Locator {
@@ -211,14 +262,26 @@ export class RankingPage {
     expect(risers, "the Risers table has no box").not.toBeNull();
     expect(fallers, "the Fallers table has no box").not.toBeNull();
     if (risers === null || fallers === null) return;
-    expect(risers.x + risers.width, "Risers ends left of where Fallers starts").toBeLessThanOrEqual(fallers.x);
-    expect(fallers.y, "Fallers sits beside Risers, on the same top").toBeCloseTo(risers.y, 0);
-    expect(fallers.width, "the two tables are equally wide").toBeCloseTo(risers.width, 0);
+    expect(
+      risers.x + risers.width,
+      "Risers ends left of where Fallers starts",
+    ).toBeLessThanOrEqual(fallers.x);
+    expect(
+      fallers.y,
+      "Fallers sits beside Risers, on the same top",
+    ).toBeCloseTo(risers.y, 0);
+    expect(fallers.width, "the two tables are equally wide").toBeCloseTo(
+      risers.width,
+      0,
+    );
   }
 
   /** The column header named `column` in the table titled `title`, such as "Change" or a chip column's League. */
   columnHeader(title: RankingTableTitle, column: string): Locator {
-    return this.table(title).getByRole("columnheader", { name: column, exact: true });
+    return this.table(title).getByRole("columnheader", {
+      name: column,
+      exact: true,
+    });
   }
 
   /** The row headers of the table titled `title`, in rank order. */
@@ -240,7 +303,9 @@ export class RankingPage {
 
   /** The sparkline of `item`'s row in the table titled `title`; matched on the name it starts with, since a late item names its first day. */
   sparkline(title: RankingTableTitle, item: string): Locator {
-    return this.row(title, item).getByRole("img", { name: `${item} rate, day` });
+    return this.row(title, item).getByRole("img", {
+      name: `${item} rate, day`,
+    });
   }
 
   /**
@@ -251,7 +316,8 @@ export class RankingPage {
     const sparkline = this.sparkline(title, item);
     const box = await sparkline.boundingBox();
     const end = await sparkline.locator(".sparkline-end").boundingBox();
-    if (box === null || end === null) throw new Error(`The sparkline of ${item} in ${title} has no box`);
+    if (box === null || end === null)
+      throw new Error(`The sparkline of ${item} in ${title} has no box`);
     return (end.y + end.height / 2 - box.y) / box.height;
   }
 
@@ -259,10 +325,16 @@ export class RankingPage {
    * The cell of `item`'s row under the column headed `column`, such as "Change", "Volume" or another selected League's name.
    * Waits for that column header first, so a missing column fails here rather than reading another one.
    */
-  async cell(title: RankingTableTitle, item: string, column: string): Promise<Locator> {
+  async cell(
+    title: RankingTableTitle,
+    item: string,
+    column: string,
+  ): Promise<Locator> {
     const headers = this.table(title).getByRole("columnheader");
     await this.columnHeader(title, column).waitFor();
-    const index = (await headers.allInnerTexts()).findIndex((text) => text.trim() === column);
+    const index = (await headers.allInnerTexts()).findIndex(
+      (text) => text.trim() === column,
+    );
     return this.row(title, item).locator(":scope > th, :scope > td").nth(index);
   }
 }

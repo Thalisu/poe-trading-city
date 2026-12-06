@@ -17,7 +17,12 @@ export type Fetch = (input: URL, init?: RequestInit) => Promise<Response>;
 export type PoeNinjaFailure =
   | { kind: "http"; url: string; status: number }
   | { kind: "schema"; url: string; issues: readonly string[] }
-  | { readonly kind: "exhausted"; readonly url: string; readonly status: number; readonly attempts: number };
+  | {
+      readonly kind: "exhausted";
+      readonly url: string;
+      readonly status: number;
+      readonly attempts: number;
+    };
 
 function failureMessage(failure: PoeNinjaFailure): string {
   switch (failure.kind) {
@@ -60,7 +65,10 @@ export type Conditional<T> =
  * `etag` is sent as `If-None-Match`.
  */
 export type PoeNinjaClient = {
-  indexState(args: { realm: Realm; etag: Etag | null }): Promise<Conditional<IndexState>>;
+  indexState(args: {
+    realm: Realm;
+    etag: Etag | null;
+  }): Promise<Conditional<IndexState>>;
   overview(args: {
     realm: Realm;
     league: LeagueName;
@@ -76,15 +84,22 @@ export type PoeNinjaClient = {
   }): Promise<Conditional<ItemDetails>>;
 };
 
-export const REQUEST_INTERVAL_MS = 1000;
+const REQUEST_INTERVAL_MS = 1000;
 
-export const BACKOFF = { initialDelayMs: 2_000, maxDelayMs: 300_000, maxAttempts: 6 } as const;
+const BACKOFF = {
+  initialDelayMs: 2_000,
+  maxDelayMs: 300_000,
+  maxAttempts: 6,
+} as const;
 
 function isRetryable(status: number): boolean {
   return status === 429 || status >= 500;
 }
 
-function retryAfterMs(header: string | null, attemptStartedAt: number): number | undefined {
+function retryAfterMs(
+  header: string | null,
+  attemptStartedAt: number,
+): number | undefined {
   const value = header?.trim();
   if (!value) return undefined;
   if (/^\d+$/.test(value)) return Number(value) * 1000;
@@ -102,18 +117,30 @@ function retryAfterMs(header: string | null, attemptStartedAt: number): number |
  * the same `If-None-Match`. A 304 to a request sent with an etag reads as `unchanged`; a 304 to one sent
  * without an etag throws an `http` `PoeNinjaError`.
  */
-export function createPoeNinjaClient(deps: { fetch: Fetch; clock: Clock }): PoeNinjaClient {
+export function createPoeNinjaClient(deps: {
+  fetch: Fetch;
+  clock: Clock;
+}): PoeNinjaClient {
   let queueTail: Promise<unknown> = Promise.resolve();
   let lastStartedAt: number | undefined;
 
-  function read<Output>(url: URL, schema: z.ZodType<Output>, etag: Etag | null): Promise<Conditional<Output>> {
+  function read<Output>(
+    url: URL,
+    schema: z.ZodType<Output>,
+    etag: Etag | null,
+  ): Promise<Conditional<Output>> {
     const result = queueTail.then(() => paced(url, schema, etag));
     queueTail = result.catch(() => undefined);
     return result;
   }
 
-  async function paced<Output>(url: URL, schema: z.ZodType<Output>, etag: Etag | null): Promise<Conditional<Output>> {
-    const headers: Record<string, string> = etag === null ? {} : { "If-None-Match": etag };
+  async function paced<Output>(
+    url: URL,
+    schema: z.ZodType<Output>,
+    etag: Etag | null,
+  ): Promise<Conditional<Output>> {
+    const headers: Record<string, string> =
+      etag === null ? {} : { "If-None-Match": etag };
     let gapMs = REQUEST_INTERVAL_MS;
     let response: Response;
     for (let attempt = 1; ; attempt++) {
@@ -123,16 +150,26 @@ export function createPoeNinjaClient(deps: { fetch: Fetch; clock: Clock }): PoeN
       }
       lastStartedAt = deps.clock.now();
       response = await deps.fetch(url, { headers });
-      if (response.status === 304 && etag !== null) return { kind: "unchanged" };
+      if (response.status === 304 && etag !== null)
+        return { kind: "unchanged" };
       if (response.ok) break;
       if (!isRetryable(response.status)) {
-        throw new PoeNinjaError({ kind: "http", url: url.toString(), status: response.status });
+        throw new PoeNinjaError({
+          kind: "http",
+          url: url.toString(),
+          status: response.status,
+        });
       }
       gapMs =
         retryAfterMs(response.headers.get("Retry-After"), lastStartedAt) ??
         BACKOFF.initialDelayMs * 2 ** (attempt - 1);
       if (attempt >= BACKOFF.maxAttempts || gapMs > BACKOFF.maxDelayMs) {
-        throw new PoeNinjaError({ kind: "exhausted", url: url.toString(), status: response.status, attempts: attempt });
+        throw new PoeNinjaError({
+          kind: "exhausted",
+          url: url.toString(),
+          status: response.status,
+          attempts: attempt,
+        });
       }
     }
     const parsed = schema.safeParse(await response.json());
@@ -140,23 +177,38 @@ export function createPoeNinjaClient(deps: { fetch: Fetch; clock: Clock }): PoeN
       throw new PoeNinjaError({
         kind: "schema",
         url: url.toString(),
-        issues: parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`),
+        issues: parsed.error.issues.map(
+          (issue) => `${issue.path.join(".")}: ${issue.message}`,
+        ),
       });
     }
     const answered = etagSchema.safeParse(response.headers.get("ETag"));
-    return { kind: "fresh", value: parsed.data, etag: answered.success ? answered.data : null };
+    return {
+      kind: "fresh",
+      value: parsed.data,
+      etag: answered.success ? answered.data : null,
+    };
   }
 
   return {
-    indexState: ({ realm, etag }) => read(new URL(`https://poe.ninja/${realm}/api/data/index-state`), indexStateSchema, etag),
+    indexState: ({ realm, etag }) =>
+      read(
+        new URL(`https://poe.ninja/${realm}/api/data/index-state`),
+        indexStateSchema,
+        etag,
+      ),
     overview({ realm, league, type, etag }) {
-      const url = new URL(`https://poe.ninja/${realm}/api/economy/exchange/current/overview`);
+      const url = new URL(
+        `https://poe.ninja/${realm}/api/economy/exchange/current/overview`,
+      );
       url.searchParams.set("league", league);
       url.searchParams.set("type", type);
       return read(url, overviewSchema, etag);
     },
     details({ realm, league, type, detailsId, etag }) {
-      const url = new URL(`https://poe.ninja/${realm}/api/economy/exchange/current/details`);
+      const url = new URL(
+        `https://poe.ninja/${realm}/api/economy/exchange/current/details`,
+      );
       url.searchParams.set("league", league);
       url.searchParams.set("type", type);
       url.searchParams.set("id", detailsId);

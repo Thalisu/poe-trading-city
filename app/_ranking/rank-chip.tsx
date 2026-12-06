@@ -14,10 +14,15 @@ export function reachLabel(reach: Reach | undefined): string | null {
 }
 
 /** The item's standing in another selected League: "▲3" third among its risers, "▼12" twelfth among its fallers, "–" unranked there. */
-export function RankChip(props: { chip: Chip; reach: Reach | undefined; base: BaseCurrency }) {
+export function RankChip(props: {
+  chip: Chip;
+  reach: Reach | undefined;
+  base: BaseCurrency;
+}) {
   const { chip } = props;
   const capped = reachLabel(props.reach);
-  const reach = capped === null ? null : <span className="chip-reach">{capped}</span>;
+  const reach =
+    capped === null ? null : <span className="chip-reach">{capped}</span>;
   switch (chip.kind) {
     case "not-traded":
       return (
@@ -27,13 +32,19 @@ export function RankChip(props: { chip: Chip; reach: Reach | undefined; base: Ba
       );
     case "under-floor":
       return (
-        <span className="chip chip-none" title={`Under the volume floor in ${chip.league}`}>
+        <span
+          className="chip chip-none"
+          title={`Under the volume floor in ${chip.league}`}
+        >
           –{reach}
         </span>
       );
     case "base-unsynced":
       return (
-        <span className="chip chip-none" title={baseUnsyncedNote(props.base, chip.league)}>
+        <span
+          className="chip chip-none"
+          title={baseUnsyncedNote(props.base, chip.league)}
+        >
           –{reach}
         </span>
       );

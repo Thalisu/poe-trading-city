@@ -2,7 +2,11 @@ import { readComparison } from "@/lib/ranking/comparison";
 import type { ItemId } from "@/lib/economy/types";
 import type { ComparisonAnswer, RankingAnswer } from "@/lib/ranking/contract";
 import { readRanking } from "@/lib/ranking/ranking";
-import { checkedLeagues, readSelection, type AddressParams } from "@/lib/ranking/selection";
+import {
+  checkedLeagues,
+  readSelection,
+  type AddressParams,
+} from "@/lib/ranking/selection";
 import { siteReader } from "@/lib/store/site-reader";
 import { ControlsBar } from "./controls-bar";
 import { baseUnsyncedNote, LEAGUE_PICKER_ID, typeLabel } from "./format";
@@ -10,13 +14,22 @@ import { RankByTabs } from "./rank-by-tabs";
 import type { Compared } from "./overview-panel";
 import { RankingWorkspace } from "./ranking-workspace";
 
-export async function RankingScreen(props: { searchParams: Promise<AddressParams> }) {
+export async function RankingScreen(props: {
+  searchParams: Promise<AddressParams>;
+}) {
   const reader = siteReader();
-  const selection = await readSelection({ reader, params: await props.searchParams });
+  const selection = await readSelection({
+    reader,
+    params: await props.searchParams,
+  });
   const { query } = selection;
   const selected = checkedLeagues(selection);
   const answer = await readRanking({ reader, query });
-  const comparison = await compareOpenItem({ answer, item: selection.item, read: (item) => readComparison({ reader, query, item }) });
+  const comparison = await compareOpenItem({
+    answer,
+    item: selection.item,
+    read: (item) => readComparison({ reader, query, item }),
+  });
 
   return (
     <>
@@ -38,21 +51,43 @@ export async function RankingScreen(props: { searchParams: Promise<AddressParams
           comparison={comparison}
         />
       ) : answer.kind === "none-synced" ? (
-        <div className="empty" id="ranking-tables" role="tabpanel" aria-labelledby="rank-by-active">
+        <div
+          className="empty"
+          id="ranking-tables"
+          role="tabpanel"
+          aria-labelledby="rank-by-active"
+        >
           <p className="empty-title">
             No {typeLabel(answer.type)} items synced for {answer.league} yet.
           </p>
-          <p className="empty-note">The sync stores each league type by type, Currency first. Pick another type or league meanwhile.</p>
+          <p className="empty-note">
+            The sync stores each league type by type, Currency first. Pick
+            another type or league meanwhile.
+          </p>
         </div>
       ) : answer.kind === "base-unsynced" ? (
-        <div className="empty" id="ranking-tables" role="tabpanel" aria-labelledby="rank-by-active">
-          <p className="empty-title">{baseUnsyncedNote(answer.base, answer.league)}</p>
+        <div
+          className="empty"
+          id="ranking-tables"
+          role="tabpanel"
+          aria-labelledby="rank-by-active"
+        >
+          <p className="empty-title">
+            {baseUnsyncedNote(answer.base, answer.league)}
+          </p>
         </div>
       ) : (
         <div className="empty">
           <p className="empty-title">Select a league to see its ranking.</p>
-          <p className="empty-note">Check one or more in Leagues; the first one checked is ranked, the rest get a chip column.</p>
-          <button type="button" className="empty-action" popoverTarget={LEAGUE_PICKER_ID}>
+          <p className="empty-note">
+            Check one or more in Leagues; the first one checked is ranked, the
+            rest get a chip column.
+          </p>
+          <button
+            type="button"
+            className="empty-action"
+            popoverTarget={LEAGUE_PICKER_ID}
+          >
             Choose leagues
           </button>
         </div>
@@ -69,7 +104,9 @@ async function compareOpenItem(args: {
 }): Promise<Compared | null> {
   const { answer, item, read } = args;
   if (item === undefined || answer.kind !== "ranked") return null;
-  const visible = [...answer.risers, ...answer.fallers].some((row) => row.item.itemId === item);
+  const visible = [...answer.risers, ...answer.fallers].some(
+    (row) => row.item.itemId === item,
+  );
   if (!visible) return null;
   const comparison = await read(item);
   return comparison.kind === "compared" ? comparison : null;

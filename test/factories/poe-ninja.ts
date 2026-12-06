@@ -53,7 +53,12 @@ export type HistoryPoint = {
 
 export type ExchangeDetails = {
   item: ExchangeItem;
-  pairs: { id: string; rate: number; volumePrimaryValue: number; history: HistoryPoint[] }[];
+  pairs: {
+    id: string;
+    rate: number;
+    volumePrimaryValue: number;
+    history: HistoryPoint[];
+  }[];
   core: ExchangeCore;
 };
 
@@ -90,7 +95,12 @@ export function indexStateLeague(
   return entry;
 }
 
-function exchangeItem(id: string, name: string, detailsId: string, category: string = "Currency"): ExchangeItem {
+function exchangeItem(
+  id: string,
+  name: string,
+  detailsId: string,
+  category: string = "Currency",
+): ExchangeItem {
   return {
     id,
     name,
@@ -101,7 +111,10 @@ function exchangeItem(id: string, name: string, detailsId: string, category: str
 }
 
 const coreItemsByRealm: Record<Realm, ExchangeItem[]> = {
-  poe1: [exchangeItem("chaos", "Chaos Orb", "chaos-orb"), exchangeItem("divine", "Divine Orb", "divine-orb")],
+  poe1: [
+    exchangeItem("chaos", "Chaos Orb", "chaos-orb"),
+    exchangeItem("divine", "Divine Orb", "divine-orb"),
+  ],
   poe2: [
     exchangeItem("divine", "Divine Orb", "divine-orb"),
     exchangeItem("chaos", "Chaos Orb", "chaos-orb"),
@@ -111,8 +124,18 @@ const coreItemsByRealm: Record<Realm, ExchangeItem[]> = {
 
 function exchangeCore(realm: Realm): ExchangeCore {
   return realm === "poe1"
-    ? { items: coreItemsByRealm.poe1, rates: { divine: 0.005354 }, primary: "chaos", secondary: "divine" }
-    : { items: coreItemsByRealm.poe2, rates: { chaos: 32.5, exalted: 410 }, primary: "divine", secondary: "chaos" };
+    ? {
+        items: coreItemsByRealm.poe1,
+        rates: { divine: 0.005354 },
+        primary: "chaos",
+        secondary: "divine",
+      }
+    : {
+        items: coreItemsByRealm.poe2,
+        rates: { chaos: 32.5, exalted: 410 },
+        primary: "divine",
+        secondary: "chaos",
+      };
 }
 
 function dailyHistory(
@@ -124,7 +147,9 @@ function dailyHistory(
 ): HistoryPoint[] {
   const start = Date.parse(`${firstDay}T00:00:00Z`);
   return Array.from({ length: dailyRates?.length ?? days }, (_, index) => ({
-    timestamp: new Date(start + index * 86_400_000).toISOString().replace(".000Z", "Z"),
+    timestamp: new Date(start + index * 86_400_000)
+      .toISOString()
+      .replace(".000Z", "Z"),
     rate: dailyRates?.[index] ?? rate * (1 + index / 100),
     volumePrimaryValue: dailyVolumes?.[index] ?? 1 + index / 10,
   })).reverse();
@@ -139,14 +164,21 @@ export type DailyRates =
   | { readonly byPair: Readonly<Record<string, readonly number[]>> }
   | { readonly rates: readonly number[]; readonly volumes: readonly number[] };
 
-function ratesOfPair(dailyRates: DailyRates | undefined, pairId: string): readonly number[] | undefined {
+function ratesOfPair(
+  dailyRates: DailyRates | undefined,
+  pairId: string,
+): readonly number[] | undefined {
   if (dailyRates === undefined) return undefined;
   if ("byPair" in dailyRates) return dailyRates.byPair[pairId];
   return "rates" in dailyRates ? dailyRates.rates : dailyRates;
 }
 
-function volumesOf(dailyRates: DailyRates | undefined): readonly number[] | undefined {
-  return dailyRates !== undefined && "volumes" in dailyRates ? dailyRates.volumes : undefined;
+function volumesOf(
+  dailyRates: DailyRates | undefined,
+): readonly number[] | undefined {
+  return dailyRates !== undefined && "volumes" in dailyRates
+    ? dailyRates.volumes
+    : undefined;
 }
 
 function itemDetails(
@@ -162,8 +194,19 @@ function itemDetails(
     pairs: [core.primary, core.secondary]
       .filter((pairId) => pairId !== item.id)
       .map((pairId) => {
-        const history = dailyHistory(firstDay, days, rate, ratesOfPair(dailyRates, pairId), volumesOf(dailyRates));
-        return { id: pairId, rate: history[0].rate, volumePrimaryValue: history[0].volumePrimaryValue, history };
+        const history = dailyHistory(
+          firstDay,
+          days,
+          rate,
+          ratesOfPair(dailyRates, pairId),
+          volumesOf(dailyRates),
+        );
+        return {
+          id: pairId,
+          rate: history[0].rate,
+          volumePrimaryValue: history[0].volumePrimaryValue,
+          history,
+        };
       }),
     core,
   };
@@ -178,13 +221,17 @@ function itemDetails(
  */
 export function currencyEconomy(
   realm: Realm,
-  options: EconomyOptions & { extraItems?: { id: string; name: string; detailsId: string }[] } = {},
+  options: EconomyOptions & {
+    extraItems?: { id: string; name: string; detailsId: string }[];
+  } = {},
 ): Record<string, TypeEconomy> {
   const firstDay = options.firstDay ?? "2026-11-20";
   const days = options.days ?? 3;
   const core = exchangeCore(realm);
   const alch = exchangeItem("alch", "Orb of Alchemy", "orb-of-alchemy");
-  const extras = (options.extraItems ?? []).map(({ id, name, detailsId }) => exchangeItem(id, name, detailsId));
+  const extras = (options.extraItems ?? []).map(({ id, name, detailsId }) =>
+    exchangeItem(id, name, detailsId),
+  );
   const details: Record<string, ExchangeDetails> = {};
   for (const item of [...core.items, alch]) {
     details[item.detailsId] = itemDetails(
@@ -197,7 +244,13 @@ export function currencyEconomy(
     );
   }
   extras.forEach((item, index) => {
-    details[item.detailsId] = itemDetails(item, core, options.firstDayByItem?.[item.id] ?? firstDay, days, 0.003 * (index + 1));
+    details[item.detailsId] = itemDetails(
+      item,
+      core,
+      options.firstDayByItem?.[item.id] ?? firstDay,
+      days,
+      0.003 * (index + 1),
+    );
   });
   return {
     Currency: {
@@ -210,7 +263,10 @@ export function currencyEconomy(
             volumePrimaryValue: 1.17,
             maxVolumeCurrency: core.secondary,
             maxVolumeRate: 1086,
-            sparkline: { totalChange: -8.2, data: [0, -1.5, -3, -4.1, -6, -7.3, -8.2] },
+            sparkline: {
+              totalChange: -8.2,
+              data: [0, -1.5, -3, -4.1, -6, -7.3, -8.2],
+            },
           },
           ...extras.map((item, index) => ({
             id: item.id,
@@ -250,7 +306,10 @@ type EconomyOptions = {
 export function typeEconomy(
   realm: Realm,
   type: string,
-  options: EconomyOptions & { rate?: number; extraItems?: { id: string; name: string; detailsId: string }[] } = {},
+  options: EconomyOptions & {
+    rate?: number;
+    extraItems?: { id: string; name: string; detailsId: string }[];
+  } = {},
 ): Record<string, TypeEconomy> {
   const firstDay = options.firstDay ?? "2026-11-20";
   const days = options.days ?? 3;
@@ -260,7 +319,9 @@ export function typeEconomy(
   const own = [
     exchangeItem(`${slug}-first`, `First ${type}`, `first-${slug}`, type),
     exchangeItem(`${slug}-second`, `Second ${type}`, `second-${slug}`, type),
-    ...(options.extraItems ?? []).map(({ id, name, detailsId }) => exchangeItem(id, name, detailsId, type)),
+    ...(options.extraItems ?? []).map(({ id, name, detailsId }) =>
+      exchangeItem(id, name, detailsId, type),
+    ),
   ];
   const details: Record<string, ExchangeDetails> = {};
   for (const item of core.items) {
@@ -314,7 +375,9 @@ export function leagueEconomy(
   return Object.assign(
     {},
     ...types.map((type, index) =>
-      type === "Currency" ? currencyEconomy(realm, options) : typeEconomy(realm, type, { ...options, rate: 0.05 * (index + 1) }),
+      type === "Currency"
+        ? currencyEconomy(realm, options)
+        : typeEconomy(realm, type, { ...options, rate: 0.05 * (index + 1) }),
     ),
   );
 }

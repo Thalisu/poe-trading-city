@@ -1,7 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import {
+  useEffect,
+  useOptimistic,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import type { BaseCurrency } from "@/lib/economy/conversion";
 import { REALM_TYPES, type EconomyType } from "@/lib/economy/realms";
 import { type LeagueName, leagueDay, type Realm } from "@/lib/economy/types";
@@ -12,12 +18,23 @@ import {
   type SelectionChange,
   type UpToRange,
 } from "@/lib/ranking/selection";
-import { BASE_LABELS, LEAGUE_PICKER_ID, REALM_LABELS, typeLabel } from "./format";
+import {
+  BASE_LABELS,
+  LEAGUE_PICKER_ID,
+  REALM_LABELS,
+  typeLabel,
+} from "./format";
 
-type ShownChange = Exclude<SelectionChange, { kind: "realm" | "open" | "close" }>;
+type ShownChange = Exclude<
+  SelectionChange,
+  { kind: "realm" | "open" | "close" }
+>;
 
 /** The selection as the controls show it once `change` lands; only a Realm switch needs the Realm's Leagues and waits for the server. */
-function applyShown(selection: RankingSelection, change: ShownChange): RankingSelection {
+function applyShown(
+  selection: RankingSelection,
+  change: ShownChange,
+): RankingSelection {
   switch (change.kind) {
     case "base":
       return { ...selection, query: { ...selection.query, base: change.base } };
@@ -26,7 +43,10 @@ function applyShown(selection: RankingSelection, change: ShownChange): RankingSe
     case "up-to":
       return { ...selection, query: { ...selection.query, upTo: change.day } };
     case "low-volume":
-      return { ...selection, query: { ...selection.query, lowVolume: change.lowVolume } };
+      return {
+        ...selection,
+        query: { ...selection.query, lowVolume: change.lowVolume },
+      };
     default:
       return applyLeagueChange({ selection, change });
   }
@@ -47,27 +67,43 @@ export function ControlsBar(props: { selection: RankingSelection }) {
     });
   };
 
-  const change = (next: ShownChange) => visit(selectionHref({ selection, change: next }), () => show(next));
+  const change = (next: ShownChange) =>
+    visit(selectionHref({ selection, change: next }), () => show(next));
 
   return (
-    <div className="controls" role="group" aria-label="Ranking controls" aria-busy={pending}>
+    <div
+      className="controls"
+      role="group"
+      aria-label="Ranking controls"
+      aria-busy={pending}
+    >
       <Segmented
         legend="Realm"
         name="realm"
-        options={(["poe1", "poe2"] as const).map((realm) => ({ value: realm, label: REALM_LABELS[realm] }))}
+        options={(["poe1", "poe2"] as const).map((realm) => ({
+          value: realm,
+          label: REALM_LABELS[realm],
+        }))}
         value={realm}
         onChange={(next: Realm) =>
-          visit(selectionHref({ selection, change: { kind: "realm", realm: next } }), () => setRealm(next))
+          visit(
+            selectionHref({
+              selection,
+              change: { kind: "realm", realm: next },
+            }),
+            () => setRealm(next),
+          )
         }
       />
       <Segmented
         legend="Base currency"
         name="base"
-        options={(["divine", "chaos", "exalted"] as const).map((base) => ({ value: base, label: BASE_LABELS[base] }))}
+        options={(["divine", "chaos", "exalted"] as const).map((base) => ({
+          value: base,
+          label: BASE_LABELS[base],
+        }))}
         value={base}
-        onChange={(next: BaseCurrency) =>
-          change({ kind: "base", base: next })
-        }
+        onChange={(next: BaseCurrency) => change({ kind: "base", base: next })}
       />
       <label className="control">
         <span className="control-label">Type</span>
@@ -79,7 +115,10 @@ export function ControlsBar(props: { selection: RankingSelection }) {
             change({ kind: "type", type: next });
           }}
         >
-          {(realm === props.selection.query.realm ? selection.types : REALM_TYPES[realm]).map((option) => (
+          {(realm === props.selection.query.realm
+            ? selection.types
+            : REALM_TYPES[realm]
+          ).map((option) => (
             <option key={option} value={option}>
               {typeLabel(option)}
             </option>
@@ -88,7 +127,9 @@ export function ControlsBar(props: { selection: RankingSelection }) {
       </label>
       <LeaguePicker
         groups={selection.leagues}
-        onToggle={(league, checked) => change({ kind: checked ? "check" : "uncheck", league })}
+        onToggle={(league, checked) =>
+          change({ kind: checked ? "check" : "uncheck", league })
+        }
       />
       <UpToDay
         value={selection.query.upTo}
@@ -100,7 +141,12 @@ export function ControlsBar(props: { selection: RankingSelection }) {
           type="checkbox"
           role="switch"
           checked={selection.query.lowVolume === "shown"}
-          onChange={(event) => change({ kind: "low-volume", lowVolume: event.target.checked ? "shown" : "hidden" })}
+          onChange={(event) =>
+            change({
+              kind: "low-volume",
+              lowVolume: event.target.checked ? "shown" : "hidden",
+            })
+          }
         />
         <span className="switch-track" aria-hidden="true" />
         <span>Show low volume</span>
@@ -143,18 +189,34 @@ function LeaguePicker(props: {
 }) {
   const { groups, onToggle } = props;
   const leagues = [...groups.current, ...groups.ended];
-  const selected = leagues.filter((league) => league.checked).map((league) => league.name);
+  const selected = leagues
+    .filter((league) => league.checked)
+    .map((league) => league.name);
   const summary =
-    selected.length === 0 ? "None selected" : selected.length <= 2 ? selected.join(", ") : `${selected.length} selected`;
+    selected.length === 0
+      ? "None selected"
+      : selected.length <= 2
+        ? selected.join(", ")
+        : `${selected.length} selected`;
   return (
     <div className="control">
       <span className="control-label" id="leagues-label">
         Leagues
       </span>
-      <button type="button" className="select picker-button" popoverTarget={LEAGUE_PICKER_ID} aria-describedby="leagues-label">
+      <button
+        type="button"
+        className="select picker-button"
+        popoverTarget={LEAGUE_PICKER_ID}
+        aria-describedby="leagues-label"
+      >
         {summary}
       </button>
-      <fieldset id={LEAGUE_PICKER_ID} className="picker" popover="auto" aria-labelledby="leagues-label">
+      <fieldset
+        id={LEAGUE_PICKER_ID}
+        className="picker"
+        popover="auto"
+        aria-labelledby="leagues-label"
+      >
         {leagues.length === 0 ? (
           <p className="picker-empty">No leagues synced for this realm yet.</p>
         ) : (
@@ -163,13 +225,17 @@ function LeaguePicker(props: {
             if (group.length === 0) return null;
             return (
               <div key={standing} className="picker-group">
-                <p className="picker-heading">{standing === "current" ? "Current" : "Ended"}</p>
+                <p className="picker-heading">
+                  {standing === "current" ? "Current" : "Ended"}
+                </p>
                 {group.map((league) => (
                   <label key={league.name} className="check">
                     <input
                       type="checkbox"
                       checked={league.checked}
-                      onChange={(event) => onToggle(league.name, event.target.checked)}
+                      onChange={(event) =>
+                        onToggle(league.name, event.target.checked)
+                      }
                     />
                     <span>{league.name}</span>
                   </label>
@@ -184,7 +250,11 @@ function LeaguePicker(props: {
 }
 
 /** The Window's end, bounded to the longest selected League; a typed day past either bound commits as that bound. */
-function UpToDay(props: { value: number; range: UpToRange; onCommit: (value: number) => void }) {
+function UpToDay(props: {
+  value: number;
+  range: UpToRange;
+  onCommit: (value: number) => void;
+}) {
   const { value, range, onCommit } = props;
   const [draft, setDraft] = useState(String(value));
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);

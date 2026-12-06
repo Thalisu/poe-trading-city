@@ -2,15 +2,28 @@ import { createHash } from "node:crypto";
 import type { Clock } from "@/lib/clock";
 import type { Realm } from "@/lib/economy/types";
 import type { LeagueReport, LeagueStore } from "@/lib/store/league-store";
-import { syncStatusQuerySchema, type DataAge, type DataVersion, type HistoryStart, type LeagueItems, type Leagues, type NewerData } from "./contract";
+import {
+  syncStatusQuerySchema,
+  type DataAge,
+  type DataVersion,
+  type HistoryStart,
+  type LeagueItems,
+  type Leagues,
+  type NewerData,
+} from "./contract";
 
-export type SyncStatus = { readonly version: DataVersion; readonly leagues: Leagues };
+export type SyncStatus = {
+  readonly version: DataVersion;
+  readonly leagues: Leagues;
+};
 
 function versionOf(reports: readonly LeagueReport[]): DataVersion {
   const pairs = reports.flatMap(({ league, lastUpdated }) =>
     lastUpdated.kind === "at" ? [[league.name, lastUpdated.at.getTime()]] : [],
   );
-  return createHash("sha256").update(JSON.stringify(pairs)).digest("base64url") as DataVersion;
+  return createHash("sha256")
+    .update(JSON.stringify(pairs))
+    .digest("base64url") as DataVersion;
 }
 
 function itemsOf({ synced, found }: LeagueReport["items"]): LeagueItems {
@@ -58,7 +71,10 @@ export async function readSyncStatus(args: {
   }));
   return {
     version: versionOf(reports),
-    leagues: first === undefined ? { kind: "none" } : { kind: "some", leagues: [first, ...rest] },
+    leagues:
+      first === undefined
+        ? { kind: "none" }
+        : { kind: "some", leagues: [first, ...rest] },
   };
 }
 
@@ -73,8 +89,17 @@ export async function respondSyncStatus(args: {
     realm: searchParams.get("realm"),
     shown: searchParams.get("shown"),
   });
-  if (!query.success) return Response.json({ error: "invalid query" }, { status: 400 });
-  const { version, leagues } = await readSyncStatus({ reader: args.reader, clock: args.clock, realm: query.data.realm });
-  const newerData: NewerData = version === query.data.shown ? { kind: "none" } : { kind: "available" };
-  return Response.json({ leagues, newerData }, { headers: { "cache-control": "no-store" } });
+  if (!query.success)
+    return Response.json({ error: "invalid query" }, { status: 400 });
+  const { version, leagues } = await readSyncStatus({
+    reader: args.reader,
+    clock: args.clock,
+    realm: query.data.realm,
+  });
+  const newerData: NewerData =
+    version === query.data.shown ? { kind: "none" } : { kind: "available" };
+  return Response.json(
+    { leagues, newerData },
+    { headers: { "cache-control": "no-store" } },
+  );
 }

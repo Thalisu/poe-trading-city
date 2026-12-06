@@ -8,7 +8,10 @@ export type LeagueRef = { readonly realm: Realm; readonly name: LeagueName };
 
 export type LeagueStanding = "current" | "ended";
 
-export type ListedLeague = { readonly name: LeagueName; readonly standing: LeagueStanding };
+export type ListedLeague = {
+  readonly name: LeagueName;
+  readonly standing: LeagueStanding;
+};
 
 export type ItemId = Brand<string, "ItemId">;
 
@@ -26,13 +29,28 @@ export type CorePair = { readonly primary: ItemId; readonly secondary: ItemId };
 export type LeagueStart =
   | { readonly kind: "unread" }
   | { readonly kind: "awaiting-day-zero"; readonly corePair: CorePair }
-  | { readonly kind: "known"; readonly corePair: CorePair; readonly dayZero: IsoDay };
+  | {
+      readonly kind: "known";
+      readonly corePair: CorePair;
+      readonly dayZero: IsoDay;
+    };
 
-export type OverviewItem = { readonly itemId: ItemId; readonly detailsId: DetailsId; readonly name: string };
+export type OverviewItem = {
+  readonly itemId: ItemId;
+  readonly detailsId: DetailsId;
+  readonly name: string;
+};
 
-export type HistoryPoint = { readonly day: IsoDay; readonly rate: Rate; readonly volume: Volume };
+export type HistoryPoint = {
+  readonly day: IsoDay;
+  readonly rate: Rate;
+  readonly volume: Volume;
+};
 
-export type PairHistory = { readonly pair: ItemId; readonly points: readonly HistoryPoint[] };
+export type PairHistory = {
+  readonly pair: ItemId;
+  readonly points: readonly HistoryPoint[];
+};
 
 /** Days elapsed since the League's Day 0; an integer, >= 0. */
 export type LeagueDay = Brand<number, "LeagueDay">;

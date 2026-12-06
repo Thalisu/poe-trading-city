@@ -27,7 +27,10 @@ export type IndexState = z.infer<typeof indexStateSchema>;
 
 const itemIdSchema = z.string().transform((id) => id as ItemId);
 
-export type Overview = { readonly corePair: CorePair; readonly items: readonly OverviewItem[] };
+export type Overview = {
+  readonly corePair: CorePair;
+  readonly items: readonly OverviewItem[];
+};
 
 const detailsIdSchema = z.string().transform((id) => id as DetailsId);
 
@@ -36,10 +39,22 @@ export const overviewSchema = z
     core: z.object({
       primary: itemIdSchema,
       secondary: itemIdSchema,
-      items: z.array(z.object({ id: itemIdSchema, name: z.string(), detailsId: detailsIdSchema })),
+      items: z.array(
+        z.object({
+          id: itemIdSchema,
+          name: z.string(),
+          detailsId: detailsIdSchema,
+        }),
+      ),
     }),
     lines: z.array(z.object({ id: itemIdSchema })),
-    items: z.array(z.object({ id: itemIdSchema, name: z.string(), detailsId: detailsIdSchema })),
+    items: z.array(
+      z.object({
+        id: itemIdSchema,
+        name: z.string(),
+        detailsId: detailsIdSchema,
+      }),
+    ),
   })
   .transform(({ core, lines, items }, ctx): Overview => {
     const listed = new Map(items.map((item) => [item.id, item]));
@@ -47,16 +62,27 @@ export const overviewSchema = z
     for (const { id } of lines) {
       const item = listed.get(id);
       if (!item) {
-        ctx.addIssue({ code: "custom", message: `line ${id} has no items entry` });
+        ctx.addIssue({
+          code: "custom",
+          message: `line ${id} has no items entry`,
+        });
         return z.NEVER;
       }
-      fromLines.push({ itemId: item.id, detailsId: item.detailsId, name: item.name });
+      fromLines.push({
+        itemId: item.id,
+        detailsId: item.detailsId,
+        name: item.name,
+      });
     }
     return {
       corePair: { primary: core.primary, secondary: core.secondary },
       items: [
         ...fromLines,
-        ...core.items.map(({ id, name, detailsId }) => ({ itemId: id, detailsId, name })),
+        ...core.items.map(({ id, name, detailsId }) => ({
+          itemId: id,
+          detailsId,
+          name,
+        })),
       ],
     };
   });
@@ -76,23 +102,23 @@ const historyPointSchema = z
     rate: z.number().finite().positive(),
     volumePrimaryValue: z.number().finite().nonnegative(),
   })
-  .transform(
-    ({ timestamp, rate, volumePrimaryValue }): HistoryPoint => ({
-      day: timestamp,
-      rate: rate as Rate,
-      volume: volumePrimaryValue as Volume,
-    }),
-  );
+  .transform(({ timestamp, rate, volumePrimaryValue }): HistoryPoint => ({
+    day: timestamp,
+    rate: rate as Rate,
+    volume: volumePrimaryValue as Volume,
+  }));
 
 export type ItemDetails = { readonly pairs: readonly PairHistory[] };
 
 export const detailsSchema = z
   .object({
-    pairs: z.array(z.object({ id: itemIdSchema, history: z.array(historyPointSchema) })),
+    pairs: z.array(
+      z.object({ id: itemIdSchema, history: z.array(historyPointSchema) }),
+    ),
   })
-  .transform(
-    ({ pairs }): ItemDetails => ({ pairs: pairs.map(({ id, history }) => ({ pair: id, points: history })) }),
-  );
+  .transform(({ pairs }): ItemDetails => ({
+    pairs: pairs.map(({ id, history }) => ({ pair: id, points: history })),
+  }));
 
 export const etagSchema = z
   .string()

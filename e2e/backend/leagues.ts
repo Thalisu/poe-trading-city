@@ -1,4 +1,7 @@
-import { localDatabase as localDatabaseAt, localE2eDatabaseUrl } from "@/test/helpers/local-database";
+import {
+  localDatabase as localDatabaseAt,
+  localE2eDatabaseUrl,
+} from "@/test/helpers/local-database";
 import type { LeagueSeed } from "../data/league";
 
 const localDatabase = () => localDatabaseAt(localE2eDatabaseUrl);
@@ -20,14 +23,18 @@ export async function insertLeague(seed: LeagueSeed): Promise<void> {
   const history = seed.items.flatMap(({ itemId, history: days }) =>
     days.map(({ day, rate, volume }) => {
       if (dayZero === null || corePair === null) {
-        throw new Error(`League ${seed.name} seeds history for ${itemId} without a known Day 0`);
+        throw new Error(
+          `League ${seed.name} seeds history for ${itemId} without a known Day 0`,
+        );
       }
       return {
         realm: seed.realm,
         league: seed.name,
         item_id: itemId,
         pair: corePair.primary,
-        day: new Date(Date.parse(dayZero) + day * 86_400_000).toISOString().slice(0, 10),
+        day: new Date(Date.parse(dayZero) + day * 86_400_000)
+          .toISOString()
+          .slice(0, 10),
         rate,
         volume,
       };
@@ -53,7 +60,10 @@ export async function insertLeague(seed: LeagueSeed): Promise<void> {
 }
 
 /** Removes the League and every row that references it. */
-export async function deleteLeague({ realm, name }: Pick<LeagueSeed, "realm" | "name">): Promise<void> {
+export async function deleteLeague({
+  realm,
+  name,
+}: Pick<LeagueSeed, "realm" | "name">): Promise<void> {
   await localDatabase().begin(async (tx) => {
     await tx`delete from item_history where realm = ${realm} and league = ${name}`;
     await tx`delete from type_cursors where realm = ${realm} and league = ${name}`;
@@ -63,12 +73,18 @@ export async function deleteLeague({ realm, name }: Pick<LeagueSeed, "realm" | "
 }
 
 /** Moves the League's last data change to `at`, as a sync pass that stores new rows for it does. */
-export async function changeLeagueData({ realm, name, at }: Pick<LeagueSeed, "realm" | "name"> & { at: Date }): Promise<void> {
+export async function changeLeagueData({
+  realm,
+  name,
+  at,
+}: Pick<LeagueSeed, "realm" | "name"> & { at: Date }): Promise<void> {
   await localDatabase()`update leagues set data_changed_at = ${at} where realm = ${realm} and name = ${name}`;
 }
 
 /** Every League of the Realm that has a last data change, with that time, ordered by name. */
-export async function leagueDataChanges(realm: LeagueSeed["realm"]): Promise<readonly { name: string; changedAt: Date }[]> {
+export async function leagueDataChanges(
+  realm: LeagueSeed["realm"],
+): Promise<readonly { name: string; changedAt: Date }[]> {
   const rows = await localDatabase()<{ name: string; changedAt: Date }[]>`
     select name, data_changed_at as "changedAt" from leagues
     where realm = ${realm} and data_changed_at is not null
@@ -78,7 +94,7 @@ export async function leagueDataChanges(realm: LeagueSeed["realm"]): Promise<rea
 }
 
 /** Removes every League of the Realm and every row that references them, leaving the Realm with nothing synced. */
-export async function deleteRealmLeagues(realm: LeagueSeed["realm"]): Promise<void> {
+async function deleteRealmLeagues(realm: LeagueSeed["realm"]): Promise<void> {
   await localDatabase().begin(async (tx) => {
     await tx`delete from item_history where realm = ${realm}`;
     await tx`delete from type_cursors where realm = ${realm}`;
@@ -94,7 +110,9 @@ const realmLockKey = (realm: LeagueSeed["realm"]) => `e2e realm ${realm}`;
  * A session advisory lock on the worker's single connection: it also holds against runs from other checkouts on the same
  * database, and a worker that dies drops it. Take it once per Realm per flow; a second take would need a second release.
  */
-export async function shareRealm(realm: LeagueSeed["realm"]): Promise<() => Promise<void>> {
+export async function shareRealm(
+  realm: LeagueSeed["realm"],
+): Promise<() => Promise<void>> {
   await localDatabase()`select pg_advisory_lock_shared(hashtext(${realmLockKey(realm)}))`;
   return async () => {
     await localDatabase()`select pg_advisory_unlock_shared(hashtext(${realmLockKey(realm)}))`;
@@ -105,7 +123,10 @@ export async function shareRealm(realm: LeagueSeed["realm"]): Promise<() => Prom
  * Empties the Realm once every flow holding it through `shareRealm` has let go, runs `run` while no new one may seed it,
  * then lets them in again.
  */
-export async function withRealmEmptied<T>(realm: LeagueSeed["realm"], run: () => Promise<T>): Promise<T> {
+export async function withRealmEmptied<T>(
+  realm: LeagueSeed["realm"],
+  run: () => Promise<T>,
+): Promise<T> {
   await localDatabase()`select pg_advisory_lock(hashtext(${realmLockKey(realm)}))`;
   try {
     await deleteRealmLeagues(realm);
@@ -116,7 +137,11 @@ export async function withRealmEmptied<T>(realm: LeagueSeed["realm"], run: () =>
 }
 
 /** The name of every League stored for the Realm, ordered by name. */
-export async function realmLeagueNames(realm: LeagueSeed["realm"]): Promise<readonly string[]> {
-  const rows = await localDatabase()<{ name: string }[]>`select name from leagues where realm = ${realm} order by name`;
+export async function realmLeagueNames(
+  realm: LeagueSeed["realm"],
+): Promise<readonly string[]> {
+  const rows = await localDatabase()<
+    { name: string }[]
+  >`select name from leagues where realm = ${realm} order by name`;
   return rows.map(({ name }) => name);
 }

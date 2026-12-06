@@ -41,7 +41,8 @@ test("applies the migrations to the hosted database on every push to production,
     pushBranches: workflow.on?.push?.branches,
     concurrency: workflow.concurrency,
     environment: environmentName(migrate),
-    checksOutPushedCommit: checkout !== undefined && checkout.with?.ref === undefined,
+    checksOutPushedCommit:
+      checkout !== undefined && checkout.with?.ref === undefined,
     pushesMigrations: steps.some(pushesMigrationsToHostedDatabase),
   }).toEqual({
     triggers: ["push"],

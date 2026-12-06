@@ -2,13 +2,24 @@ import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import postgres from "postgres";
-import { localE2eDatabaseUrl, localSupabaseDatabaseUrl } from "@/test/helpers/local-database";
+import {
+  localE2eDatabaseUrl,
+  localSupabaseDatabaseUrl,
+} from "@/test/helpers/local-database";
 
-const migrationsDirectory = path.join(__dirname, "..", "supabase", "migrations");
+const migrationsDirectory = path.join(
+  __dirname,
+  "..",
+  "supabase",
+  "migrations",
+);
 const e2eDatabaseName = new URL(localE2eDatabaseUrl).pathname.slice(1);
 
 async function createE2eDatabase(): Promise<void> {
-  const server = postgres(localSupabaseDatabaseUrl, { max: 1, onnotice: () => {} });
+  const server = postgres(localSupabaseDatabaseUrl, {
+    max: 1,
+    onnotice: () => {},
+  });
   try {
     await server.unsafe(`create database ${e2eDatabaseName}`);
   } catch (error) {
@@ -25,16 +36,23 @@ async function createE2eDatabase(): Promise<void> {
 }
 
 async function applyMigrations(): Promise<void> {
-  const database = postgres(localE2eDatabaseUrl, { max: 1, onnotice: () => {} });
+  const database = postgres(localE2eDatabaseUrl, {
+    max: 1,
+    onnotice: () => {},
+  });
   try {
     // Several checkouts may start a run on this one database at once; the lock lets one of them migrate it.
     await database`select pg_advisory_lock(hashtext('e2e migrations'))`;
     await database`create table if not exists e2e_applied_migrations (name text primary key, checksum text not null)`;
-    const files = (await readdir(migrationsDirectory)).filter((file) => file.endsWith(".sql")).sort();
+    const files = (await readdir(migrationsDirectory))
+      .filter((file) => file.endsWith(".sql"))
+      .sort();
     for (const name of files) {
       const sql = await readFile(path.join(migrationsDirectory, name), "utf8");
       const checksum = createHash("sha256").update(sql).digest("hex");
-      const [applied] = await database<{ checksum: string }[]>`select checksum from e2e_applied_migrations where name = ${name}`;
+      const [applied] = await database<
+        { checksum: string }[]
+      >`select checksum from e2e_applied_migrations where name = ${name}`;
       if (applied !== undefined) {
         if (applied.checksum !== checksum) {
           throw new Error(

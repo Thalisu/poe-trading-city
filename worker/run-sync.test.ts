@@ -3,7 +3,11 @@ import { afterAll, beforeEach, expect, test } from "vitest";
 import { REALM_TYPES } from "@/lib/economy/realms";
 import { connectStore } from "@/lib/store/league-store";
 import { runSync } from "@/worker/run-sync";
-import { indexStateLeague, leagueEconomy, type PoeNinjaScenario } from "@/test/factories/poe-ninja";
+import {
+  indexStateLeague,
+  leagueEconomy,
+  type PoeNinjaScenario,
+} from "@/test/factories/poe-ninja";
 import { fakeClock } from "@/test/mocks/clock";
 import { fakePoeNinjaFetch } from "@/test/mocks/poe-ninja";
 import {
@@ -56,12 +60,17 @@ test("a run started from an environment whose DATABASE_URL points at the store s
   const poeNinja = fakePoeNinjaFetch({ scenario, clock });
   let mostBackendsDuringRun = 0;
   const fetch = async (input: URL, init?: RequestInit): Promise<Response> => {
-    mostBackendsDuringRun = Math.max(mostBackendsDuringRun, await backendsNamed(applicationName));
+    mostBackendsDuringRun = Math.max(
+      mostBackendsDuringRun,
+      await backendsNamed(applicationName),
+    );
     return poeNinja.fetch(input, init);
   };
 
   await runSync({
-    env: { DATABASE_URL: `${localSupabaseDatabaseUrl}?application_name=${applicationName}` },
+    env: {
+      DATABASE_URL: `${localSupabaseDatabaseUrl}?application_name=${applicationName}`,
+    },
     fetch,
     clock,
   });
@@ -73,9 +82,9 @@ test("a run started from an environment whose DATABASE_URL points at the store s
       poe2: await reader.leagueProgress({ realm: "poe2" }),
     };
     const leagues = [...synced.poe1, ...synced.poe2];
-    expect(leagues.map(({ league }) => `${league.realm}/${league.name}`).sort()).toEqual(
-      ["poe1/Covens", "poe1/Mirage", "poe2/Runes of Aldur"].sort(),
-    );
+    expect(
+      leagues.map(({ league }) => `${league.realm}/${league.name}`).sort(),
+    ).toEqual(["poe1/Covens", "poe1/Mirage", "poe2/Runes of Aldur"].sort());
     for (const { items } of leagues) {
       expect(items.found).toBeGreaterThan(0);
       expect(items.synced).toBe(items.found);
@@ -106,13 +115,16 @@ test("a run whose sync fails ends with that same failure and leaves no connectio
   let backendsWhenSyncFailed: number | undefined;
   // The index answers so the run reaches the store before poe.ninja drops off the network.
   const fetch = async (input: URL, init?: RequestInit): Promise<Response> => {
-    if (input.pathname.endsWith("/index-state")) return poeNinja.fetch(input, init);
+    if (input.pathname.endsWith("/index-state"))
+      return poeNinja.fetch(input, init);
     backendsWhenSyncFailed ??= await backendsNamed(applicationName);
     throw networkFailure;
   };
 
   const run = runSync({
-    env: { DATABASE_URL: `${localSupabaseDatabaseUrl}?application_name=${applicationName}` },
+    env: {
+      DATABASE_URL: `${localSupabaseDatabaseUrl}?application_name=${applicationName}`,
+    },
     fetch,
     clock,
   });
@@ -131,7 +143,9 @@ test.each([
     const clock = fakeClock();
     const poeNinja = fakePoeNinjaFetch({ scenario: {}, clock });
 
-    await expect(runSync({ env, fetch: poeNinja.fetch, clock })).rejects.toThrow(/DATABASE_URL/);
+    await expect(
+      runSync({ env, fetch: poeNinja.fetch, clock }),
+    ).rejects.toThrow(/DATABASE_URL/);
     expect(poeNinja.requests).toEqual([]);
   },
 );
