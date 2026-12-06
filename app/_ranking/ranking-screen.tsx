@@ -8,6 +8,7 @@ import {
   type AddressParams,
 } from "@/lib/ranking/selection";
 import { siteReader } from "@/lib/store/site-reader";
+import { readSyncStatus } from "@/lib/sync-status/sync-status";
 import { ControlsBar } from "./controls-bar";
 import { baseUnsyncedNote, LEAGUE_PICKER_ID, typeLabel } from "./format";
 import { RankByTabs } from "./rank-by-tabs";
@@ -42,7 +43,11 @@ export async function RankingScreen(props: {
           rankBy={query.leagues.rankBy}
         />
       ) : null}
-      {answer.kind === "ranked" && query.leagues.kind === "some" ? (
+      {status.leagues.kind === "none" ? (
+        <div className="empty">
+          <p className="empty-title">No leagues synced yet. The first sync starts within 30 minutes.</p>
+        </div>
+      ) : answer.kind === "ranked" && query.leagues.kind === "some" ? (
         <RankingWorkspace
           selection={selection}
           risers={answer.risers}
