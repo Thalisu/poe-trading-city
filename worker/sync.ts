@@ -1,4 +1,5 @@
 import { systemClock } from "@/lib/clock";
 import { runSync } from "@/worker/run-sync";
 
-await runSync({ env: process.env, fetch, clock: systemClock });
+// No top-level await: tsx runs this package as CommonJS, which cannot load one.
+void runSync({ env: process.env, fetch, clock: systemClock });
