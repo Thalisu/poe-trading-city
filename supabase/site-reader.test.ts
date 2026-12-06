@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { afterAll, beforeEach, expect, test } from "vitest";
 import { connectStore } from "@/lib/store/league-store";
@@ -63,6 +64,33 @@ async function errorCodeAsSiteReader(statement: string): Promise<string> {
   return "accepted";
 }
 
+// A role's own settings apply only to a session that logs in as that role, never to `set role`. The migrations create
+// site_reader NOLOGIN; this promotes it the way docs/hosting.md does on the hosted project, with a throwaway password,
+// and demotes it again afterwards.
+async function asLoggedInSiteReader<T>(
+  run: (session: postgres.Sql) => Promise<T>,
+): Promise<T> {
+  const password = randomUUID();
+  await localDatabase().unsafe(
+    `alter role site_reader with login password '${password}'`,
+  );
+  const url = new URL(localSupabaseDatabaseUrl);
+  const session = postgres({
+    host: url.hostname,
+    port: Number(url.port),
+    database: url.pathname.slice(1),
+    username: "site_reader",
+    password,
+    max: 1,
+  });
+  try {
+    return await run(session);
+  } finally {
+    await session.end();
+    await localDatabase()`alter role site_reader with nologin password null`;
+  }
+}
+
 test("the site_reader role reads every row of the leagues, items, item history and sync progress tables", async () => {
   await syncBothRealmsIntoLocalStore();
 
@@ -97,10 +125,11 @@ test("the site_reader role is refused every insert, update and delete on the sto
   expect(await storedTableRows(STORE_TABLES)).toEqual(before);
 });
 
-test("the site_reader role runs every statement under a 10 second statement_timeout", async () => {
-  const [role] = await localDatabase()<
-    { settings: string[] }[]
-  >`select coalesce(rolconfig, '{}') as settings from pg_roles where rolname = 'site_reader'`;
+test("a session logged in as site_reader runs every statement under a 10 second statement_timeout", async () => {
+  const timeout = await asLoggedInSiteReader(
+    (session) =>
+      session<{ statement_timeout: string }[]>`show statement_timeout`,
+  );
 
-  expect(role.settings).toContain("statement_timeout=10s");
+  expect(timeout).toEqual([{ statement_timeout: "10s" }]);
 });
