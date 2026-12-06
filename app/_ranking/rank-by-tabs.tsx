@@ -5,7 +5,7 @@ import type { KeyboardEvent } from "react";
 import type { LeagueName } from "@/lib/economy/types";
 import type { LeagueReach } from "@/lib/ranking/contract";
 import { selectionHref, type RankingSelection } from "@/lib/ranking/selection";
-import { progressLabel } from "./format";
+import { ageLabel, progressLabel } from "./format";
 import { reachLabel } from "./rank-chip";
 import { useLeagueStatus } from "./sync-status";
 
@@ -37,11 +37,17 @@ function TabPending() {
   return pending ? <span className="tab-pending" aria-hidden="true" /> : null;
 }
 
-/** How far the League's sync got, live from the poll: "42/107 items synced" while it fills. */
+/**
+ * The League's sync, live from the poll: "42/107 items synced" while it fills; once it is synced, the current League reads how
+ * old its data is instead, the age itself signalling a worker that stopped.
+ */
 function TabSync(props: { league: LeagueName }) {
   const status = useLeagueStatus(props.league);
-  const progress = status === undefined ? null : progressLabel(status.items);
-  return progress === null ? null : <span className="tab-sync num">{progress}</span>;
+  if (status === undefined) return null;
+  const progress = progressLabel(status.items);
+  if (progress !== null) return <span className="tab-sync num">{progress}</span>;
+  const age = status.standing === "current" ? ageLabel(status.age) : null;
+  return age === null ? null : <span className="tab-sync num">{age}</span>;
 }
 
 /** One tab per selected League, in the order the controls list them; a League ranked short of the Window reads "day {last} of {N}". */

@@ -1,7 +1,7 @@
 import type { BaseCurrency } from "@/lib/economy/conversion";
 import type { EconomyType } from "@/lib/economy/realms";
 import type { LeagueName, Realm } from "@/lib/economy/types";
-import type { LeagueItems } from "@/lib/sync-status/contract";
+import type { DataAge, LeagueItems } from "@/lib/sync-status/contract";
 
 /** The Leagues picker's popover, which the empty ranking opens as well as the controls bar. */
 export const LEAGUE_PICKER_ID = "league-picker";
@@ -65,4 +65,16 @@ export function formatRate(value: number): string {
 /** "{done}/{total} items synced" for a League still filling; nothing once every item is synced or before any is found. */
 export function progressLabel(items: LeagueItems): string | null {
   return items.kind === "filling" ? `${items.done}/${items.total} items synced` : null;
+}
+
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+
+/** "Updated {n} min ago", in hours past 60 minutes and in days past 24 hours; a data age under a minute reads as one minute. */
+export function ageLabel(age: DataAge): string | null {
+  if (age.kind === "none") return null;
+  if (age.ms >= DAY_MS) return `Updated ${Math.floor(age.ms / DAY_MS)} d ago`;
+  if (age.ms >= HOUR_MS) return `Updated ${Math.floor(age.ms / HOUR_MS)} h ago`;
+  return `Updated ${Math.max(1, Math.floor(age.ms / MINUTE_MS))} min ago`;
 }
