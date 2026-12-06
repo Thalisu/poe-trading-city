@@ -54,3 +54,36 @@ export const listWorkflowFiles = (): string[] =>
   readdirSync(atRepositoryRoot(".github/workflows"))
     .filter((name) => /\.ya?ml$/.test(name))
     .sort();
+
+/** Returns a step's `run` text trimmed, or `""` for a step that runs no shell command. */
+export const stepRun = (step: WorkflowStep): string => (step.run ?? "").trim();
+
+/** Tells whether a step runs the unit suite, through `pnpm test` or `pnpm test:coverage`. */
+export const runsUnitSuite = (step: WorkflowStep): boolean =>
+  stepRun(step) === "pnpm test" || stepRun(step) === "pnpm test:coverage";
+
+/** Lists, sorted, the ids of the workflow's jobs that have a step running the unit suite. */
+export const jobsRunningUnitSuite = (workflow: Workflow): string[] =>
+  Object.entries(workflow.jobs ?? {})
+    .filter(([, job]) => (job.steps ?? []).some(runsUnitSuite))
+    .map(([id]) => id)
+    .sort();
+
+/** Reads the `fetch-depth` input of a job's `actions/checkout` step, or `undefined` when it sets none. */
+export const checkoutFetchDepth = (steps: WorkflowStep[]): unknown =>
+  steps.find((step) => step.uses?.startsWith("actions/checkout@"))?.with?.[
+    "fetch-depth"
+  ];
+
+/** Finds the first step whose `uses` is a local action GitHub resolves (`$/.github/actions/<name>`, the self-repository syntax workflow-lint requires, or `./.github/actions/<name>`), with its index and the action name. */
+export const localActionStep = (
+  steps: WorkflowStep[],
+): { index: number; name: string } | undefined => {
+  for (const [index, step] of steps.entries()) {
+    const match = /^(?:\.|\$)\/\.github\/actions\/([^/\s]+)\/?$/.exec(
+      step.uses ?? "",
+    );
+    if (match) return { index, name: match[1] };
+  }
+  return undefined;
+};
