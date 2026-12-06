@@ -2,9 +2,25 @@ import {
   localDatabase as localDatabaseAt,
   localE2eDatabaseUrl,
 } from "@/test/helpers/local-database";
-import type { LeagueSeed } from "../data/league";
+import type { HistoryDay, LeagueSeed } from "../data/league";
 
 const localDatabase = () => localDatabaseAt(localE2eDatabaseUrl);
+
+/** The `item_history` rows of `days` for the League's item `itemId`, dated from its Day 0 and stored against its Core primary. */
+function historyRows(seed: LeagueSeed, itemId: string, days: readonly HistoryDay[]) {
+  if (days.length === 0) return [];
+  if (seed.start.kind !== "known") throw new Error(`League ${seed.name} seeds history for ${itemId} without a known Day 0`);
+  const { corePair, dayZero } = seed.start;
+  return days.map(({ day, rate, volume }) => ({
+    realm: seed.realm,
+    league: seed.name,
+    item_id: itemId,
+    pair: corePair.primary,
+    day: new Date(Date.parse(dayZero) + day * 86_400_000).toISOString().slice(0, 10),
+    rate,
+    volume,
+  }));
+}
 
 /** Writes the League, its items and their history to the local database the `next dev` under test reads. */
 export async function insertLeague(seed: LeagueSeed): Promise<void> {
