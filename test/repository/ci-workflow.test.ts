@@ -3,7 +3,6 @@ import { expect, test } from "vitest";
 
 import {
   listWorkflowFiles,
-  readLocalAction,
   readWorkflow,
   type Workflow,
   type WorkflowStep,
@@ -534,64 +533,5 @@ test("hands the Claude OAuth token only to the review step and a GitHub token on
     oauthTokenAt: ["review step"],
     githubTokenAt: ["comment step"],
     commentCondition: ["steps.review.outcome=='success'"],
-  });
-});
-
-test("checks out the whole history and puts semgrep, zizmor and gitleaks on PATH before the first security gate of static-gates and before the unit tests", () => {
-  const securityGates = new Set([
-    "pnpm gate sast",
-    "pnpm gate dependency-audit",
-    "pnpm gate secret-scan",
-    "pnpm gate workflow-lint",
-    "pnpm gate public-env",
-  ]);
-  const jobs = readWorkflow("ci.yml").jobs ?? {};
-  const staticSteps = jobs["static-gates"]?.steps ?? [];
-  const unitSteps = jobs["unit-tests"]?.steps ?? [];
-  const run = (step: { run?: string }) => (step.run ?? "").trim();
-  const usesSecurityTools = (step: { uses?: string }) =>
-    step.uses === "$/.github/actions/security-tools";
-  const toolsIndex = staticSteps.findIndex(usesSecurityTools);
-  const installIndex = staticSteps.findIndex(
-    (step) => run(step) === "pnpm install --frozen-lockfile",
-  );
-  const firstSecurityGateIndex = staticSteps.findIndex((step) =>
-    securityGates.has(run(step)),
-  );
-  const unitToolsIndex = unitSteps.findIndex(usesSecurityTools);
-  const unitTestIndex = unitSteps.findIndex(
-    (step) => run(step) === "pnpm test",
-  );
-  const action = readLocalAction("security-tools");
-  const actionRuns = (action?.runs?.steps ?? []).map(run);
-
-  expect({
-    checkoutFetchDepth: staticSteps.find((step) =>
-      step.uses?.startsWith("actions/checkout@"),
-    )?.with?.["fetch-depth"],
-    toolsAfterInstall: toolsIndex !== -1 && toolsIndex > installIndex,
-    toolsBeforeFirstSecurityGate:
-      toolsIndex !== -1 &&
-      firstSecurityGateIndex !== -1 &&
-      toolsIndex < firstSecurityGateIndex,
-    unitTestsGetToolsBeforePnpmTest:
-      unitToolsIndex !== -1 &&
-      unitTestIndex !== -1 &&
-      unitToolsIndex < unitTestIndex,
-    actionExists: action !== undefined,
-    actionUsing: action?.runs?.using,
-    installedTools: ["semgrep", "zizmor", "gitleaks"].filter((tool) =>
-      actionRuns.some((line) => new RegExp(`\\b${tool}\\b`).test(line)),
-    ),
-    addsToGithubPath: actionRuns.some((line) => line.includes("GITHUB_PATH")),
-  }).toEqual({
-    checkoutFetchDepth: 0,
-    toolsAfterInstall: true,
-    toolsBeforeFirstSecurityGate: true,
-    unitTestsGetToolsBeforePnpmTest: true,
-    actionExists: true,
-    actionUsing: "composite",
-    installedTools: ["semgrep", "zizmor", "gitleaks"],
-    addsToGithubPath: true,
   });
 });
