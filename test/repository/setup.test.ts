@@ -5,8 +5,8 @@ import { expect, test } from "vitest";
 import { atRepositoryRoot } from "@/test/helpers/repository-root";
 
 const oneTimeSetupSection = () => {
-  const readme = readFileSync(atRepositoryRoot("README.md"), "utf8");
-  const sections = readme.split(/^(?=## )/m);
+  const setup = readFileSync(atRepositoryRoot("SETUP.md"), "utf8");
+  const sections = setup.split(/^(?=## )/m);
   return sections.find((section) => /^## .*setup/i.test(section)) ?? "";
 };
 

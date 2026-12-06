@@ -8,6 +8,6 @@ This amends ADR 0005.
 
 ## Consequences
 
-- GitHub blocks `pull_request_target` in public repositories by default since 2 December 2026. A repository Actions event policy must allow it for `.github/workflows/production-source-guard.yml` only (README, one-time setup).
+- GitHub blocks `pull_request_target` in public repositories by default since 2 December 2026. A repository Actions event policy must allow it for `.github/workflows/production-source-guard.yml` only (SETUP.md, one-time setup).
 - Like the sync workflow of ADR 0006, a change to `production-source-guard.yml` or to the gate takes effect as soon as it merges into `development`, before any Release.
 - When the workflow cannot run (blocked by policy, cancelled), no status is posted and the required check stays expected, so the Release cannot merge.
