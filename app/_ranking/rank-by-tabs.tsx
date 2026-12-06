@@ -89,40 +89,16 @@ export function RankByTabs(props: {
       <span className="tabs-label" id="rank-by-label">
         Rank by
       </span>
-      <div
-        className="tabs"
-        role="tablist"
-        aria-labelledby="rank-by-label"
-        onKeyDown={moveFocus}
-      >
-        {leagues.map((league) => {
-          const capped = reachLabel(
-            reaches.find((entry) => entry.league === league)?.reach,
-          );
-          const active = league === rankBy;
-          return (
-            <Link
-              key={league}
-              id={active ? "rank-by-active" : undefined}
-              role="tab"
-              aria-selected={active}
-              aria-controls="ranking-tables"
-              tabIndex={active ? 0 : -1}
-              className="tab"
-              href={selectionHref({
-                selection,
-                change: { kind: "rank-by", league },
-              })}
-              scroll={false}
-            >
-              <span>{league}</span>
-              {capped === null ? null : (
-                <span className="tab-reach">{capped}</span>
-              )}
-              <TabPending />
-            </Link>
-          );
-        })}
+      <div className="tabs" role="tablist" aria-labelledby="rank-by-label" onKeyDown={moveFocus}>
+        {leagues.map((league) => (
+          <RankByTab
+            key={league}
+            selection={selection}
+            league={league}
+            capped={reachLabel(reaches.find((entry) => entry.league === league)?.reach)}
+            active={league === rankBy}
+          />
+        ))}
       </div>
     </div>
   );
