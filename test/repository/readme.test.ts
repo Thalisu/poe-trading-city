@@ -10,7 +10,7 @@ const oneTimeSetupSection = () => {
   return sections.find((section) => /^## .*setup/i.test(section)) ?? "";
 };
 
-test("lists the one-time setup: the AI review secret, Vercel's production branch, the rulesets apply and its hand check", () => {
+test("lists the one-time setup: the AI review secret, Vercel's production branch, the rulesets apply, the pull_request_target allowance of the source guard and the hand checks", () => {
   const section = oneTimeSetupSection();
 
   expect({
@@ -23,8 +23,14 @@ test("lists the one-time setup: the AI review secret, Vercel's production branch
     rulesetsApply: /pnpm rulesets:apply/.test(section),
     adminTokenVariables:
       /GITHUB_TOKEN/.test(section) && /GITHUB_REPOSITORY/.test(section),
+    sourceGuardEventPolicy:
+      /pull_request_target/.test(section) &&
+      /actions\/policies/.test(section) &&
+      /production-source-guard\.yml/.test(section),
     handCheckFeatureIntoProductionRefused:
       /pull request[^\n]*feature[^\n]*`production`[^\n]*refused/i.test(section),
+    handCheckForkIntoProductionRefused:
+      /pull request[^\n]*fork[^\n]*`production`[^\n]*refused/i.test(section),
     handCheckDevelopmentSquashOnly: /`development`[^\n]*squash/i.test(section),
     handCheckProductionMergeCommitOnly: /`production`[^\n]*merge commit/i.test(
       section,
@@ -38,7 +44,9 @@ test("lists the one-time setup: the AI review secret, Vercel's production branch
     developmentDeploysPreviewsOnly: true,
     rulesetsApply: true,
     adminTokenVariables: true,
+    sourceGuardEventPolicy: true,
     handCheckFeatureIntoProductionRefused: true,
+    handCheckForkIntoProductionRefused: true,
     handCheckDevelopmentSquashOnly: true,
     handCheckProductionMergeCommitOnly: true,
     handCheckDirectPushRefused: true,
