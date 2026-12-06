@@ -1,4 +1,4 @@
-import { markItemSynced, realmLeagueNames, storeHistory, withRealmEmptied } from "./backend/leagues";
+import { changeLeagueData, markItemSynced, realmLeagueNames, storeHistory, withRealmEmptied } from "./backend/leagues";
 import { flipOnDayThree, known, leagueWithItems, oneRiserOneFaller, oneRiserOneFallerToDayTwo } from "./data/league";
 import { expect, test } from "./fixtures/league-store";
 import { RankingPage } from "./pages/ranking.page";
@@ -140,4 +140,50 @@ test("pressing \"Show new data\" re-ranks the tables with the newer data, keeps 
     await ranking.expectOverviewOn("Fallers", "item-0", 'pressing "Show new data"');
     await expect(ranking.newDataNotice).toHaveCount(0);
   });
+});
+
+test("a fully synced current League's tab drops the items-synced label and reads how old its data is, in minutes, then hours past 60 minutes, then days past 24 hours, while an ended League's tab reads no age", async ({
+  page,
+  seedLeague,
+}) => {
+  const ranking = new RankingPage(page);
+  const minute = 60_000;
+  const live = await seedLeague(
+    leagueWithItems({
+      realm: "poe1",
+      standing: "current",
+      listed: 2,
+      synced: 2,
+      start: known("2100-03-01"),
+      histories: oneRiserOneFaller,
+      dataChangedAt: new Date(Date.now() - 5 * minute),
+    }),
+  );
+  const ended = await seedLeague(
+    leagueWithItems({
+      realm: "poe1",
+      standing: "ended",
+      listed: 2,
+      synced: 2,
+      start: known("2099-03-01"),
+      histories: oneRiserOneFaller,
+      dataChangedAt: new Date(Date.now() - 5 * minute),
+    }),
+  );
+
+  await ranking.goto({ leagues: [live.name, ended.name], rankBy: live.name });
+
+  await expect(ranking.rankByTabSync(live.name)).toHaveText("Updated 5 min ago");
+  await expect(ranking.rankByTab(live.name)).not.toContainText("items synced");
+  await expect(ranking.rankByTab(ended.name)).toBeVisible();
+  await expect(ranking.rankByTabSync(ended.name)).toHaveCount(0);
+
+  await changeLeagueData({ realm: "poe1", name: live.name, at: new Date(Date.now() - 3 * 60 * minute) });
+
+  // The page polls the sync status every 10 seconds, so the new age lands within one poll and a margin.
+  await expect(ranking.rankByTabSync(live.name)).toHaveText("Updated 3 h ago", { timeout: 20_000 });
+
+  await changeLeagueData({ realm: "poe1", name: live.name, at: new Date(Date.now() - 2 * 24 * 60 * minute) });
+
+  await expect(ranking.rankByTabSync(live.name)).toHaveText("Updated 2 d ago", { timeout: 20_000 });
 });
