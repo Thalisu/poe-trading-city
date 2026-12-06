@@ -1,7 +1,13 @@
 // @vitest-environment node
 import { expect, test } from "vitest";
 
-import { readWorkflow, stepRun } from "@/test/helpers/workflows";
+import {
+  jobsRunningUnitSuite,
+  readWorkflow,
+  runsUnitSuite,
+  stepRun,
+  type WorkflowStep,
+} from "@/test/helpers/workflows";
 
 test("runs coverage and e2e as checks of their own, keyed coverage and e2e, through pnpm gate on every pull request into development and production, with coverage not waiting on unit-tests", () => {
   const workflow = readWorkflow("ci.yml");
@@ -42,13 +48,18 @@ test("runs coverage and e2e as checks of their own, keyed coverage and e2e, thro
   });
 });
 
-test("starts the local database in unit-tests, coverage and e2e after the frozen-lockfile install that brings the Supabase CLI and before the step that runs their tests, so database-backed tests and flows reach Postgres on CI", () => {
+test("starts the local database in every job that runs the unit suite and in e2e, after the frozen-lockfile install that brings the Supabase CLI and before the step that runs their tests, so database-backed tests and flows reach Postgres on CI", () => {
   const workflow = readWorkflow("ci.yml");
-  const describeDatabaseStart = (key: string, testRun: string) => {
-    const runs = (workflow.jobs?.[key]?.steps ?? []).map(stepRun);
+  const suiteJobs = jobsRunningUnitSuite(workflow);
+  const describeDatabaseStart = (
+    key: string,
+    runsTests: (step: WorkflowStep) => boolean,
+  ) => {
+    const steps = workflow.jobs?.[key]?.steps ?? [];
+    const runs = steps.map(stepRun);
     const installIndex = runs.indexOf("pnpm install --frozen-lockfile");
     const databaseIndex = runs.indexOf("pnpm db:start");
-    const testIndex = runs.indexOf(testRun);
+    const testIndex = steps.findIndex(runsTests);
     return {
       startsDatabase: databaseIndex !== -1,
       afterInstall: installIndex !== -1 && databaseIndex > installIndex,
@@ -62,12 +73,23 @@ test("starts the local database in unit-tests, coverage and e2e after the frozen
   };
 
   expect({
-    "unit-tests": describeDatabaseStart("unit-tests", "pnpm test"),
-    coverage: describeDatabaseStart("coverage", "pnpm test:coverage"),
-    e2e: describeDatabaseStart("e2e", "pnpm gate e2e"),
+    suiteJobs,
+    suiteVerdicts: Object.fromEntries(
+      suiteJobs.map((id) => [id, describeDatabaseStart(id, runsUnitSuite)]),
+    ),
+    e2e: describeDatabaseStart(
+      "e2e",
+      (step) => stepRun(step) === "pnpm gate e2e",
+    ),
   }).toEqual({
-    "unit-tests": startedInTime,
-    coverage: startedInTime,
+    suiteJobs: expect.arrayContaining([
+      "coverage",
+      "mutation-testing",
+      "unit-tests",
+    ]),
+    suiteVerdicts: Object.fromEntries(
+      suiteJobs.map((id) => [id, startedInTime]),
+    ),
     e2e: startedInTime,
   });
 });

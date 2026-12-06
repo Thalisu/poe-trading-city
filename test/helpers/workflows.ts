@@ -75,9 +75,18 @@ export const listWorkflowFiles = (): string[] =>
 /** Returns a step's `run` text trimmed, or `""` for a step that runs no shell command. */
 export const stepRun = (step: WorkflowStep): string => (step.run ?? "").trim();
 
-/** Tells whether a step runs the unit suite, through `pnpm test` or `pnpm test:coverage`. */
+const unitSuiteRuns = new Set([
+  "pnpm test",
+  "pnpm test:coverage",
+  "pnpm gate mutation-testing",
+]);
+
+/**
+ * Tells whether a step runs the unit suite: `pnpm test`, `pnpm test:coverage`, or
+ * `pnpm gate mutation-testing`, whose Stryker initial run executes the whole suite.
+ */
 export const runsUnitSuite = (step: WorkflowStep): boolean =>
-  stepRun(step) === "pnpm test" || stepRun(step) === "pnpm test:coverage";
+  unitSuiteRuns.has(stepRun(step));
 
 /** Lists, sorted, the ids of the workflow's jobs that have a step running the unit suite. */
 export const jobsRunningUnitSuite = (workflow: Workflow): string[] =>

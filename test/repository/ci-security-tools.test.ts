@@ -83,7 +83,11 @@ test("checks out the whole history and puts semgrep, zizmor and gitleaks on PATH
       action: describeAction(staticTools?.name),
     },
   }).toEqual({
-    suiteJobs: expect.arrayContaining(["coverage", "unit-tests"]),
+    suiteJobs: expect.arrayContaining([
+      "coverage",
+      "mutation-testing",
+      "unit-tests",
+    ]),
     suiteVerdicts: Object.fromEntries(
       suiteJobs.map((id) => [
         id,
