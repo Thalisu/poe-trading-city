@@ -9,16 +9,25 @@ import type { HistoryDay, LeagueSeed } from "../data/league";
 const localDatabase = () => localDatabaseAt(localE2eDatabaseUrl);
 
 /** The `item_history` rows of `days` for the League's item `itemId`, dated from its Day 0 and stored against its Core primary. */
-function historyRows(seed: LeagueSeed, itemId: string, days: readonly HistoryDay[]) {
+function historyRows(
+  seed: LeagueSeed,
+  itemId: string,
+  days: readonly HistoryDay[],
+) {
   if (days.length === 0) return [];
-  if (seed.start.kind !== "known") throw new Error(`League ${seed.name} seeds history for ${itemId} without a known Day 0`);
+  if (seed.start.kind !== "known")
+    throw new Error(
+      `League ${seed.name} seeds history for ${itemId} without a known Day 0`,
+    );
   const { corePair, dayZero } = seed.start;
   return days.map(({ day, rate, volume }) => ({
     realm: seed.realm,
     league: seed.name,
     item_id: itemId,
     pair: corePair.primary,
-    day: new Date(Date.parse(dayZero) + day * 86_400_000).toISOString().slice(0, 10),
+    day: new Date(Date.parse(dayZero) + day * 86_400_000)
+      .toISOString()
+      .slice(0, 10),
     rate,
     volume,
   }));
@@ -112,13 +121,23 @@ export async function storeHistory({
   histories: Readonly<Record<string, readonly HistoryDay[]>>;
   at: Date;
 }): Promise<void> {
-  const rows = Object.entries(histories).flatMap(([itemId, days]) => historyRows(seed, itemId, days));
+  const rows = Object.entries(histories).flatMap(([itemId, days]) =>
+    historyRows(seed, itemId, days),
+  );
   await localDatabase()`insert into item_history ${localDatabase()(rows, "realm", "league", "item_id", "pair", "day", "rate", "volume")}`;
   await changeLeagueData({ realm: seed.realm, name: seed.name, at });
 }
 
 /** Marks the League's item `itemId` as having its history captured at `at`, as a sync run does once it has stored that history. */
-export async function markItemSynced({ realm, name, itemId, at }: Pick<LeagueSeed, "realm" | "name"> & { itemId: string; at: Date }): Promise<void> {
+export async function markItemSynced({
+  realm,
+  name,
+  itemId,
+  at,
+}: Pick<LeagueSeed, "realm" | "name"> & {
+  itemId: string;
+  at: Date;
+}): Promise<void> {
   await localDatabase()`
     update items set history_synced_at = ${at} where realm = ${realm} and league = ${name} and item_id = ${itemId}
   `;
@@ -194,11 +213,24 @@ export async function realmLeagueNames(
  * is stored as current, and every other League of the Realm is marked ended. The listing's ETag is kept as stored.
  * It writes across the whole Realm, so it runs inside `withRealmEmptied`, where no other flow's League can be marked.
  */
-export async function recordRealmListing({ realm, current }: { realm: LeagueSeed["realm"]; current: readonly string[] }): Promise<void> {
-  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+export async function recordRealmListing({
+  realm,
+  current,
+}: {
+  realm: LeagueSeed["realm"];
+  current: readonly string[];
+}): Promise<void> {
+  const store = connectStore({ databaseUrl: localE2eDatabaseUrl });
   try {
     const etag = await store.listingEtag({ realm });
-    await store.recordListing({ realm, leagues: current.map((name) => ({ name: name as LeagueName, standing: "current" })), etag });
+    await store.recordListing({
+      realm,
+      leagues: current.map((name) => ({
+        name: name as LeagueName,
+        standing: "current",
+      })),
+      etag,
+    });
   } finally {
     await store.close();
   }

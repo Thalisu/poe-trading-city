@@ -64,7 +64,9 @@ export function formatRate(value: number): string {
 
 /** "{done}/{total} items synced" for a League still filling; nothing once every item is synced or before any is found. */
 export function progressLabel(items: LeagueItems): string | null {
-  return items.kind === "filling" ? `${items.done}/${items.total} items synced` : null;
+  return items.kind === "filling"
+    ? `${items.done}/${items.total} items synced`
+    : null;
 }
 
 const MINUTE_MS = 60_000;

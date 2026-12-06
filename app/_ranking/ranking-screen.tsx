@@ -37,11 +37,19 @@ export async function RankingScreen(props: {
     read: (item) => readComparison({ reader, query, item }),
   });
 
-  const rankBy = query.leagues.kind === "some" ? query.leagues.rankBy : undefined;
-  const rankByStatus = status.leagues.kind === "some" ? status.leagues.leagues.find((entry) => entry.league === rankBy) : undefined;
+  const rankBy =
+    query.leagues.kind === "some" ? query.leagues.rankBy : undefined;
+  const rankByStatus =
+    status.leagues.kind === "some"
+      ? status.leagues.leagues.find((entry) => entry.league === rankBy)
+      : undefined;
 
   return (
-    <SyncStatusProvider realm={query.realm} shown={status.version} leagues={status.leagues}>
+    <SyncStatusProvider
+      realm={query.realm}
+      shown={status.version}
+      leagues={status.leagues}
+    >
       <ControlsBar selection={selection} />
       {query.leagues.kind === "some" ? (
         <RankByTabs
@@ -54,16 +62,25 @@ export async function RankingScreen(props: {
       <NewDataNotice />
       {status.leagues.kind === "none" ? (
         <div className="empty">
-          <p className="empty-title">No leagues synced yet. The first sync starts within 30 minutes.</p>
+          <p className="empty-title">
+            No leagues synced yet. The first sync starts within 30 minutes.
+          </p>
         </div>
       ) : rankByStatus?.history.kind === "waiting-for-day-zero" ? (
-        <div className="empty" id="ranking-tables" role="tabpanel" aria-labelledby="rank-by-active">
+        <div
+          className="empty"
+          id="ranking-tables"
+          role="tabpanel"
+          aria-labelledby="rank-by-active"
+        >
           <p className="empty-title">{`Waiting for ${rankByStatus.league}'s first day of history.`}</p>
         </div>
       ) : answer.kind === "ranked" && query.leagues.kind === "some" ? (
         <>
           {rankByStatus?.items.kind === "filling" ? (
-            <p className="sync-note">Ranking incomplete: {query.leagues.rankBy} is still syncing.</p>
+            <p className="sync-note">
+              Ranking incomplete: {query.leagues.rankBy} is still syncing.
+            </p>
           ) : null}
           <RankingWorkspace
             selection={selection}

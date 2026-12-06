@@ -1,7 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { createContext, use, useEffect, useState, useTransition, type ReactNode } from "react";
+import {
+  createContext,
+  use,
+  useEffect,
+  useState,
+  useTransition,
+  type ReactNode,
+} from "react";
 import type { LeagueName, Realm } from "@/lib/economy/types";
 import {
   syncStatusAnswerSchema,
@@ -17,17 +24,32 @@ const POLL_MS = 10_000;
 
 type Polled = { readonly leagues: Leagues; readonly newerData: NewerData };
 
-const SyncStatusContext = createContext<Polled>({ leagues: { kind: "none" }, newerData: { kind: "none" } });
+const SyncStatusContext = createContext<Polled>({
+  leagues: { kind: "none" },
+  newerData: { kind: "none" },
+});
 
 /**
  * Polls the sync status of the Realm the page shows and hands it to the tabs, the Leagues select and the notices. The poll
  * never touches the tables: it only learns that newer data exists, and the tables re-rank when the actor asks for it.
  */
-export function SyncStatusProvider(props: { realm: Realm; shown: DataVersion; leagues: Leagues; children: ReactNode }) {
+export function SyncStatusProvider(props: {
+  realm: Realm;
+  shown: DataVersion;
+  leagues: Leagues;
+  children: ReactNode;
+}) {
   const { realm, shown, leagues, children } = props;
-  const [polled, setPolled] = useState<Polled>({ leagues, newerData: { kind: "none" } });
+  const [polled, setPolled] = useState<Polled>({
+    leagues,
+    newerData: { kind: "none" },
+  });
   const [rendered, setRendered] = useState({ realm, shown, leagues });
-  if (rendered.realm !== realm || rendered.shown !== shown || rendered.leagues !== leagues) {
+  if (
+    rendered.realm !== realm ||
+    rendered.shown !== shown ||
+    rendered.leagues !== leagues
+  ) {
     setRendered({ realm, shown, leagues });
     setPolled({ leagues, newerData: { kind: "none" } });
   }
@@ -39,7 +61,10 @@ export function SyncStatusProvider(props: { realm: Realm; shown: DataVersion; le
       controller?.abort();
       controller = new AbortController();
       try {
-        const response = await fetch(syncStatusPath({ realm, shown }), { cache: "no-store", signal: controller.signal });
+        const response = await fetch(syncStatusPath({ realm, shown }), {
+          cache: "no-store",
+          signal: controller.signal,
+        });
         if (!response.ok) return;
         const answer = syncStatusAnswerSchema.safeParse(await response.json());
         if (answer.success) setPolled(answer.data);
@@ -62,7 +87,9 @@ export function SyncStatusProvider(props: { realm: Realm; shown: DataVersion; le
 /** The latest polled status of `league`, or undefined when the store does not list it. */
 export function useLeagueStatus(league: LeagueName): LeagueStatus | undefined {
   const { leagues } = use(SyncStatusContext);
-  return leagues.kind === "some" ? leagues.leagues.find((entry) => entry.league === league) : undefined;
+  return leagues.kind === "some"
+    ? leagues.leagues.find((entry) => entry.league === league)
+    : undefined;
 }
 
 /**
@@ -77,8 +104,15 @@ export function NewDataNotice() {
   if (newerData.kind !== "available") return null;
   return (
     <div className="fresh" role="status" aria-busy={pending}>
-      <span className="fresh-text">Newer data has synced since this ranking loaded.</span>
-      <button type="button" className="fresh-action" disabled={pending} onClick={() => startTransition(() => router.refresh())}>
+      <span className="fresh-text">
+        Newer data has synced since this ranking loaded.
+      </span>
+      <button
+        type="button"
+        className="fresh-action"
+        disabled={pending}
+        onClick={() => startTransition(() => router.refresh())}
+      >
         Show new data
       </button>
     </div>

@@ -44,11 +44,19 @@ function TabPending() {
 function useSyncLabel(league: LeagueName): string | null {
   const status = useLeagueStatus(league);
   if (status === undefined) return null;
-  return progressLabel(status.items) ?? (status.standing === "current" ? ageLabel(status.age) : null);
+  return (
+    progressLabel(status.items) ??
+    (status.standing === "current" ? ageLabel(status.age) : null)
+  );
 }
 
 /** A League's tab; its sync label describes the tab without joining its name, which stays the League and its reach. */
-function RankByTab(props: { selection: RankingSelection; league: LeagueName; capped: string | null; active: boolean }) {
+function RankByTab(props: {
+  selection: RankingSelection;
+  league: LeagueName;
+  capped: string | null;
+  active: boolean;
+}) {
   const { selection, league, capped, active } = props;
   const sync = useSyncLabel(league);
   const syncId = useId();
@@ -89,13 +97,20 @@ export function RankByTabs(props: {
       <span className="tabs-label" id="rank-by-label">
         Rank by
       </span>
-      <div className="tabs" role="tablist" aria-labelledby="rank-by-label" onKeyDown={moveFocus}>
+      <div
+        className="tabs"
+        role="tablist"
+        aria-labelledby="rank-by-label"
+        onKeyDown={moveFocus}
+      >
         {leagues.map((league) => (
           <RankByTab
             key={league}
             selection={selection}
             league={league}
-            capped={reachLabel(reaches.find((entry) => entry.league === league)?.reach)}
+            capped={reachLabel(
+              reaches.find((entry) => entry.league === league)?.reach,
+            )}
             active={league === rankBy}
           />
         ))}

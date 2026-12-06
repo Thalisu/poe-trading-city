@@ -39,7 +39,10 @@ export const oneRiserOneFaller = [
 ];
 
 /** `oneRiserOneFaller` cut at day 2: the first item gains +50% over days 0..2 and the second loses -30%. */
-export const oneRiserOneFallerToDayTwo = [daily([1, 1.2, 1.5]), daily([1, 0.9, 0.7])];
+export const oneRiserOneFallerToDayTwo = [
+  daily([1, 1.2, 1.5]),
+  daily([1, 0.9, 0.7]),
+];
 
 /**
  * Day-3 points for `oneRiserOneFallerToDayTwo`, keyed by the default item ids, that flip both items once stored:

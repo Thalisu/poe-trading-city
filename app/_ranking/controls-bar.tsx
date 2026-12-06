@@ -1,7 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useOptimistic, useRef, useState, useTransition } from "react";
+import {
+  useEffect,
+  useId,
+  useOptimistic,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import type { BaseCurrency } from "@/lib/economy/conversion";
 import { REALM_TYPES, type EconomyType } from "@/lib/economy/realms";
 import { type LeagueName, leagueDay, type Realm } from "@/lib/economy/types";
@@ -12,7 +19,13 @@ import {
   type SelectionChange,
   type UpToRange,
 } from "@/lib/ranking/selection";
-import { BASE_LABELS, LEAGUE_PICKER_ID, progressLabel, REALM_LABELS, typeLabel } from "./format";
+import {
+  BASE_LABELS,
+  LEAGUE_PICKER_ID,
+  progressLabel,
+  REALM_LABELS,
+  typeLabel,
+} from "./format";
 import { useLeagueStatus } from "./sync-status";
 
 type ShownChange = Exclude<
@@ -31,7 +44,11 @@ function applyShown(
     case "type":
       return { ...selection, query: { ...selection.query, type: change.type } };
     case "up-to":
-      return { ...selection, query: { ...selection.query, upTo: change.day }, askedUpTo: change.day };
+      return {
+        ...selection,
+        query: { ...selection.query, upTo: change.day },
+        askedUpTo: change.day,
+      };
     case "low-volume":
       return {
         ...selection,
@@ -219,7 +236,12 @@ function LeaguePicker(props: {
                   {standing === "current" ? "Current" : "Ended"}
                 </p>
                 {group.map((league) => (
-                  <LeagueCheck key={league.name} league={league.name} checked={league.checked} onToggle={onToggle} />
+                  <LeagueCheck
+                    key={league.name}
+                    league={league.name}
+                    checked={league.checked}
+                    onToggle={onToggle}
+                  />
                 ))}
               </div>
             );
@@ -231,7 +253,11 @@ function LeaguePicker(props: {
 }
 
 /** One League of the picker; its sync progress describes the checkbox without joining its name. */
-function LeagueCheck(props: { league: LeagueName; checked: boolean; onToggle: (name: LeagueName, checked: boolean) => void }) {
+function LeagueCheck(props: {
+  league: LeagueName;
+  checked: boolean;
+  onToggle: (name: LeagueName, checked: boolean) => void;
+}) {
   const { league, checked, onToggle } = props;
   const status = useLeagueStatus(league);
   const progress = status === undefined ? null : progressLabel(status.items);

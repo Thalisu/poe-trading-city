@@ -51,8 +51,13 @@ export class RankingPage {
     this.selectedRows = page
       .getByRole("table")
       .getByRole("row", { selected: true });
-    this.showNewDataButton = page.getByRole("button", { name: "Show new data", exact: true });
-    this.newDataNotice = page.getByRole("status").filter({ has: this.showNewDataButton });
+    this.showNewDataButton = page.getByRole("button", {
+      name: "Show new data",
+      exact: true,
+    });
+    this.newDataNotice = page
+      .getByRole("status")
+      .filter({ has: this.showNewDataButton });
   }
 
   /** Opens the screen with no query string, in its default state; with `selection`, pinned to those Leagues ranked by `rankBy`. */
@@ -94,9 +99,14 @@ export class RankingPage {
    * seconds after, so its start proves the earlier answer has rendered. Takes up to two poll periods.
    */
   async waitForSyncPollApplied(): Promise<void> {
-    const isPoll = (url: string) => new URL(url).pathname === "/api/sync-status";
-    await this.page.waitForResponse((response) => isPoll(response.url()), { timeout: 15_000 });
-    await this.page.waitForRequest((request) => isPoll(request.url()), { timeout: 15_000 });
+    const isPoll = (url: string) =>
+      new URL(url).pathname === "/api/sync-status";
+    await this.page.waitForResponse((response) => isPoll(response.url()), {
+      timeout: 15_000,
+    });
+    await this.page.waitForRequest((request) => isPoll(request.url()), {
+      timeout: 15_000,
+    });
   }
 
   /** The radio of `option` in the controls' segmented choice under `legend`, such as Realm or Base currency. */
@@ -178,11 +188,31 @@ export class RankingPage {
    * Asserts the one overview open is on `item`, and `item`'s row in the table titled `title` is the one row selected;
    * `after` names the step that led here, for the failure message.
    */
-  async expectOverviewOn(title: RankingTableTitle, item: string, after: string): Promise<void> {
-    await expect(this.overview(item).getByRole("heading", { level: 2, name: item, exact: true }), `the overview stays on ${item} after ${after}`).toBeVisible();
-    await expect(this.page.getByRole("complementary"), `one overview after ${after}`).toHaveCount(1);
-    await expect(this.row(title, item), `${item} stays selected after ${after}`).toHaveAttribute("aria-selected", "true");
-    await expect(this.selectedRows, `one row selected after ${after}`).toHaveCount(1);
+  async expectOverviewOn(
+    title: RankingTableTitle,
+    item: string,
+    after: string,
+  ): Promise<void> {
+    await expect(
+      this.overview(item).getByRole("heading", {
+        level: 2,
+        name: item,
+        exact: true,
+      }),
+      `the overview stays on ${item} after ${after}`,
+    ).toBeVisible();
+    await expect(
+      this.page.getByRole("complementary"),
+      `one overview after ${after}`,
+    ).toHaveCount(1);
+    await expect(
+      this.row(title, item),
+      `${item} stays selected after ${after}`,
+    ).toHaveAttribute("aria-selected", "true");
+    await expect(
+      this.selectedRows,
+      `one row selected after ${after}`,
+    ).toHaveCount(1);
   }
 
   /** The overlay chart of `item`'s overview. */
@@ -313,13 +343,23 @@ export class RankingPage {
 
   /** Asserts `element` ends above where the Risers and Fallers tables start. Reads the boxes once, so it needs a settle point first. */
   async expectAboveTables(element: Locator): Promise<void> {
-    const [above, risers, fallers] = await Promise.all([element.boundingBox(), this.table("Risers").boundingBox(), this.table("Fallers").boundingBox()]);
+    const [above, risers, fallers] = await Promise.all([
+      element.boundingBox(),
+      this.table("Risers").boundingBox(),
+      this.table("Fallers").boundingBox(),
+    ]);
     expect(above, "the element above the tables has no box").not.toBeNull();
     expect(risers, "the Risers table has no box").not.toBeNull();
     expect(fallers, "the Fallers table has no box").not.toBeNull();
     if (above === null || risers === null || fallers === null) return;
-    expect(above.y + above.height, "the element ends above the Risers table").toBeLessThanOrEqual(risers.y);
-    expect(above.y + above.height, "the element ends above the Fallers table").toBeLessThanOrEqual(fallers.y);
+    expect(
+      above.y + above.height,
+      "the element ends above the Risers table",
+    ).toBeLessThanOrEqual(risers.y);
+    expect(
+      above.y + above.height,
+      "the element ends above the Fallers table",
+    ).toBeLessThanOrEqual(fallers.y);
   }
 
   /** The column header named `column` in the table titled `title`, such as "Change" or a chip column's League. */

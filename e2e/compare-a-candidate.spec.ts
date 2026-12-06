@@ -1,4 +1,10 @@
-import { daily, known, leagueWithItems, oneRiserOneFaller, oneRiserOneFallerToDayTwo } from "./data/league";
+import {
+  daily,
+  known,
+  leagueWithItems,
+  oneRiserOneFaller,
+  oneRiserOneFallerToDayTwo,
+} from "./data/league";
 import { expect, test } from "./fixtures/league-store";
 import { RankingPage, type RankingTableTitle } from "./pages/ranking.page";
 
