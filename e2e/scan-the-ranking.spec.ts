@@ -1,3 +1,4 @@
+import { dayZeros } from "./data/day-zero";
 import {
   daily,
   known,
@@ -9,83 +10,87 @@ import { RankingPage } from "./pages/ranking.page";
 
 test("a fresh visit opens on PoE 1 in Divine for Currency, the current and previous leagues up to day 3 without low volume, ranked by the current league in Risers beside Fallers, nothing selected", async ({
   page,
-  seedLeague,
+  withSoleLeagues,
 }) => {
-  // Day 0s past any League a real sync stored in poe1, so these are the Realm's newest current and ended ones.
-  const current = await seedLeague(
+  const [currentDay, previousDay, olderDay] = dayZeros(3);
+  const seeds = [
     leagueWithItems({
       realm: "poe1",
       standing: "current",
       listed: 2,
       synced: 2,
-      start: known("2100-03-01"),
+      start: known(currentDay),
       histories: oneRiserOneFaller,
     }),
-  );
-  const previous = await seedLeague(
     leagueWithItems({
       realm: "poe1",
       standing: "ended",
       listed: 2,
       synced: 2,
-      start: known("2099-12-01"),
+      start: known(previousDay),
       histories: oneRiserOneFaller,
     }),
-  );
-  const older = await seedLeague(
     leagueWithItems({
       realm: "poe1",
       standing: "ended",
       listed: 0,
       synced: 0,
-      start: known("2099-09-01"),
+      start: known(olderDay),
     }),
-  );
+  ] as const;
   const ranking = new RankingPage(page);
 
-  await ranking.goto();
+  await withSoleLeagues(
+    seeds,
+    "fresh-visit",
+    async ([current, previous, older]) => {
+      await ranking.goto();
 
-  await expect(ranking.segment("Realm", "PoE 1")).toBeChecked();
-  await expect(ranking.segment("Base currency", "Divine")).toBeChecked();
-  await expect(ranking.typeSelect).toHaveValue("Currency");
-  await expect(ranking.upToDay).toHaveValue("3");
-  await expect(ranking.lowVolumeSwitch).not.toBeChecked();
+      await expect(ranking.segment("Realm", "PoE 1")).toBeChecked();
+      await expect(ranking.segment("Base currency", "Divine")).toBeChecked();
+      await expect(ranking.typeSelect).toHaveValue("Currency");
+      await expect(ranking.upToDay).toHaveValue("3");
+      await expect(ranking.lowVolumeSwitch).not.toBeChecked();
 
-  const leagues = await ranking.openLeagues();
-  await expect(
-    leagues.getByRole("checkbox", { name: current.name, exact: true }),
-  ).toBeChecked();
-  await expect(
-    leagues.getByRole("checkbox", { name: previous.name, exact: true }),
-  ).toBeChecked();
-  await expect(
-    leagues.getByRole("checkbox", { name: older.name, exact: true }),
-  ).not.toBeChecked();
-  await page.keyboard.press("Escape");
+      const leagues = await ranking.openLeagues();
+      await expect(
+        leagues.getByRole("checkbox", { name: current.name, exact: true }),
+      ).toBeChecked();
+      await expect(
+        leagues.getByRole("checkbox", { name: previous.name, exact: true }),
+      ).toBeChecked();
+      await expect(
+        leagues.getByRole("checkbox", { name: older.name, exact: true }),
+      ).not.toBeChecked();
+      await page.keyboard.press("Escape");
 
-  await expect(ranking.activeRankByTab()).toHaveAccessibleName(current.name);
+      await expect(ranking.activeRankByTab()).toHaveAccessibleName(
+        current.name,
+      );
 
-  await expect(ranking.itemRow("Risers", "item-0")).toBeVisible();
-  await expect(ranking.itemRow("Fallers", "item-1")).toBeVisible();
-  await expect(ranking.selectedRows).toHaveCount(0);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByRole("complementary")).toHaveCount(0);
+      await expect(ranking.itemRow("Risers", "item-0")).toBeVisible();
+      await expect(ranking.itemRow("Fallers", "item-1")).toBeVisible();
+      await expect(ranking.selectedRows).toHaveCount(0);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(page.getByRole("complementary")).toHaveCount(0);
 
-  await ranking.expectTablesSideBySide();
+      await ranking.expectTablesSideBySide();
+    },
+  );
 });
 
 test("each row shows the item's icon, name, Change, volume, a sparkline over the Window and one rank chip per other selected League", async ({
   page,
   seedLeague,
 }) => {
-  // Day 0s in the future yet older than the first scenario's, so its default selection holds while both run in parallel.
+  const [rankByDay, risersElsewhereDay, fallersElsewhereDay] = dayZeros(3);
   const rankBy = await seedLeague(
     leagueWithItems({
       realm: "poe1",
       standing: "current",
       listed: 3,
       synced: 3,
-      start: known("2099-06-01"),
+      start: known(rankByDay),
       histories: [
         daily([1, 1.5, 2, 2.84], 1500),
         daily([1, 1.2, 1.3, 1.5]),
@@ -100,7 +105,7 @@ test("each row shows the item's icon, name, Change, volume, a sparkline over the
       standing: "ended",
       listed: 3,
       synced: 3,
-      start: known("2099-03-01"),
+      start: known(risersElsewhereDay),
       histories: [
         daily([1, 1.05, 1.1, 1.2]),
         daily([1, 1.3, 1.6, 1.8]),
@@ -115,7 +120,7 @@ test("each row shows the item's icon, name, Change, volume, a sparkline over the
       standing: "ended",
       listed: 3,
       synced: 3,
-      start: known("2098-12-01"),
+      start: known(fallersElsewhereDay),
       histories: [[], daily([1, 0.8, 0.7, 0.6]), daily([1, 0.9, 0.85, 0.8])],
     }),
   );
@@ -201,14 +206,14 @@ test("a – chip for an item not traded in another selected League carries the h
   page,
   seedLeague,
 }) => {
-  // Day 0s in the future yet older than the other scenarios', so the first one's default selection holds while all run in parallel.
+  const [rankByDay, otherDay] = dayZeros(2);
   const rankBy = await seedLeague(
     leagueWithItems({
       realm: "poe1",
       standing: "current",
       listed: 2,
       synced: 2,
-      start: known("2098-09-01"),
+      start: known(rankByDay),
       histories: [daily([1, 1.2, 1.5, 2]), daily([1, 1.1, 1.2, 1.3])],
     }),
   );
@@ -219,7 +224,7 @@ test("a – chip for an item not traded in another selected League carries the h
       standing: "ended",
       listed: 2,
       synced: 2,
-      start: known("2098-06-01"),
+      start: known(otherDay),
       histories: [[], daily([1, 1.1, 1.2, 1.3], 5)],
     }),
   );
@@ -244,7 +249,7 @@ test("Show low volume adds the items under the volume floor at their rank, each 
   page,
   seedLeague,
 }) => {
-  // Day 0 in the future yet older than the other scenarios', so the first one's default selection holds while all run in parallel.
+  const [dayZero] = dayZeros(1);
   // item-1 rises between item-0 and item-2 but trades under the volume floor of 10 a day.
   const league = await seedLeague(
     leagueWithItems({
@@ -252,7 +257,7 @@ test("Show low volume adds the items under the volume floor at their rank, each 
       standing: "current",
       listed: 3,
       synced: 3,
-      start: known("2098-03-01"),
+      start: known(dayZero),
       histories: [
         daily([1, 1.3, 1.6, 2]),
         daily([1, 1.2, 1.4, 1.5], 5),
@@ -284,7 +289,7 @@ test("a late item's row reads from day {its first day} and its sparkline starts 
   page,
   seedLeague,
 }) => {
-  // Day 0 in the future yet older than the other scenarios', so the first one's default selection holds while all run in parallel.
+  const [dayZero] = dayZeros(1);
   // item-1 has no history for days 0 and 1: it starts trading on League day 2.
   const league = await seedLeague(
     leagueWithItems({
@@ -292,7 +297,7 @@ test("a late item's row reads from day {its first day} and its sparkline starts 
       standing: "current",
       listed: 2,
       synced: 2,
-      start: known("2097-12-01"),
+      start: known(dayZero),
       histories: [daily([1, 1.2, 1.4, 1.6]), daily([1, 1, 1, 1.5]).slice(2)],
     }),
   );
@@ -330,14 +335,14 @@ test("a League with fewer League days than Up to day reads day {last} of {N} on 
   page,
   seedLeague,
 }) => {
-  // Day 0s in the future yet older than the other scenarios', so the first one's default selection holds while all run in parallel.
+  const [youngDay, fullDay] = dayZeros(2);
   const young = await seedLeague(
     leagueWithItems({
       realm: "poe1",
       standing: "current",
       listed: 2,
       synced: 2,
-      start: known("2097-09-01"),
+      start: known(youngDay),
       histories: [daily([1, 1.2]), daily([1, 0.9])],
     }),
   );
@@ -347,7 +352,7 @@ test("a League with fewer League days than Up to day reads day {last} of {N} on 
       standing: "ended",
       listed: 2,
       synced: 2,
-      start: known("2097-06-01"),
+      start: known(fullDay),
       histories: oneRiserOneFaller,
     }),
   );
@@ -370,14 +375,14 @@ test("unchecking every selected League replaces the Risers and Fallers tables wi
   page,
   seedLeague,
 }) => {
-  // Day 0 in the future yet older than the other scenarios', so the first one's default selection holds while all run in parallel.
+  const [dayZero] = dayZeros(1);
   const league = await seedLeague(
     leagueWithItems({
       realm: "poe1",
       standing: "current",
       listed: 2,
       synced: 2,
-      start: known("2097-03-01"),
+      start: known(dayZero),
       histories: oneRiserOneFaller,
     }),
   );
@@ -408,7 +413,7 @@ test("a type with no items synced for the Rank by League replaces the Risers and
   page,
   seedLeague,
 }) => {
-  // Day 0 in the future yet older than the other scenarios', so the first one's default selection holds while all run in parallel.
+  const [dayZero] = dayZeros(1);
   // Every seeded item is a Currency item, so the League holds no Divination Card synced.
   const league = await seedLeague(
     leagueWithItems({
@@ -416,7 +421,7 @@ test("a type with no items synced for the Rank by League replaces the Risers and
       standing: "current",
       listed: 2,
       synced: 2,
-      start: known("2096-12-01"),
+      start: known(dayZero),
       histories: oneRiserOneFaller,
     }),
   );
@@ -441,7 +446,7 @@ test("switching the Base currency to Exalted while the Rank by League holds no E
   page,
   seedLeague,
 }) => {
-  // Day 0 in the future yet older than the other scenarios', so the first one's default selection holds while all run in parallel.
+  const [dayZero] = dayZeros(1);
   // Only item-0 and item-1 are stored, so no Exalted Orb history is synced in this League.
   const league = await seedLeague(
     leagueWithItems({
@@ -449,7 +454,7 @@ test("switching the Base currency to Exalted while the Rank by League holds no E
       standing: "current",
       listed: 2,
       synced: 2,
-      start: known("2096-09-01"),
+      start: known(dayZero),
       histories: oneRiserOneFaller,
     }),
   );

@@ -4,8 +4,8 @@ import {
   realmLeagueNames,
   recordRealmListing,
   storeHistory,
-  withRealmEmptied,
 } from "./backend/leagues";
+import { dayZeros } from "./data/day-zero";
 import {
   corePair,
   daily,
@@ -23,6 +23,7 @@ test.describe.configure({ mode: "default" });
 
 test("a first open with no League synced for the Realm says the first sync is on its way in place of the tables", async ({
   page,
+  withEmptyRealm,
 }) => {
   const ranking = new RankingPage(page);
   const nothingSynced = page
@@ -33,7 +34,7 @@ test("a first open with no League synced for the Realm says the first sync is on
     .filter({ visible: true });
 
   // The ranking flows seed poe1 too, so it is emptied only once their seeds are gone, and stays closed to new seeds while the page renders.
-  await withRealmEmptied("poe1", async () => {
+  await withEmptyRealm("poe1", async () => {
     // Other worktrees' runs share the local database; a League written into the Realm meanwhile stops the flow here, not on the screen.
     expect(
       await realmLeagueNames("poe1"),
@@ -51,19 +52,20 @@ test("a first open with no League synced for the Realm says the first sync is on
 
 test("a League still filling shows its items synced on its tab and in the Leagues picker, rising live as a sync run stores more, and ranks what it has under a note that it is still syncing", async ({
   page,
-  withSoleLeague,
+  withSoleLeagues,
 }) => {
   const ranking = new RankingPage(page);
+  const [dayZero] = dayZeros(1);
 
   const fillingSeed = leagueWithItems({
     realm: "poe1",
     standing: "current",
     listed: 5,
     synced: 2,
-    start: known("2100-03-01"),
+    start: known(dayZero),
     histories: oneRiserOneFaller,
   });
-  await withSoleLeague(fillingSeed, "filling", async (filling) => {
+  await withSoleLeagues([fillingSeed], "filling", async ([filling]) => {
     const incomplete = page
       .getByText(`Ranking incomplete: ${filling.name} is still syncing.`, {
         exact: true,
@@ -103,21 +105,22 @@ test("a League still filling shows its items synced on its tab and in the League
 test("a sync cut short leaves the captured items ranked and the tab at its last items-synced count across polls, and a League whose Core pair is not read yet, like one whose Day 0 is still awaited, waits for its first day of history in place of the tables", async ({
   page,
   seedLeague,
-  withSoleLeague,
+  withSoleLeagues,
 }) => {
   const ranking = new RankingPage(page);
   // Up to two poll periods pass on top of the page loads.
   test.setTimeout(60_000);
+  const [dayZero] = dayZeros(1);
 
   const cutShortSeed = leagueWithItems({
     realm: "poe1",
     standing: "current",
     listed: 5,
     synced: 2,
-    start: known("2100-03-01"),
+    start: known(dayZero),
     histories: oneRiserOneFaller,
   });
-  await withSoleLeague(cutShortSeed, "cut-short", async (cutShort) => {
+  await withSoleLeagues([cutShortSeed], "cut-short", async ([cutShort]) => {
     await ranking.goto();
 
     await expect(ranking.itemRow("Risers", "item-0")).toBeVisible();
@@ -179,11 +182,12 @@ test("a sync cut short leaves the captured items ranked and the tab at its last 
 
 test("newer data stored while the ranking is open brings a notice above the tables offering to show it, and the tables keep the rows and Changes they were drawn with", async ({
   page,
-  withSoleLeague,
+  withSoleLeagues,
 }) => {
   const ranking = new RankingPage(page);
+  const liveSeed = liveLeagueToDayTwo("poe1");
 
-  await withSoleLeague(liveLeagueToDayTwo("poe1"), "live", async (live) => {
+  await withSoleLeagues([liveSeed], "live", async ([live]) => {
     await ranking.goto();
 
     await expect(ranking.rowHeaders("Risers")).toHaveText([/item-0/]);
@@ -222,11 +226,12 @@ test("newer data stored while the ranking is open brings a notice above the tabl
 
 test('pressing "Show new data" re-ranks the tables with the newer data, keeps the opened item\'s row selected and its overview open where it moved, and removes the notice', async ({
   page,
-  withSoleLeague,
+  withSoleLeagues,
 }) => {
   const ranking = new RankingPage(page);
+  const liveSeed = liveLeagueToDayTwo("poe1");
 
-  await withSoleLeague(liveLeagueToDayTwo("poe1"), "live", async (live) => {
+  await withSoleLeagues([liveSeed], "live", async ([live]) => {
     await ranking.goto();
     await ranking.itemRow("Risers", "item-0").click();
     await ranking.expectOverviewOn("Risers", "item-0", "the click");
@@ -263,12 +268,13 @@ test("a fully synced current League's tab drops the items-synced label and reads
 }) => {
   const ranking = new RankingPage(page);
   const minute = 60_000;
+  const [currentDay, endedDay] = dayZeros(2);
   const fullySyncedCurrent = {
     realm: "poe1",
     standing: "current",
     listed: 2,
     synced: 2,
-    start: known("2100-03-01"),
+    start: known(currentDay),
     histories: oneRiserOneFaller,
   } as const;
   const live = await seedLeague(
@@ -284,7 +290,7 @@ test("a fully synced current League's tab drops the items-synced label and reads
       standing: "ended",
       listed: 2,
       synced: 2,
-      start: known("2099-03-01"),
+      start: known(endedDay),
       histories: oneRiserOneFaller,
       dataChangedAt: new Date(Date.now() - 5 * minute),
     }),
@@ -329,41 +335,35 @@ test("a fully synced current League's tab drops the items-synced label and reads
 
 test('a PoE 2 League poe.ninja no longer lists stays in the Leagues picker under "Ended", and ranking by it still shows the risers and fallers captured before it was dropped', async ({
   page,
-  seedLeague,
+  withSoleLeagues,
 }) => {
   const ranking = new RankingPage(page);
   const anHour = 60 * 60 * 1000;
+  const [stillListedDay, droppedDay] = dayZeros(2);
+  const listing = [
+    leagueWithItems({
+      realm: "poe2",
+      standing: "current",
+      listed: 2,
+      synced: 2,
+      start: known(droppedDay),
+      histories: oneRiserOneFaller,
+      dataChangedAt: new Date(Date.now() - anHour),
+    }),
+    // The same items moving the other way, so the tables tell which League ranks them.
+    leagueWithItems({
+      realm: "poe2",
+      standing: "current",
+      listed: 2,
+      synced: 2,
+      start: known(stillListedDay),
+      histories: [daily([1, 0.9, 0.8, 0.75]), daily([1, 1.1, 1.2, 1.3])],
+      dataChangedAt: new Date(Date.now() - anHour),
+    }),
+  ] as const;
 
   // Recording a listing marks every unnamed League of the Realm ended, so poe2 is emptied and held while this flow records one.
-  await withRealmEmptied("poe2", async () => {
-    const dropped = await seedLeague(
-      leagueWithItems({
-        realm: "poe2",
-        standing: "current",
-        listed: 2,
-        synced: 2,
-        start: known("2099-09-01"),
-        histories: oneRiserOneFaller,
-        dataChangedAt: new Date(Date.now() - anHour),
-      }),
-    );
-    // The same items moving the other way, so the tables tell which League ranks them.
-    const stillListed = await seedLeague(
-      leagueWithItems({
-        realm: "poe2",
-        standing: "current",
-        listed: 2,
-        synced: 2,
-        start: known("2100-03-01"),
-        histories: [daily([1, 0.9, 0.8, 0.75]), daily([1, 1.1, 1.2, 1.3])],
-        dataChangedAt: new Date(Date.now() - anHour),
-      }),
-    );
-    expect(
-      await realmLeagueNames("poe2"),
-      "another League sits in the Realm beside this flow's two",
-    ).toEqual([dropped.name, stillListed.name].sort());
-
+  await withSoleLeagues(listing, "listing", async ([dropped, stillListed]) => {
     await recordRealmListing({ realm: "poe2", current: [stillListed.name] });
 
     await ranking.goto();

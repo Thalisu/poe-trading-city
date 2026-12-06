@@ -1,6 +1,8 @@
 import type { Page } from "@playwright/test";
+import { dayZeros } from "./data/day-zero";
 import {
   daily,
+  fourItemsInThreeLeagues,
   known,
   leagueWithItems,
   oneRiserOneFaller,
@@ -11,15 +13,16 @@ import { RankingPage } from "./pages/ranking.page";
 test("switching the Realm to PoE 2 resets the Leagues to its current and previous ones ranked by the current one, lists its types and ranks its items", async ({
   page,
   seedLeague,
+  withSoleLeagues,
 }) => {
-  // Day 0s in the future yet older than every League scan-the-ranking seeds, so its fresh-visit default holds while both run in parallel.
+  const [currentDay, previousDay] = dayZeros(2);
   const poe1Current = await seedLeague(
     leagueWithItems({
       realm: "poe1",
       standing: "current",
       listed: 2,
       synced: 2,
-      start: known("2096-06-01"),
+      start: known(currentDay),
       histories: oneRiserOneFaller,
       itemPrefix: "poe1-item",
     }),
@@ -30,94 +33,102 @@ test("switching the Realm to PoE 2 resets the Leagues to its current and previou
       standing: "ended",
       listed: 2,
       synced: 2,
-      start: known("2096-03-01"),
+      start: known(previousDay),
       histories: oneRiserOneFaller,
       itemPrefix: "poe1-item",
     }),
   );
-  // Day 0s past any League a real sync stored in poe2, so these are the Realm's newest current and ended ones.
-  const poe2Current = await seedLeague(
+  const poe2 = [
     leagueWithItems({
       realm: "poe2",
       standing: "current",
       listed: 2,
       synced: 2,
-      start: known("2100-03-01"),
+      start: known(currentDay),
       histories: oneRiserOneFaller,
       itemPrefix: "poe2-item",
     }),
-  );
-  const poe2Previous = await seedLeague(
     leagueWithItems({
       realm: "poe2",
       standing: "ended",
       listed: 2,
       synced: 2,
-      start: known("2099-12-01"),
+      start: known(previousDay),
       histories: oneRiserOneFaller,
       itemPrefix: "poe2-item",
     }),
-  );
+  ] as const;
   const ranking = new RankingPage(page);
 
-  await ranking.goto();
+  await withSoleLeagues(
+    poe2,
+    "PoE 2 default",
+    async ([poe2Current, poe2Previous]) => {
+      await ranking.goto();
 
-  await ranking.segment("Realm", "PoE 2").click();
+      await ranking.segment("Realm", "PoE 2").click();
 
-  await expect(ranking.activeRankByTab()).toHaveAccessibleName(
-    poe2Current.name,
+      await expect(ranking.activeRankByTab()).toHaveAccessibleName(
+        poe2Current.name,
+      );
+
+      const leagues = await ranking.openLeagues();
+      await expect(
+        leagues.getByRole("checkbox", { name: poe2Current.name, exact: true }),
+      ).toBeChecked();
+      await expect(
+        leagues.getByRole("checkbox", { name: poe2Previous.name, exact: true }),
+      ).toBeChecked();
+      await expect(
+        leagues.getByRole("checkbox", { checked: true }),
+      ).toHaveCount(2);
+      await expect(
+        leagues.getByRole("checkbox", { name: poe1Current.name, exact: true }),
+      ).toHaveCount(0);
+      await expect(
+        leagues.getByRole("checkbox", { name: poe1Previous.name, exact: true }),
+      ).toHaveCount(0);
+      await page.keyboard.press("Escape");
+
+      await expect(
+        ranking.typeSelect.getByRole("option", { name: "Runes", exact: true }),
+      ).toBeAttached();
+      await expect(
+        ranking.typeSelect.getByRole("option", {
+          name: "Soul Cores",
+          exact: true,
+        }),
+      ).toBeAttached();
+      await expect(
+        ranking.typeSelect.getByRole("option", {
+          name: "Divination Card",
+          exact: true,
+        }),
+      ).toHaveCount(0);
+
+      // A full list of rows, so no PoE 1 item survives whichever PoE 1 Leagues the fresh visit ranked.
+      await expect(ranking.table("Risers").getByRole("rowheader")).toHaveText([
+        /poe2-item-0/,
+      ]);
+      await expect(ranking.table("Fallers").getByRole("rowheader")).toHaveText([
+        /poe2-item-1/,
+      ]);
+    },
   );
-
-  const leagues = await ranking.openLeagues();
-  await expect(
-    leagues.getByRole("checkbox", { name: poe2Current.name, exact: true }),
-  ).toBeChecked();
-  await expect(
-    leagues.getByRole("checkbox", { name: poe2Previous.name, exact: true }),
-  ).toBeChecked();
-  await expect(leagues.getByRole("checkbox", { checked: true })).toHaveCount(2);
-  await expect(
-    leagues.getByRole("checkbox", { name: poe1Current.name, exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    leagues.getByRole("checkbox", { name: poe1Previous.name, exact: true }),
-  ).toHaveCount(0);
-  await page.keyboard.press("Escape");
-
-  await expect(
-    ranking.typeSelect.getByRole("option", { name: "Runes", exact: true }),
-  ).toBeAttached();
-  await expect(
-    ranking.typeSelect.getByRole("option", { name: "Soul Cores", exact: true }),
-  ).toBeAttached();
-  await expect(
-    ranking.typeSelect.getByRole("option", {
-      name: "Divination Card",
-      exact: true,
-    }),
-  ).toHaveCount(0);
-
-  // A full list of rows, so no PoE 1 item survives whichever PoE 1 Leagues the fresh visit ranked.
-  await expect(ranking.table("Risers").getByRole("rowheader")).toHaveText([
-    /poe2-item-0/,
-  ]);
-  await expect(ranking.table("Fallers").getByRole("rowheader")).toHaveText([
-    /poe2-item-1/,
-  ]);
 });
 
 test("picking Chaos as Base currency recomputes every Change and sparkline in chaos and re-sorts the Risers and the Fallers", async ({
   page,
   seedLeague,
 }) => {
-  // A Day 0 older than every League the other flows seed, so it never takes over their fresh-visit default.
+  const [dayZero] = dayZeros(1);
   const league = await seedLeague(
     leagueWithItems({
       realm: "poe1",
       standing: "current",
       listed: 4,
       synced: 4,
-      start: known("2095-12-01"),
+      start: known(dayZero),
       // Rates in divine. Divine doubles against chaos over the Window, so every item gains twice as much in chaos,
       // except item-1, first traded on day 2, which only catches divine's rise from 160 to 200 chaos.
       histories: [
@@ -170,14 +181,14 @@ test("the PoE 1 Type select lists PoE 1's types, and picking Essence ranks every
   page,
   seedLeague,
 }) => {
-  // A Day 0 older than every League the other flows seed, so it never takes over their fresh-visit default.
+  const [dayZero] = dayZeros(1);
   const league = await seedLeague(
     leagueWithItems({
       realm: "poe1",
       standing: "current",
       listed: 6,
       synced: 6,
-      start: known("2095-09-01"),
+      start: known(dayZero),
       // item-0 and item-1 are Currency, one rising and one falling; item-2 to item-5 are Essence, two rising and two falling.
       types: [
         "Currency",
@@ -220,14 +231,14 @@ test('the Leagues picker groups its Leagues under "Current" and "Ended", and che
   page,
   seedLeague,
 }) => {
-  // Day 0s older than every League the other flows seed, so none of these takes over their fresh-visit default.
+  const [currentDay, endedDay] = dayZeros(2);
   const current = await seedLeague(
     leagueWithItems({
       realm: "poe1",
       standing: "current",
       listed: 2,
       synced: 2,
-      start: known("2095-06-01"),
+      start: known(currentDay),
       histories: oneRiserOneFaller,
     }),
   );
@@ -237,7 +248,7 @@ test('the Leagues picker groups its Leagues under "Current" and "Ended", and che
       standing: "ended",
       listed: 2,
       synced: 2,
-      start: known("2095-03-01"),
+      start: known(endedDay),
       histories: oneRiserOneFaller,
     }),
   );
@@ -247,7 +258,7 @@ test('the Leagues picker groups its Leagues under "Current" and "Ended", and che
       standing: "ended",
       listed: 2,
       synced: 2,
-      start: known("2095-03-01"),
+      start: known(endedDay),
       histories: oneRiserOneFaller,
     }),
     name: `Hardcore ${ended.name}`,
@@ -322,14 +333,14 @@ test('setting "Up to day" to 7 recomputes every Change from Day 0 to League day 
   page,
   seedLeague,
 }) => {
-  // A Day 0 older than every League the other flows seed, so it never takes over their fresh-visit default.
+  const [dayZero] = dayZeros(1);
   const league = await seedLeague(
     leagueWithItems({
       realm: "poe1",
       standing: "current",
       listed: 3,
       synced: 3,
-      start: known("2094-12-01"),
+      start: known(dayZero),
       // Eight League days, so the stepper reaches day 7. item-0 leads the Risers at day 3 yet falls by day 7;
       // item-1 trails it at day 3 and leads at day 7; item-2 falls hardest at day 3 and recovers part of it by day 7.
       histories: [
@@ -368,22 +379,15 @@ test('clicking another League\'s "Rank by" tab ranks the Risers and the Fallers 
   page,
   seedLeague,
 }) => {
-  // Day 0s older than every League the other flows seed, so none of these takes over their fresh-visit default.
-  // The same four items in each League, ranked in a different order by each: A ranks item-0 over item-1 and item-2 over item-3,
-  // B the other way round in both tables, and C with Changes of its own.
+  const [leagueADay, leagueBDay, leagueCDay] = dayZeros(3);
   const leagueA = await seedLeague(
     leagueWithItems({
       realm: "poe1",
       standing: "current",
       listed: 4,
       synced: 4,
-      start: known("2094-09-01"),
-      histories: [
-        daily([1, 1.2, 1.5, 2]),
-        daily([1, 1.1, 1.3, 1.5]),
-        daily([1, 0.9, 0.7, 0.5]),
-        daily([1, 0.95, 0.9, 0.8]),
-      ],
+      start: known(leagueADay),
+      histories: fourItemsInThreeLeagues.a,
     }),
   );
   const leagueB = await seedLeague(
@@ -392,13 +396,8 @@ test('clicking another League\'s "Rank by" tab ranks the Risers and the Fallers 
       standing: "current",
       listed: 4,
       synced: 4,
-      start: known("2094-06-01"),
-      histories: [
-        daily([1, 1.1, 1.2, 1.25]),
-        daily([1, 1.5, 2, 3]),
-        daily([1, 0.95, 0.92, 0.9]),
-        daily([1, 0.8, 0.5, 0.25]),
-      ],
+      start: known(leagueBDay),
+      histories: fourItemsInThreeLeagues.b,
     }),
   );
   const leagueC = await seedLeague(
@@ -407,13 +406,8 @@ test('clicking another League\'s "Rank by" tab ranks the Risers and the Fallers 
       standing: "current",
       listed: 4,
       synced: 4,
-      start: known("2094-03-01"),
-      histories: [
-        daily([1, 2, 3, 4]),
-        daily([1, 1.05, 1.08, 1.1]),
-        daily([1, 0.8, 0.6, 0.4]),
-        daily([1, 0.98, 0.96, 0.95]),
-      ],
+      start: known(leagueCDay),
+      histories: fourItemsInThreeLeagues.c,
     }),
   );
   const ranking = new RankingPage(page);
@@ -455,22 +449,16 @@ test('unchecking the "Rank by" League moves "Rank by" to the first League still 
   page,
   seedLeague,
 }) => {
-  // Day 0s older than every League the other flows seed, so none of these takes over their fresh-visit default.
-  // B's Day 0 is later than C's, so B lists before C among the ended Leagues. The same four items in each League:
-  // A and C rank item-0 over item-1 and item-2 over item-3, B the other way round in both tables, so only B's ranking reads B's order.
+  const [leagueADay, leagueBDay, leagueCDay] = dayZeros(3);
+  // B's Day 0 is later than C's, so B lists before C among the ended Leagues.
   const leagueA = await seedLeague(
     leagueWithItems({
       realm: "poe1",
       standing: "current",
       listed: 4,
       synced: 4,
-      start: known("2093-12-01"),
-      histories: [
-        daily([1, 1.2, 1.5, 2]),
-        daily([1, 1.1, 1.3, 1.5]),
-        daily([1, 0.9, 0.7, 0.5]),
-        daily([1, 0.95, 0.9, 0.8]),
-      ],
+      start: known(leagueADay),
+      histories: fourItemsInThreeLeagues.a,
     }),
   );
   const leagueB = await seedLeague(
@@ -479,13 +467,8 @@ test('unchecking the "Rank by" League moves "Rank by" to the first League still 
       standing: "ended",
       listed: 4,
       synced: 4,
-      start: known("2093-09-01"),
-      histories: [
-        daily([1, 1.1, 1.2, 1.25]),
-        daily([1, 1.5, 2, 3]),
-        daily([1, 0.95, 0.92, 0.9]),
-        daily([1, 0.8, 0.5, 0.25]),
-      ],
+      start: known(leagueBDay),
+      histories: fourItemsInThreeLeagues.b,
     }),
   );
   const leagueC = await seedLeague(
@@ -494,13 +477,8 @@ test('unchecking the "Rank by" League moves "Rank by" to the first League still 
       standing: "ended",
       listed: 4,
       synced: 4,
-      start: known("2093-06-01"),
-      histories: [
-        daily([1, 2, 3, 4]),
-        daily([1, 1.05, 1.08, 1.1]),
-        daily([1, 0.8, 0.6, 0.4]),
-        daily([1, 0.98, 0.96, 0.95]),
-      ],
+      start: known(leagueCDay),
+      histories: fourItemsInThreeLeagues.c,
     }),
   );
   const ranking = new RankingPage(page);
@@ -574,7 +552,7 @@ test('reloading, going back once or opening the saved address in a new browser s
   page,
   seedLeague,
 }) => {
-  // Day 0s older than every League the other flows seed, so neither takes over their fresh-visit default.
+  const [leagueADay, leagueBDay] = dayZeros(2);
   // Eight League days, so "Up to day" reaches 7. Divine doubles against chaos on day 7 only, so every Change up to day 7
   // reads doubled in chaos. A ranks item-0 over item-1, B the other way round; item-3 trades under the volume floor in both.
   const divineDoublesOnDay7 = daily(
@@ -590,7 +568,7 @@ test('reloading, going back once or opening the saved address in a new browser s
       standing: "current",
       listed: 4,
       synced: 4,
-      start: known("2093-03-01"),
+      start: known(leagueADay),
       histories: [flatTo(1.5), flatTo(1.25), flatTo(0.25), flatTo(1.1, 5)],
       secondaryHistory: divineDoublesOnDay7,
     }),
@@ -601,7 +579,7 @@ test('reloading, going back once or opening the saved address in a new browser s
       standing: "current",
       listed: 4,
       synced: 4,
-      start: known("2092-12-01"),
+      start: known(leagueBDay),
       histories: [flatTo(1.25), flatTo(1.5), flatTo(0.25), flatTo(1.1, 5)],
       secondaryHistory: divineDoublesOnDay7,
     }),

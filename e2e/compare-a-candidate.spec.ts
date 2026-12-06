@@ -1,5 +1,7 @@
+import { dayZeros } from "./data/day-zero";
 import {
   daily,
+  fourItemsInThreeLeagues,
   known,
   leagueWithItems,
   oneRiserOneFaller,
@@ -12,14 +14,14 @@ test("clicking a row stacks the tables into a narrower column without volume or 
   page,
   seedLeague,
 }) => {
-  // Day 0s in the future yet older than every other flow's, so the default selection of the ranking flows holds while all run in parallel.
+  const [rankByDay, alsoRoseDay, fellDay] = dayZeros(3);
   const rankBy = await seedLeague(
     leagueWithItems({
       realm: "poe1",
       standing: "current",
       listed: 2,
       synced: 2,
-      start: known("2092-09-01"),
+      start: known(rankByDay),
       histories: oneRiserOneFaller,
     }),
   );
@@ -29,7 +31,7 @@ test("clicking a row stacks the tables into a narrower column without volume or 
       standing: "ended",
       listed: 2,
       synced: 2,
-      start: known("2092-06-01"),
+      start: known(alsoRoseDay),
       histories: oneRiserOneFaller,
     }),
   );
@@ -40,7 +42,7 @@ test("clicking a row stacks the tables into a narrower column without volume or 
       standing: "ended",
       listed: 2,
       synced: 2,
-      start: known("2092-03-01"),
+      start: known(fellDay),
       histories: [daily([1, 0.9, 0.8, 0.6]), daily([1, 0.9, 0.7, 0.5])],
     }),
   );
@@ -133,7 +135,7 @@ test("the down and up keys walk the selection and the overview through the visib
   page,
   seedLeague,
 }) => {
-  // Day 0 older than every other flow's, so it never takes over their default selection while all run in parallel.
+  const [dayZero] = dayZeros(1);
   // item-0 rises most and item-1 less; item-2 falls most and item-3 less.
   const league = await seedLeague(
     leagueWithItems({
@@ -141,13 +143,8 @@ test("the down and up keys walk the selection and the overview through the visib
       standing: "current",
       listed: 4,
       synced: 4,
-      start: known("2091-09-01"),
-      histories: [
-        daily([1, 1.2, 1.5, 2]),
-        daily([1, 1.1, 1.3, 1.5]),
-        daily([1, 0.9, 0.7, 0.5]),
-        daily([1, 0.95, 0.9, 0.8]),
-      ],
+      start: known(dayZero),
+      histories: fourItemsInThreeLeagues.a,
     }),
   );
   const ranking = new RankingPage(page);
@@ -205,7 +202,7 @@ test("pressing Rate turns the overview's lines from the Index into each League's
   page,
   seedLeague,
 }) => {
-  // Day 0s older than every other flow's, so they never take over their default selection while all run in parallel.
+  const [cheapDay, dearDay] = dayZeros(2);
   // item-0 doubles in both Leagues, so the Index lines them up at 200, while its rate in Divine is a hundred times higher in `dear`.
   const cheap = await seedLeague(
     leagueWithItems({
@@ -213,7 +210,7 @@ test("pressing Rate turns the overview's lines from the Index into each League's
       standing: "current",
       listed: 2,
       synced: 2,
-      start: known("2091-06-01"),
+      start: known(cheapDay),
       histories: [daily([10, 12, 15, 20]), daily([1, 0.9, 0.7, 0.5])],
     }),
   );
@@ -223,7 +220,7 @@ test("pressing Rate turns the overview's lines from the Index into each League's
       standing: "ended",
       listed: 2,
       synced: 2,
-      start: known("2091-03-01"),
+      start: known(dearDay),
       histories: [daily([1000, 1200, 1500, 2000]), daily([1, 0.9, 0.7, 0.5])],
     }),
   );
@@ -266,7 +263,7 @@ test('the overview stays on the item through an "Up to day" and a "Rank by" chan
   page,
   seedLeague,
 }) => {
-  // Day 0s older than every other flow's, so they never take over their default selection while all run in parallel.
+  const [rankByDay, otherDay] = dayZeros(2);
   // item-0 rises and item-1 falls in Currency in both Leagues; item-2 and item-3 do the same in Essence, so an Essence ranking holds rows without item-0.
   const essenceToo = {
     realm: "poe1",
@@ -279,14 +276,14 @@ test('the overview stays on the item through an "Up to day" and a "Rank by" chan
     leagueWithItems({
       ...essenceToo,
       standing: "current",
-      start: known("2090-09-01"),
+      start: known(rankByDay),
     }),
   );
   const other = await seedLeague(
     leagueWithItems({
       ...essenceToo,
       standing: "ended",
-      start: known("2090-06-01"),
+      start: known(otherDay),
     }),
   );
   const ranking = new RankingPage(page);
@@ -324,14 +321,14 @@ test('Esc or "×" closes the overview, gives the tables their full width back wi
   page,
   seedLeague,
 }) => {
-  // Day 0 older than every other flow's, so it never takes over their default selection while all run in parallel.
+  const [dayZero] = dayZeros(1);
   const league = await seedLeague(
     leagueWithItems({
       realm: "poe1",
       standing: "current",
       listed: 2,
       synced: 2,
-      start: known("2090-03-01"),
+      start: known(dayZero),
       histories: oneRiserOneFaller,
     }),
   );
@@ -386,7 +383,7 @@ test('a late item\'s lane reads "no data" before its first point, a short League
   page,
   seedLeague,
 }) => {
-  // Day 0s older than every other flow's, so they never take over their default selection while all run in parallel.
+  const [rankByDay, lateDay, shortDay, notTradedDay] = dayZeros(4);
   // item-0 rises from Day 0 through day 3 in `rankBy`; item-1 sets each other League's days, so its reach never hangs on item-0.
   const rankBy = await seedLeague(
     leagueWithItems({
@@ -394,7 +391,7 @@ test('a late item\'s lane reads "no data" before its first point, a short League
       standing: "current",
       listed: 2,
       synced: 2,
-      start: known("2090-02-15"),
+      start: known(rankByDay),
       histories: oneRiserOneFaller,
     }),
   );
@@ -404,7 +401,7 @@ test('a late item\'s lane reads "no data" before its first point, a short League
       standing: "ended",
       listed: 2,
       synced: 2,
-      start: known("2090-02-01"),
+      start: known(lateDay),
       histories: [
         [
           { day: 2, rate: 1, volume: 100 },
@@ -420,7 +417,7 @@ test('a late item\'s lane reads "no data" before its first point, a short League
       standing: "ended",
       listed: 2,
       synced: 2,
-      start: known("2090-01-15"),
+      start: known(shortDay),
       histories: oneRiserOneFallerToDayTwo,
     }),
   );
@@ -430,7 +427,7 @@ test('a late item\'s lane reads "no data" before its first point, a short League
       standing: "ended",
       listed: 2,
       synced: 2,
-      start: known("2090-01-01"),
+      start: known(notTradedDay),
       histories: [[], daily([1, 0.9, 0.7, 0.5])],
     }),
   );
@@ -489,14 +486,14 @@ test('with one League selected, the verdict reads "Only {league} selected" inste
   page,
   seedLeague,
 }) => {
-  // Day 0 older than every other flow's, so it never takes over their default selection while all run in parallel.
+  const [dayZero] = dayZeros(1);
   const only = await seedLeague(
     leagueWithItems({
       realm: "poe1",
       standing: "current",
       listed: 2,
       synced: 2,
-      start: known("2091-12-01"),
+      start: known(dayZero),
       histories: oneRiserOneFaller,
     }),
   );
@@ -519,7 +516,7 @@ test('a faller\'s verdict reads "Fell in {k} of {n} leagues", and the facts tabl
   page,
   seedLeague,
 }) => {
-  // Day 0s older than every other flow's, so they never take over their default selection while all run in parallel.
+  const [rankByDay, alsoFellDay, roseDay] = dayZeros(3);
   // item-1 falls in `rankBy` and `alsoFell` and rises in `rose`, each time from a different rate, at a different volume and to a different rank.
   const rankBy = await seedLeague(
     leagueWithItems({
@@ -527,7 +524,7 @@ test('a faller\'s verdict reads "Fell in {k} of {n} leagues", and the facts tabl
       standing: "current",
       listed: 2,
       synced: 2,
-      start: known("2089-09-01"),
+      start: known(rankByDay),
       histories: [daily([1, 1.2, 1.5, 2]), daily([4, 3.5, 3, 2], 1500)],
     }),
   );
@@ -538,7 +535,7 @@ test('a faller\'s verdict reads "Fell in {k} of {n} leagues", and the facts tabl
       standing: "ended",
       listed: 3,
       synced: 3,
-      start: known("2089-06-01"),
+      start: known(alsoFellDay),
       histories: [
         daily([1, 1.2, 1.5, 2]),
         daily([10, 9, 8, 7.5], 250),
@@ -553,7 +550,7 @@ test('a faller\'s verdict reads "Fell in {k} of {n} leagues", and the facts tabl
       standing: "ended",
       listed: 2,
       synced: 2,
-      start: known("2089-03-01"),
+      start: known(roseDay),
       histories: [daily([1, 1.5, 1.8, 2]), daily([0.5, 0.6, 0.7, 0.8])],
     }),
   );
@@ -583,11 +580,11 @@ test('a faller\'s verdict reads "Fell in {k} of {n} leagues", and the facts tabl
   await expect(ranking.overviewPanel.factsLeagues("item-1")).toHaveCount(3);
   await expect(
     ranking.overviewPanel.factsRow("item-1", rankBy.name).getByRole("cell"),
-  ).toHaveText(["Sep 1, 2089", "day 0", "4", "2", "-50%", "▼1", "1.5K"]);
+  ).toHaveText(["Mar 1, 2100", "day 0", "4", "2", "-50%", "▼1", "1.5K"]);
   await expect(
     ranking.overviewPanel.factsRow("item-1", alsoFell.name).getByRole("cell"),
-  ).toHaveText(["Jun 1, 2089", "day 0", "10", "7.5", "-25%", "▼2", "250"]);
+  ).toHaveText(["Dec 1, 2099", "day 0", "10", "7.5", "-25%", "▼2", "250"]);
   await expect(
     ranking.overviewPanel.factsRow("item-1", rose.name).getByRole("cell"),
-  ).toHaveText(["Mar 1, 2089", "day 0", "0.5", "0.8", "+60%", "▲2", "100"]);
+  ).toHaveText(["Sep 1, 2099", "day 0", "0.5", "0.8", "+60%", "▲2", "100"]);
 });
