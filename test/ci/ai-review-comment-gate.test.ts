@@ -66,7 +66,7 @@ test("pnpm gate ai-review-comment posts one comment on the pull request listing 
       findings,
     }),
   );
-  const comments = "/repos/acme/trading-city/issues/7/comments";
+  const comments = "/repos/acme/trading-exile/issues/7/comments";
   const github = await startFakeGitHub({
     routes: {
       [`GET ${comments}`]: { json: [] },
@@ -139,7 +139,7 @@ test("pnpm gate ai-review-comment lists the findings of the testing-policy, spli
       findings,
     }),
   );
-  const comments = "/repos/acme/trading-city/issues/7/comments";
+  const comments = "/repos/acme/trading-exile/issues/7/comments";
   const github = await startFakeGitHub({
     routes: {
       [`GET ${comments}`]: { json: [] },
@@ -198,7 +198,7 @@ test("pnpm gate ai-review-comment on a new head updates the existing review comm
       findings,
     }),
   );
-  const comments = "/repos/acme/trading-city/issues/7/comments";
+  const comments = "/repos/acme/trading-exile/issues/7/comments";
   const secondPage = "?per_page=100&page=2";
   const reviewCommentId = 9003;
   const github = await startFakeGitHub({
@@ -227,7 +227,7 @@ test("pnpm gate ai-review-comment on a new head updates the existing review comm
           },
         ],
       },
-      [`PATCH /repos/acme/trading-city/issues/comments/${reviewCommentId}`]: {
+      [`PATCH /repos/acme/trading-exile/issues/comments/${reviewCommentId}`]: {
         json: { id: reviewCommentId },
       },
       [`POST ${comments}`]: { status: 201, json: { id: 9004 } },
@@ -256,7 +256,7 @@ test("pnpm gate ai-review-comment on a new head updates the existing review comm
   expect(written).toEqual([
     {
       method: "PATCH",
-      pathname: `/repos/acme/trading-city/issues/comments/${reviewCommentId}`,
+      pathname: `/repos/acme/trading-exile/issues/comments/${reviewCommentId}`,
       body: { body: expect.any(String) },
     },
   ]);
@@ -294,7 +294,7 @@ test.each(["medium", "high"])(
         findings: [blocking, minor],
       }),
     );
-    const comments = "/repos/acme/trading-city/issues/7/comments";
+    const comments = "/repos/acme/trading-exile/issues/7/comments";
     const github = await startFakeGitHub({
       routes: {
         [`GET ${comments}`]: { json: [] },
@@ -374,7 +374,7 @@ test("pnpm gate ai-review-comment stays green on low findings alone, printing a 
       findings,
     }),
   );
-  const comments = "/repos/acme/trading-city/issues/7/comments";
+  const comments = "/repos/acme/trading-exile/issues/7/comments";
   const github = await startFakeGitHub({
     routes: {
       [`GET ${comments}`]: { json: [] },
@@ -431,7 +431,7 @@ const notJson = (text: string) => ({
   contentType: "text/html",
 });
 
-const reviewComments = "/repos/acme/trading-city/issues/7/comments";
+const reviewComments = "/repos/acme/trading-exile/issues/7/comments";
 
 const readableReview = JSON.stringify({
   pullRequest: 7,
@@ -600,7 +600,7 @@ const forkSkipLine =
 test.each([
   {
     situation: "a fork with a head repository other than the base repository",
-    payload: { headRepo: { full_name: "someone/trading-city" } },
+    payload: { headRepo: { full_name: "someone/trading-exile" } },
     skipLine: forkSkipLine,
   },
   {
@@ -623,7 +623,7 @@ test.each([
     const runnerTemp = scratchDir("runner-temp-");
     const eventPath = pullRequestEvent(payload);
     const github = await startFakeGitHub({
-      repository: "o/trading-city",
+      repository: "o/trading-exile",
       routes: {},
     });
     const review = await runGateCli({

@@ -18,11 +18,11 @@ Three jobs, all primary:
 
 ## Product Purpose
 
-Trading City ranks which items gained or lost value since a league began, and lines up the same Window across leagues so their curves are comparable. Success is a player answering "what moves early, and is it moving the same way this league?" in seconds, from data they could not get from current-price tools.
+Trading Exile ranks which items gained or lost value since a league began, and lines up the same Window across leagues so their curves are comparable. Success is a player answering "what moves early, and is it moving the same way this league?" in seconds, from data they could not get from current-price tools.
 
 ## Positioning
 
-Every league is measured from its own Day 0 (the first day of its Core pair's history), so "League day 3" means the same moment in every league, current or ended. The site keeps its own copy of league history, so PoE 2 leagues stay comparable after poe.ninja stops serving them. Current-price trackers show today and a 7-day sparkline; Trading City shows the shape of a whole league from its first day.
+Every league is measured from its own Day 0 (the first day of its Core pair's history), so "League day 3" means the same moment in every league, current or ended. The site keeps its own copy of league history, so PoE 2 leagues stay comparable after poe.ninja stops serving them. Current-price trackers show today and a 7-day sparkline; Trading Exile shows the shape of a whole league from its first day.
 
 ## Operating Context
 
@@ -43,7 +43,7 @@ Every league is measured from its own Day 0 (the first day of its Core pair's hi
 
 ## Brand Commitments
 
-Name: **Trading City** (final). No logo, voice guide or other brand assets exist yet.
+Name: **Trading Exile** (final). No logo, voice guide or other brand assets exist yet.
 
 ## Evidence on Hand
 

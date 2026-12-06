@@ -75,7 +75,7 @@ export async function startFakeGitHub(
   input: FakeGitHubRoutes | FakeGitHubOptions,
 ): Promise<FakeGitHub> {
   const {
-    repository = "acme/trading-city",
+    repository = "acme/trading-exile",
     workflowFile = "ci.yml",
     branch = "feature",
     routes: routesOrBuilder,

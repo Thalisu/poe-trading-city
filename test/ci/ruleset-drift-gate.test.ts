@@ -43,7 +43,7 @@ const asFileText = (json: unknown): string =>
   `${JSON.stringify(json, null, 2)}\n`;
 
 const gitDataRoutesForBase = (development: unknown) => ({
-  "GET /repos/acme/trading-city/git/trees/development": {
+  "GET /repos/acme/trading-exile/git/trees/development": {
     json: {
       sha: "base-tree-sha",
       truncated: false,
@@ -63,13 +63,13 @@ const gitDataRoutesForBase = (development: unknown) => ({
       ],
     },
   },
-  "GET /repos/acme/trading-city/git/blobs/base-development-sha": {
+  "GET /repos/acme/trading-exile/git/blobs/base-development-sha": {
     json: {
       encoding: "base64",
       content: Buffer.from(asFileText(development)).toString("base64"),
     },
   },
-  "GET /repos/acme/trading-city/git/blobs/base-settings-sha": {
+  "GET /repos/acme/trading-exile/git/blobs/base-settings-sha": {
     json: {
       encoding: "base64",
       content: Buffer.from(asFileText(settings)).toString("base64"),
@@ -96,28 +96,28 @@ const runDriftGate = async ({
     ".github/repository-settings.json": asFileText(settings),
   });
   const github = await startFakeGitHub({
-    repository: "acme/trading-city",
+    repository: "acme/trading-exile",
     routes: {
       ...(baseDevelopment === undefined
         ? {}
         : gitDataRoutesForBase(baseDevelopment)),
-      "GET /repos/acme/trading-city": {
+      "GET /repos/acme/trading-exile": {
         json: Object.assign({}, githubSettings, {
-          full_name: "acme/trading-city",
+          full_name: "acme/trading-exile",
         }),
       },
-      "GET /repos/acme/trading-city/rulesets": {
+      "GET /repos/acme/trading-exile/rulesets": {
         json: [
           { id: 11, name: "development", enforcement: "active" },
           ...unversionedGitHubRulesets,
         ],
       },
-      "GET /repos/acme/trading-city/rulesets/11": {
+      "GET /repos/acme/trading-exile/rulesets/11": {
         json: asGitHubAnswers({ id: 11, body: githubDevelopment }),
       },
       ...Object.fromEntries(
         unversionedGitHubRulesets.map(({ id, name, enforcement }) => [
-          `GET /repos/acme/trading-city/rulesets/${id}`,
+          `GET /repos/acme/trading-exile/rulesets/${id}`,
           {
             json: asGitHubAnswers({
               id,

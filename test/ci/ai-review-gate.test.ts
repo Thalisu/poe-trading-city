@@ -137,7 +137,7 @@ test.each([
 test.each([
   {
     fork: "a head repository other than the base repository",
-    headRepo: { full_name: "someone/trading-city" },
+    headRepo: { full_name: "someone/trading-exile" },
   },
   { fork: "a deleted head repository", headRepo: null },
 ])(
@@ -232,8 +232,8 @@ test.each([
           pull_request: {
             number: 7,
             user: { login: "a-maintainer" },
-            base: { sha: base, repo: { full_name: "o/trading-city" } },
-            head: { sha: head, repo: { full_name: "o/trading-city" } },
+            base: { sha: base, repo: { full_name: "o/trading-exile" } },
+            head: { sha: head, repo: { full_name: "o/trading-exile" } },
           },
         }),
         RUNNER_TEMP: scratchDir("runner-temp-"),
@@ -290,8 +290,8 @@ test("pnpm gate ai-review reviews the diff from the pull request's base to the p
         pull_request: {
           number: 7,
           user: { login: "a-maintainer" },
-          base: { sha: base, repo: { full_name: "o/trading-city" } },
-          head: { sha: head, repo: { full_name: "o/trading-city" } },
+          base: { sha: base, repo: { full_name: "o/trading-exile" } },
+          head: { sha: head, repo: { full_name: "o/trading-exile" } },
         },
       }),
       RUNNER_TEMP: runnerTemp,
@@ -336,8 +336,8 @@ const runReviewOfOneChange = async (claude: { path: string }) => {
         pull_request: {
           number: 7,
           user: { login: "a-maintainer" },
-          base: { sha: base, repo: { full_name: "o/trading-city" } },
-          head: { sha: head, repo: { full_name: "o/trading-city" } },
+          base: { sha: base, repo: { full_name: "o/trading-exile" } },
+          head: { sha: head, repo: { full_name: "o/trading-exile" } },
         },
       }),
       RUNNER_TEMP: runnerTemp,
@@ -478,8 +478,8 @@ test.each([
           pull_request: {
             number: 7,
             user: { login: "a-maintainer" },
-            base: { sha: base, repo: { full_name: "o/trading-city" } },
-            head: { sha: head, repo: { full_name: "o/trading-city" } },
+            base: { sha: base, repo: { full_name: "o/trading-exile" } },
+            head: { sha: head, repo: { full_name: "o/trading-exile" } },
           },
         }),
         RUNNER_TEMP: scratchDir("runner-temp-"),
@@ -542,8 +542,8 @@ test.each([
           pull_request: {
             number: 7,
             user: { login: "a-maintainer" },
-            base: { sha: base, repo: { full_name: "o/trading-city" } },
-            head: { sha: head, repo: { full_name: "o/trading-city" } },
+            base: { sha: base, repo: { full_name: "o/trading-exile" } },
+            head: { sha: head, repo: { full_name: "o/trading-exile" } },
           },
         }),
         RUNNER_TEMP: scratchDir("runner-temp-"),
@@ -603,8 +603,8 @@ test("pnpm gate ai-review asks the split-responsibility reviewer, handing it the
         pull_request: {
           number: 7,
           user: { login: "a-maintainer" },
-          base: { sha: base, repo: { full_name: "o/trading-city" } },
-          head: { sha: head, repo: { full_name: "o/trading-city" } },
+          base: { sha: base, repo: { full_name: "o/trading-exile" } },
+          head: { sha: head, repo: { full_name: "o/trading-exile" } },
         },
       }),
       RUNNER_TEMP: scratchDir("runner-temp-"),
@@ -674,8 +674,8 @@ test.each([
           pull_request: {
             number: 7,
             user: { login: "a-maintainer" },
-            base: { sha: base, repo: { full_name: "o/trading-city" } },
-            head: { sha: head, repo: { full_name: "o/trading-city" } },
+            base: { sha: base, repo: { full_name: "o/trading-exile" } },
+            head: { sha: head, repo: { full_name: "o/trading-exile" } },
           },
         }),
         RUNNER_TEMP: scratchDir("runner-temp-"),
@@ -721,8 +721,8 @@ test("pnpm gate ai-review passes and prints, above its verdict, one warning nami
         pull_request: {
           number: 7,
           user: { login: "a-maintainer" },
-          base: { sha: base, repo: { full_name: "o/trading-city" } },
-          head: { sha: head, repo: { full_name: "o/trading-city" } },
+          base: { sha: base, repo: { full_name: "o/trading-exile" } },
+          head: { sha: head, repo: { full_name: "o/trading-exile" } },
         },
       }),
       RUNNER_TEMP: scratchDir("runner-temp-"),

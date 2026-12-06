@@ -82,8 +82,8 @@ test("passes a Release whose mutation score is exactly 80, counting a timeout as
 
 test("pnpm gate mutation-testing passes a Release that changes no file the gate mutates, saying so above the verdict", async () => {
   const github = await startFakeGitHub({
-    "GET /repos/o/trading-city/pulls/7": { changed_files: 4 },
-    "GET /repos/o/trading-city/pulls/7/files": [
+    "GET /repos/o/trading-exile/pulls/7": { changed_files: 4 },
+    "GET /repos/o/trading-exile/pulls/7/files": [
       { filename: "README.md", status: "modified" },
       { filename: ".github/workflows/ci.yml", status: "modified" },
       { filename: "next.config.ts", status: "modified" },
@@ -91,7 +91,7 @@ test("pnpm gate mutation-testing passes a Release that changes no file the gate 
     ],
   });
   const eventPath = plantEventPayload({
-    repository: { full_name: "o/trading-city" },
+    repository: { full_name: "o/trading-exile" },
     pull_request: { number: 7 },
   });
   // No Stryker toolchain in the tree: a gate that tried to start Stryker would end on COULD NOT RUN.
@@ -121,14 +121,14 @@ const linkRepositoryNodeModules = (tree: string) =>
 
 test("pnpm gate mutation-testing fails a Release whose mutation score is below 80, annotating each surviving or uncovered mutant at its file and line and naming the score against the floor", async () => {
   const github = await startFakeGitHub({
-    "GET /repos/o/trading-city/pulls/7": { changed_files: 2 },
-    "GET /repos/o/trading-city/pulls/7/files": [
+    "GET /repos/o/trading-exile/pulls/7": { changed_files: 2 },
+    "GET /repos/o/trading-exile/pulls/7/files": [
       { filename: "src/price.ts", status: "modified" },
       { filename: "src/price.test.ts", status: "modified" },
     ],
   });
   const eventPath = plantEventPayload({
-    repository: { full_name: "o/trading-city" },
+    repository: { full_name: "o/trading-exile" },
     pull_request: { number: 7 },
   });
   const tree = plantTree({
@@ -231,13 +231,13 @@ describe("pnpm gate mutation-testing ends on COULD NOT RUN, naming the cause, in
     "when $situation",
     async ({ pullRequest, files, strykerStandIn, cause }) => {
       const github = await startFakeGitHub({
-        "GET /repos/o/trading-city/pulls/7": pullRequest,
+        "GET /repos/o/trading-exile/pulls/7": pullRequest,
         ...(files === undefined
           ? {}
-          : { "GET /repos/o/trading-city/pulls/7/files": files }),
+          : { "GET /repos/o/trading-exile/pulls/7/files": files }),
       });
       const eventPath = plantEventPayload({
-        repository: { full_name: "o/trading-city" },
+        repository: { full_name: "o/trading-exile" },
         pull_request: { number: 7 },
       });
       const tree = plantTree({

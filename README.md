@@ -1,8 +1,8 @@
-# Trading City
+# Trading Exile
 
-Trading City is a public site for Path of Exile traders (PoE 1 and PoE 2). It ranks which items gained or lost the most value since a league began, and lines up the same stretch of days across leagues so you can see whether a move repeats.
+Trading Exile is a public site for Path of Exile traders (PoE 1 and PoE 2). It ranks which items gained or lost the most value since a league began, and lines up the same stretch of days across leagues so you can see whether a move repeats.
 
-Current-price trackers show today and the last seven days. Trading City shows the shape of a whole league from its first day, so it can answer "what moves early, and is it moving the same way this league?"
+Current-price trackers show today and the last seven days. Trading Exile shows the shape of a whole league from its first day, so it can answer "what moves early, and is it moving the same way this league?"
 
 ## What it does
 

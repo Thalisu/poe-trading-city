@@ -12,8 +12,8 @@ test("fails a pull request into production whose head is a branch other than dev
   const { gate, judgeSourceBranch } =
     await import("@/scripts/ci/gates/production-source-guard");
   const outcome = judgeSourceBranch({
-    head: { repository: "o/trading-city", ref: "feature/x" },
-    base: { repository: "o/trading-city", ref: "production" },
+    head: { repository: "o/trading-exile", ref: "feature/x" },
+    base: { repository: "o/trading-exile", ref: "production" },
   });
 
   expect({
@@ -29,14 +29,14 @@ test("fails a pull request into production whose head is a branch other than dev
 
 test("pnpm gate production-source-guard exits 1 on a pull request into production from a branch other than development, naming that branch", async () => {
   const github = await startFakeGitHub({
-    "GET /repos/o/trading-city/pulls/7": {
-      head: { ref: "feature/x", repo: { full_name: "o/trading-city" } },
-      base: { ref: "production", repo: { full_name: "o/trading-city" } },
+    "GET /repos/o/trading-exile/pulls/7": {
+      head: { ref: "feature/x", repo: { full_name: "o/trading-exile" } },
+      base: { ref: "production", repo: { full_name: "o/trading-exile" } },
       changed_files: 1,
     },
   });
   const eventPath = plantEventPayload({
-    repository: { full_name: "o/trading-city" },
+    repository: { full_name: "o/trading-exile" },
     pull_request: { number: 7 },
   });
   const tree = plantTree({ "README.md": "fixture\n" });
@@ -60,18 +60,21 @@ test("fails a pull request into production from a fork's branch named developmen
   const { gate, judgeSourceBranch } =
     await import("@/scripts/ci/gates/production-source-guard");
   const outcome = judgeSourceBranch({
-    head: { repository: "someone/trading-city", ref: "development" },
-    base: { repository: "o/trading-city", ref: "production" },
+    head: { repository: "someone/trading-exile", ref: "development" },
+    base: { repository: "o/trading-exile", ref: "production" },
   });
   const github = await startFakeGitHub({
-    "GET /repos/o/trading-city/pulls/7": {
-      head: { ref: "development", repo: { full_name: "someone/trading-city" } },
-      base: { ref: "production", repo: { full_name: "o/trading-city" } },
+    "GET /repos/o/trading-exile/pulls/7": {
+      head: {
+        ref: "development",
+        repo: { full_name: "someone/trading-exile" },
+      },
+      base: { ref: "production", repo: { full_name: "o/trading-exile" } },
       changed_files: 1,
     },
   });
   const eventPath = plantEventPayload({
-    repository: { full_name: "o/trading-city" },
+    repository: { full_name: "o/trading-exile" },
     pull_request: { number: 7 },
   });
   const tree = plantTree({ "README.md": "fixture\n" });
@@ -83,7 +86,7 @@ test("fails a pull request into production from a fork's branch named developmen
   });
 
   const failedNamingForkHead = expect.stringMatching(
-    /^Production source guard gate FAILED.*someone\/trading-city:development/,
+    /^Production source guard gate FAILED.*someone\/trading-exile:development/,
   );
   expect({
     inProcess: {
@@ -101,18 +104,18 @@ test("passes a pull request into production from development of the same reposit
   const { gate, judgeSourceBranch } =
     await import("@/scripts/ci/gates/production-source-guard");
   const outcome = judgeSourceBranch({
-    head: { repository: "o/trading-city", ref: "development" },
-    base: { repository: "o/trading-city", ref: "production" },
+    head: { repository: "o/trading-exile", ref: "development" },
+    base: { repository: "o/trading-exile", ref: "production" },
   });
   const github = await startFakeGitHub({
-    "GET /repos/o/trading-city/pulls/7": {
-      head: { ref: "development", repo: { full_name: "o/trading-city" } },
-      base: { ref: "production", repo: { full_name: "o/trading-city" } },
+    "GET /repos/o/trading-exile/pulls/7": {
+      head: { ref: "development", repo: { full_name: "o/trading-exile" } },
+      base: { ref: "production", repo: { full_name: "o/trading-exile" } },
       changed_files: 1,
     },
   });
   const eventPath = plantEventPayload({
-    repository: { full_name: "o/trading-city" },
+    repository: { full_name: "o/trading-exile" },
     pull_request: { number: 7 },
   });
   const tree = plantTree({ "README.md": "fixture\n" });
@@ -136,7 +139,7 @@ test("passes a pull request into production from development of the same reposit
 }, 60_000);
 
 const pullRequestSevenEvent = {
-  repository: { full_name: "o/trading-city" },
+  repository: { full_name: "o/trading-exile" },
   pull_request: { number: 7 },
 };
 
@@ -148,14 +151,14 @@ test.each([
   },
   {
     missing: "the pull request number in the payload",
-    eventPayload: { repository: { full_name: "o/trading-city" } },
+    eventPayload: { repository: { full_name: "o/trading-exile" } },
     cause: /pull_request\.number/,
   },
   {
     missing: "the GitHub API answer for the pull request",
     eventPayload: pullRequestSevenEvent,
     cause:
-      /(404.*GET \/repos\/o\/trading-city\/pulls\/7|GET \/repos\/o\/trading-city\/pulls\/7.*404)/,
+      /(404.*GET \/repos\/o\/trading-exile\/pulls\/7|GET \/repos\/o\/trading-exile\/pulls\/7.*404)/,
   },
 ])(
   "pnpm gate production-source-guard exits 2 as COULD NOT RUN, naming the cause, when $missing is missing",

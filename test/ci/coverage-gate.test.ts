@@ -67,12 +67,12 @@ const startFakeGitHubWithRuns = (
   }: { branch?: string; answers?: Record<string, FakeGitHubResponse> } = {},
 ) =>
   startFakeGitHub({
-    repository: "acme/trading-city",
+    repository: "acme/trading-exile",
     workflowFile: "ci.yml",
     ...options,
     routes: (url) => {
       const routes: Parameters<typeof startFakeGitHub>[0]["routes"] = {
-        "GET /repos/acme/trading-city/actions/workflows/ci.yml/runs": {
+        "GET /repos/acme/trading-exile/actions/workflows/ci.yml/runs": {
           json: {
             total_count: runs.length,
             workflow_runs: runs.map((run) => ({
@@ -81,7 +81,7 @@ const startFakeGitHubWithRuns = (
               head_branch: run.headBranch,
               status: "completed",
               conclusion: run.conclusion,
-              html_url: `https://github.com/acme/trading-city/actions/runs/${run.id}`,
+              html_url: `https://github.com/acme/trading-exile/actions/runs/${run.id}`,
               ...(run.createdAt === undefined
                 ? {}
                 : { created_at: run.createdAt }),
@@ -93,7 +93,7 @@ const startFakeGitHubWithRuns = (
         if (run.artifact === undefined) continue;
         const artifactId = run.id + 100_000;
         routes[
-          `GET /repos/acme/trading-city/actions/runs/${run.id}/artifacts`
+          `GET /repos/acme/trading-exile/actions/runs/${run.id}/artifacts`
         ] = {
           json: {
             total_count: 1,
@@ -102,13 +102,13 @@ const startFakeGitHubWithRuns = (
                 id: artifactId,
                 name: "coverage-summary",
                 expired: run.artifact.expired ?? false,
-                archive_download_url: `${url}/repos/acme/trading-city/actions/artifacts/${artifactId}/zip`,
+                archive_download_url: `${url}/repos/acme/trading-exile/actions/artifacts/${artifactId}/zip`,
               },
             ],
           },
         };
         routes[
-          `GET /repos/acme/trading-city/actions/artifacts/${artifactId}/zip`
+          `GET /repos/acme/trading-exile/actions/artifacts/${artifactId}/zip`
         ] = {
           bytes: zipSync({
             "coverage-summary.json": strToU8(run.artifact.summary),
@@ -137,10 +137,10 @@ const mentionsPercentage = (line: string, pct: string) =>
 
 test("passes with no floor to ratchet against while development has no green push run", async () => {
   const github = await startFakeGitHub({
-    repository: "acme/trading-city",
+    repository: "acme/trading-exile",
     workflowFile: "ci.yml",
     routes: {
-      "GET /repos/acme/trading-city/actions/workflows/ci.yml/runs": {
+      "GET /repos/acme/trading-exile/actions/workflows/ci.yml/runs": {
         json: { total_count: 0, workflow_runs: [] },
       },
     },
@@ -346,7 +346,7 @@ test("takes the floor from development for a pull request into production", asyn
     env: {
       ...github.env,
       GITHUB_WORKFLOW_REF:
-        "acme/trading-city/.github/workflows/ci.yml@refs/pull/7/merge",
+        "acme/trading-exile/.github/workflows/ci.yml@refs/pull/7/merge",
       GITHUB_EVENT_NAME: "pull_request",
       GITHUB_REF: "refs/pull/7/merge",
       GITHUB_BASE_REF: "production",
@@ -373,13 +373,13 @@ const unreadableAnswers: readonly {
 }[] = [
   {
     answer: "a 500 on the runs listing",
-    path: "/repos/acme/trading-city/actions/workflows/ci.yml/runs",
+    path: "/repos/acme/trading-exile/actions/workflows/ci.yml/runs",
     response: { status: 500, json: { message: "Server Error" } },
     status: "500",
   },
   {
     answer: "a 403 with GitHub's JSON message on the runs listing",
-    path: "/repos/acme/trading-city/actions/workflows/ci.yml/runs",
+    path: "/repos/acme/trading-exile/actions/workflows/ci.yml/runs",
     response: {
       status: 403,
       json: {
@@ -391,7 +391,7 @@ const unreadableAnswers: readonly {
   },
   {
     answer: "a 200 whose body is not JSON on the runs listing",
-    path: "/repos/acme/trading-city/actions/workflows/ci.yml/runs",
+    path: "/repos/acme/trading-exile/actions/workflows/ci.yml/runs",
     response: {
       bytes: strToU8("<html>Bad gateway</html>"),
       contentType: "text/html",
@@ -399,13 +399,13 @@ const unreadableAnswers: readonly {
   },
   {
     answer: "a 500 on the green run's artifacts listing",
-    path: "/repos/acme/trading-city/actions/runs/4242/artifacts",
+    path: "/repos/acme/trading-exile/actions/runs/4242/artifacts",
     response: { status: 500, json: { message: "Server Error" } },
     status: "500",
   },
   {
     answer: "a 500 on the green run's archive download",
-    path: "/repos/acme/trading-city/actions/artifacts/104242/zip",
+    path: "/repos/acme/trading-exile/actions/artifacts/104242/zip",
     response: { status: 500, json: { message: "Server Error" } },
     status: "500",
   },
@@ -437,7 +437,7 @@ test.each(unreadableAnswers)(
     });
 
     const requestPath = path
-      .replace("/repos/acme/trading-city", "")
+      .replace("/repos/acme/trading-exile", "")
       .replaceAll(".", "\\.");
     const statusLookahead = status === undefined ? "" : `(?=.*\\b${status}\\b)`;
     expect({
@@ -469,19 +469,19 @@ const answersMissingTheirList: readonly {
 }[] = [
   {
     answer: "a runs listing with no workflow_runs",
-    path: "/repos/acme/trading-city/actions/workflows/ci.yml/runs",
+    path: "/repos/acme/trading-exile/actions/workflows/ci.yml/runs",
     json: { total_count: 0 },
     missingList: "workflow_runs",
   },
   {
     answer: "a runs listing whose workflow_runs is not an array",
-    path: "/repos/acme/trading-city/actions/workflows/ci.yml/runs",
+    path: "/repos/acme/trading-exile/actions/workflows/ci.yml/runs",
     json: { total_count: 0, workflow_runs: {} },
     missingList: "workflow_runs",
   },
   {
     answer: "a green run's artifacts listing with no artifacts",
-    path: "/repos/acme/trading-city/actions/runs/4242/artifacts",
+    path: "/repos/acme/trading-exile/actions/runs/4242/artifacts",
     json: { total_count: 1 },
     missingList: "artifacts",
   },
