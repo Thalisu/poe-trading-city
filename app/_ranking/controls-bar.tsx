@@ -12,12 +12,8 @@ import {
   type SelectionChange,
   type UpToRange,
 } from "@/lib/ranking/selection";
-import {
-  BASE_LABELS,
-  LEAGUE_PICKER_ID,
-  REALM_LABELS,
-  typeLabel,
-} from "./format";
+import { BASE_LABELS, LEAGUE_PICKER_ID, progressLabel, REALM_LABELS, typeLabel } from "./format";
+import { useLeagueStatus } from "./sync-status";
 
 type ShownChange = Exclude<
   SelectionChange,
