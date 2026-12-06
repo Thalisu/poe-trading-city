@@ -63,3 +63,17 @@ export function useLeagueStatus(league: LeagueName): LeagueStatus | undefined {
   const { leagues } = use(SyncStatusContext);
   return leagues.kind === "some" ? leagues.leagues.find((entry) => entry.league === league) : undefined;
 }
+
+/** Offers the newer data the poll found, above the tables; the tables keep the ranking they were drawn with until it is pressed. */
+export function NewDataNotice() {
+  const { newerData } = use(SyncStatusContext);
+  if (newerData.kind !== "available") return null;
+  return (
+    <div className="fresh" role="status">
+      <span className="fresh-text">Newer data has synced since this ranking loaded.</span>
+      <button type="button" className="fresh-action">
+        Show new data
+      </button>
+    </div>
+  );
+}

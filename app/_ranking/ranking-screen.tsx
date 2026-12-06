@@ -14,7 +14,7 @@ import { baseUnsyncedNote, LEAGUE_PICKER_ID, typeLabel } from "./format";
 import { RankByTabs } from "./rank-by-tabs";
 import type { Compared } from "./overview-panel";
 import { RankingWorkspace } from "./ranking-workspace";
-import { SyncStatusProvider } from "./sync-status";
+import { NewDataNotice, SyncStatusProvider } from "./sync-status";
 
 export async function RankingScreen(props: {
   searchParams: Promise<AddressParams>;
@@ -47,6 +47,7 @@ export async function RankingScreen(props: {
           rankBy={query.leagues.rankBy}
         />
       ) : null}
+      <NewDataNotice />
       {status.leagues.kind === "none" ? (
         <div className="empty">
           <p className="empty-title">No leagues synced yet. The first sync starts within 30 minutes.</p>
