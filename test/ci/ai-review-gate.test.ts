@@ -623,6 +623,63 @@ test.each([
   60_000,
 );
 
+test("pnpm gate ai-review hands the deploy-readiness reviewer the repository's hosting and setup docs after its prompt and before the diff, on a diff touching only README.md", async () => {
+  vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", undefined);
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  const hosting = readFileSync(atRepositoryRoot("docs/hosting.md"), "utf8");
+  const setup = readFileSync(atRepositoryRoot("SETUP.md"), "utf8");
+  const claude = plantFakeClaude({ answer: reviewerResult("No findings.") });
+  const tree = plantTree({ "README.md": "fixture\n" });
+  const diffMarker = "reviewed-readme-change-marker";
+  const { base, head } = commitOnTop(tree, {
+    "README.md": `${diffMarker}\n`,
+  });
+
+  const { code, lines } = await runGateCli({
+    id: "ai-review",
+    tree,
+    env: {
+      PATH: claude.path,
+      CLAUDE_CODE_OAUTH_TOKEN: "fixture-oauth-token",
+      GITHUB_EVENT_PATH: plantEventPayload({
+        pull_request: {
+          number: 7,
+          user: { login: "a-maintainer" },
+          base: { sha: base, repo: { full_name: "o/trading-exile" } },
+          head: { sha: head, repo: { full_name: "o/trading-exile" } },
+        },
+      }),
+      RUNNER_TEMP: scratchDir("runner-temp-"),
+    },
+  });
+
+  const [deployReadiness = ""] = claude.receivedStdins();
+  const hostingAt = deployReadiness.indexOf(hosting);
+  const setupAt = deployReadiness.indexOf(setup, hostingAt + hosting.length);
+  expect({
+    code,
+    lastLine: lines.at(-1),
+    deployReadinessAsked: /supabase migration/i.test(deployReadiness),
+    hostingHandedOver: hostingAt >= 0,
+    promptBeforeHosting:
+      hostingAt > 0 && deployReadiness.slice(0, hostingAt).trim() !== "",
+    setupAfterHosting: hostingAt >= 0 && setupAt >= 0,
+    diffAfterSetup:
+      setupAt >= 0 &&
+      deployReadiness.indexOf(diffMarker, setupAt + setup.length) >= 0,
+  }).toEqual({
+    code: 0,
+    lastLine: "AI review gate PASSED",
+    deployReadinessAsked: true,
+    hostingHandedOver: true,
+    promptBeforeHosting: true,
+    setupAfterHosting: true,
+    diffAfterSetup: true,
+  });
+}, 60_000);
+
 test.each([
   { kind: "the sync worker's source", touched: "src/sync/worker.ts" },
   {
