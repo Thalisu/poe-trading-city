@@ -1,5 +1,7 @@
-import { localDatabase } from "@/test/helpers/local-database";
+import { localDatabase as localDatabaseAt, localE2eDatabaseUrl } from "@/test/helpers/local-database";
 import type { LeagueSeed } from "../data/league";
+
+const localDatabase = () => localDatabaseAt(localE2eDatabaseUrl);
 
 /** Writes the League, its items and their history to the local database the `next dev` under test reads. */
 export async function insertLeague(seed: LeagueSeed): Promise<void> {

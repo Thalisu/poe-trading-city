@@ -458,7 +458,7 @@ test('reloading, going back once or opening the saved address in a new browser s
     await expect(await on.cell("Fallers", "item-2", "Change")).toHaveText("-50%");
   };
 
-  await page.reload();
+  await ranking.reload();
   await expectSelection(page, "B");
 
   await page.goBack();

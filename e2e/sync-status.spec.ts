@@ -9,7 +9,7 @@ import {
   type LeagueItems,
 } from "@/lib/sync-status/contract";
 import { readSyncStatus } from "@/lib/sync-status/sync-status";
-import { localSupabaseDatabaseUrl } from "@/test/helpers/local-database";
+import { localE2eDatabaseUrl } from "@/test/helpers/local-database";
 import { changeLeagueData, leagueDataChanges, realmLeagueNames, withRealmEmptied } from "./backend/leagues";
 import { corePair, known, leagueWithItems } from "./data/league";
 import { expect, test } from "./fixtures/league-store";
@@ -73,7 +73,7 @@ test("a poll answers newer data as available for the version the page read befor
   const othersOf = async () => (await leagueDataChanges("poe2")).filter(({ name }) => name !== league.name);
 
   // Plays the page's server render: the version comes from the same read the page makes, never from the poll's answer.
-  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localE2eDatabaseUrl });
   try {
     const othersBefore = await othersOf();
     const { version: shownBeforeChange } = await readSyncStatus({ reader, clock: systemClock, realm: "poe2" });

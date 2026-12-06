@@ -36,12 +36,31 @@ export class RankingPage {
   async goto(selection?: { leagues: readonly string[]; rankBy: string }): Promise<void> {
     if (selection === undefined) {
       await this.page.goto("/");
-      return;
+    } else {
+      const params = new URLSearchParams();
+      for (const league of selection.leagues) params.append("league", league);
+      params.set("rankBy", selection.rankBy);
+      await this.page.goto(`/?${params.toString()}`);
     }
-    const params = new URLSearchParams();
-    for (const league of selection.leagues) params.append("league", league);
-    params.set("rankBy", selection.rankBy);
-    await this.page.goto(`/?${params.toString()}`);
+    await this.untilInteractive();
+  }
+
+  /** Reloads the screen at its current address, as a user's refresh does. */
+  async reload(): Promise<void> {
+    await this.page.reload();
+    await this.untilInteractive();
+  }
+
+  /**
+   * Waits for the App Router to mount. `next dev`'s React debug channel holds `hydrateRoot` until the dev server sends the
+   * page's debug data over its websocket, which a cold or busy server does seconds after `load`: a click, fill or select
+   * landing before then is dropped while the native control still shows the change, and a Back press leaves the screen on
+   * the old address. `window.nd` is the debugging handle the App Router sets in an effect in development, so it appears
+   * once the router has hydrated and listens for history changes; from then on React hydrates on the first input and
+   * replays it.
+   */
+  private async untilInteractive(): Promise<void> {
+    await this.page.waitForFunction(() => "nd" in window);
   }
 
   /** The radio of `option` in the controls' segmented choice under `legend`, such as Realm or Base currency. */
