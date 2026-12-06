@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterAll, beforeEach, expect, test } from "vitest";
 import { REALM_TYPES } from "@/lib/economy/realms";
+import { PoeNinjaError } from "@/lib/poe-ninja/client";
 import { leagueDay, volume, type LeagueName } from "@/lib/economy/types";
 import { readComparison } from "@/lib/ranking/comparison";
 import type { LeagueComparison, RankingQuery } from "@/lib/ranking/contract";
@@ -17,7 +18,10 @@ import {
   type Realm,
 } from "@/test/factories/poe-ninja";
 import { fakeClock } from "@/test/mocks/clock";
-import { fakePoeNinjaFetch } from "@/test/mocks/poe-ninja";
+import {
+  cutCoreSecondaryDetails,
+  fakePoeNinjaFetch,
+} from "@/test/mocks/poe-ninja";
 import {
   closeLocalDatabase,
   emptyLeagueTables,
@@ -862,13 +866,14 @@ test('reads the verdict as rose or fell in k of n Leagues, counting the selected
 test("answers a selected League that has not started as not started, in selection order, counting it toward n of the verdict and never toward k", async () => {
   const realm: Realm = "poe2";
   const type = "Runes";
+  const emberEconomy = leagueEconomy(realm, REALM_TYPES[realm]);
   const scenario: PoeNinjaScenario = {
     [realm]: {
       indexState: {
         economyLeagues: [indexStateLeague(realm, "Dawn")],
         oldEconomyLeagues: [
-          indexStateLeague(realm, "Ember"),
           indexStateLeague(realm, "Frost"),
+          indexStateLeague(realm, "Ember"),
         ],
         buildLeagues: [],
       },
@@ -880,7 +885,7 @@ test("answers a selected League that has not started as not started, in selectio
           }),
         },
         Ember: {
-          ...leagueEconomy(realm, REALM_TYPES[realm]),
+          ...emberEconomy,
           ...typeEconomy(realm, type, {
             dailyRatesByItem: { "runes-first": [2, 4, 6] },
           }),
@@ -895,16 +900,24 @@ test("answers a selected League that has not started as not started, in selectio
     },
   };
 
+  const cut = cutCoreSecondaryDetails({
+    league: "Ember",
+    economy: emberEconomy,
+  });
+
   const clock = fakeClock();
   const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
   const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
   try {
-    await syncRealms({
-      realms: [realm],
-      fetch: fakePoeNinjaFetch({ scenario, clock }).fetch,
-      clock,
-      store,
-    });
+    await expect(
+      syncRealms({
+        realms: [realm],
+        fetch: fakePoeNinjaFetch({ scenario, clock, interruptions: [cut] })
+          .fetch,
+        clock,
+        store,
+      }),
+    ).rejects.toThrow(PoeNinjaError);
     const stored = (await store.leagueStates({ realm })).map(
       ({ league }) => league.name,
     );
@@ -936,12 +949,7 @@ test("answers a selected League that has not started as not started, in selectio
       throw new Error("expected runes-first to be ranked");
 
     const answer = await readComparison({
-      reader: {
-        rankingInputs: (args) =>
-          args.league.name === ember
-            ? Promise.resolve({ kind: "unstarted" })
-            : reader.rankingInputs(args),
-      },
+      reader,
       query,
       item: picked.item.itemId,
     });

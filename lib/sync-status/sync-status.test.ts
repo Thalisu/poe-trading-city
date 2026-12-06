@@ -20,7 +20,11 @@ import {
   type Realm,
 } from "@/test/factories/poe-ninja";
 import { fakeClock } from "@/test/mocks/clock";
-import { fakePoeNinjaFetch, type Interruption } from "@/test/mocks/poe-ninja";
+import {
+  cutCoreSecondaryDetails,
+  fakePoeNinjaFetch,
+  type Interruption,
+} from "@/test/mocks/poe-ninja";
 import {
   closeLocalDatabase,
   emptyLeagueTables,
@@ -167,19 +171,10 @@ test("a poll answers a league whose Day 0 is not known yet as waiting for its fi
       },
     },
   };
-  const { core } = mirageEconomy.Currency.overview;
-  const coreSecondaryDetailsId = core.items.find(
-    ({ id }) => id === core.secondary,
-  )?.detailsId;
-  const cut: Interruption = {
-    matches: (url) =>
-      url.pathname.endsWith("/details") &&
-      url.searchParams.get("league") === "Mirage" &&
-      url.searchParams.get("type") === "Currency" &&
-      url.searchParams.get("id") === coreSecondaryDetailsId,
-    status: 404,
-    times: 1,
-  };
+  const cut = cutCoreSecondaryDetails({
+    league: "Mirage",
+    economy: mirageEconomy,
+  });
 
   const clock = fakeClock();
   const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
@@ -259,19 +254,10 @@ test("a poll answers each league's data age as the time on the clock since its d
       },
     },
   };
-  const { core } = mirageEconomy.Currency.overview;
-  const coreSecondaryDetailsId = core.items.find(
-    ({ id }) => id === core.secondary,
-  )?.detailsId;
-  const cut: Interruption = {
-    matches: (url) =>
-      url.pathname.endsWith("/details") &&
-      url.searchParams.get("league") === "Mirage" &&
-      url.searchParams.get("type") === "Currency" &&
-      url.searchParams.get("id") === coreSecondaryDetailsId,
-    status: 404,
-    times: 1,
-  };
+  const cut = cutCoreSecondaryDetails({
+    league: "Mirage",
+    economy: mirageEconomy,
+  });
 
   const clock = fakeClock();
   const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });

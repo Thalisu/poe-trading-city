@@ -1,4 +1,8 @@
-import type { PoeNinjaScenario, Realm } from "@/test/factories/poe-ninja";
+import type {
+  PoeNinjaScenario,
+  Realm,
+  TypeEconomy,
+} from "@/test/factories/poe-ninja";
 import type { FakeClock } from "@/test/mocks/clock";
 
 export type ServedRequest = {
@@ -30,6 +34,35 @@ export type Interruption = {
   headers?: Record<string, string>;
   times: number;
 };
+
+/**
+ * Cuts `league`'s sync run once on the details request of its Core pair's secondary item (Currency),
+ * so the run stops before that league gets a Day 0 and leaves it awaiting one.
+ * Throws when `economy` has no Core secondary item, so the cut can never silently miss.
+ */
+export function cutCoreSecondaryDetails({
+  league,
+  economy,
+}: {
+  league: string;
+  economy: Record<string, TypeEconomy>;
+}): Interruption {
+  const { core } = economy.Currency.overview;
+  const coreSecondaryDetailsId = core.items.find(
+    ({ id }) => id === core.secondary,
+  )?.detailsId;
+  if (coreSecondaryDetailsId === undefined)
+    throw new Error(`${league}'s Currency core has no secondary item to cut`);
+  return {
+    matches: (url) =>
+      url.pathname.endsWith("/details") &&
+      url.searchParams.get("league") === league &&
+      url.searchParams.get("type") === "Currency" &&
+      url.searchParams.get("id") === coreSecondaryDetailsId,
+    status: 404,
+    times: 1,
+  };
+}
 
 /** The `ETag` the fake answers `url` with when `etags` is on: deterministic, distinct per URL. */
 export function etagFor(url: string): string {
