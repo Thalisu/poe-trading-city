@@ -434,6 +434,85 @@ test("pnpm gate ai-review ends on COULD NOT RUN carrying the reason and the API 
   });
 }, 60_000);
 
+test("pnpm gate ai-review ends on COULD NOT RUN carrying at most the last 500 characters of the claude CLI's stdout when it exits non-zero with stdout that is not JSON and nothing on stderr", async () => {
+  vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", undefined);
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  const dropped = "^".repeat(600);
+  const kept = "the session expired, log in again <end>".padStart(500, "kept ");
+
+  const { code, lines, reviewFile } = await runReviewOfOneChange(
+    plantFakeClaude({ answer: `${dropped}${kept}`, exitCode: 1 }),
+  );
+
+  expect({
+    code,
+    lastLine: lines.at(-1),
+    reviewHandedOver: existsSync(reviewFile),
+  }).toEqual({
+    code: 2,
+    lastLine: expect.stringMatching(
+      new RegExp(`^AI review gate COULD NOT RUN:[^^]*${kept}[^^]*$`),
+    ),
+    reviewHandedOver: false,
+  });
+}, 60_000);
+
+test("pnpm gate ai-review ends on COULD NOT RUN saying the claude CLI left no output on stdout or stderr when it exits non-zero having printed nothing on either stream", async () => {
+  vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", undefined);
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+
+  const { code, lines, reviewFile } = await runReviewOfOneChange(
+    plantFakeClaude({ answer: "", stderr: "", exitCode: 1 }),
+  );
+
+  expect({
+    code,
+    lastLine: lines.at(-1),
+    reviewHandedOver: existsSync(reviewFile),
+  }).toEqual({
+    code: 2,
+    lastLine: expect.stringMatching(
+      /^AI review gate COULD NOT RUN:.*no output on stdout or stderr/,
+    ),
+    reviewHandedOver: false,
+  });
+}, 60_000);
+
+test("pnpm gate ai-review ends on COULD NOT RUN carrying the reason the claude CLI reported on stdout, with no API status attached, when it exits non-zero with nothing on stderr and its error result names no API status", async () => {
+  vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", undefined);
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+
+  const { code, lines, reviewFile } = await runReviewOfOneChange(
+    plantFakeClaude({
+      answer: JSON.stringify({
+        type: "result",
+        subtype: "success",
+        is_error: true,
+        result: "Usage limit reached for this organization, resets at 5pm",
+      }),
+      exitCode: 1,
+    }),
+  );
+
+  expect({
+    code,
+    lastLine: lines.at(-1),
+    reviewHandedOver: existsSync(reviewFile),
+  }).toEqual({
+    code: 2,
+    lastLine: expect.stringMatching(
+      /^AI review gate COULD NOT RUN:(?![\s\S]*API status)[\s\S]*Usage limit reached for this organization, resets at 5pm/i,
+    ),
+    reviewHandedOver: false,
+  });
+}, 60_000);
+
 test("pnpm gate ai-review passes without judging severity and hands the comment step every finding the reviewer answered in the agreed shape", async () => {
   vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", undefined);
   onTestFinished(() => {
