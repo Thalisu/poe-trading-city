@@ -1,0 +1,41 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+html {
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 100%;
+  -webkit-font-smoothing: antialiased;
+  scrollbar-color: var(--line) var(--ground);
+}
+
+body {
+  min-height: 100dvh;
+  font-size: var(--text-m);
+  line-height: 1.45;
+}
+
+::selection {
+  background: oklch(0.83 0.135 82 / 0.35);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-s);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation: none !important;
+  }
+}

@@ -54,6 +54,37 @@ test("passes under a line saying there is no E2E flow to run when the tree holds
   });
 }, 120_000);
 
+test("passes with no annotation when every flow passes", async () => {
+  const tree = plantTree({
+    ...playwrightProjectWithoutFlows(),
+    "e2e/journey.spec.ts": `import { expect, test } from "@playwright/test";
+
+test("a step that holds", () => {
+  expect(1).toBe(1);
+});
+
+test("another step that holds", () => {
+  expect(2).toBe(2);
+});
+`,
+  });
+  linkRepositoryPlaywright(tree);
+
+  const { code, lines } = await runGateCli({ id: "e2e", tree });
+
+  expect({
+    code,
+    annotations: lines.filter((line) => line.startsWith("::error")),
+    saysNoFlowToRun: lines.includes("no E2E flow to run"),
+    lastLine: lines.at(-1),
+  }).toEqual({
+    code: 0,
+    annotations: [],
+    saysNoFlowToRun: false,
+    lastLine: "E2E gate PASSED",
+  });
+}, 120_000);
+
 test("fails with one annotation at the failing flow's spec file and line when a flow fails", async () => {
   const tree = plantTree({
     ...playwrightProjectWithoutFlows(),
@@ -83,23 +114,3 @@ test("a step that breaks", () => {
     lastLine: "E2E gate FAILED: 1 violation(s) in 1 file(s)",
   });
 }, 120_000);
-
-test.each<{ runner: string; env: Record<string, string> }>([
-  { runner: "a maintainer's shell", env: {} },
-  { runner: "CI", env: { CI: "true" } },
-])(
-  "passes on the repository's own Playwright setup under a line saying there is no E2E flow to run, run from $runner",
-  async ({ env }) => {
-    const { code, lines } = await runGateCli({
-      id: "e2e",
-      tree: atRepositoryRoot(""),
-      env,
-    });
-
-    expect({ code, lastTwoLines: lines.slice(-2) }).toEqual({
-      code: 0,
-      lastTwoLines: ["no E2E flow to run", "E2E gate PASSED"],
-    });
-  },
-  120_000,
-);

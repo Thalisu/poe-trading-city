@@ -1,0 +1,214 @@
+import type { BaseCurrency } from "@/lib/economy/conversion";
+import type { EconomyType } from "@/lib/economy/realms";
+import type {
+  Brand,
+  ImagePath,
+  IsoDay,
+  ItemId,
+  LeagueDay,
+  LeagueName,
+  Rate,
+  Realm,
+  Volume,
+} from "@/lib/economy/types";
+
+/** The "Rank by" League is held apart from the others, so it is always one of the selected Leagues. */
+export type Selection =
+  | { readonly kind: "none" }
+  | {
+      readonly kind: "some";
+      readonly rankBy: LeagueName;
+      readonly others: readonly LeagueName[];
+    };
+
+export type RankingQuery = {
+  readonly realm: Realm;
+  readonly base: BaseCurrency;
+  readonly type: EconomyType;
+  readonly leagues: Selection;
+  readonly upTo: LeagueDay;
+  readonly lowVolume: "hidden" | "shown";
+  readonly volumeFloor: Volume;
+};
+
+/** One entry of the Leagues select. */
+export type LeagueChoice = {
+  readonly name: LeagueName;
+  readonly checked: boolean;
+};
+
+/** The Realm's Leagues in listing order: latest Day 0 first, a softcore League before its hardcore twin, then by name. */
+export type LeagueGroups = {
+  readonly current: readonly LeagueChoice[];
+  readonly ended: readonly LeagueChoice[];
+};
+
+/** The "Up to day" stepper bounds. */
+export type UpToRange = { readonly first: LeagueDay; readonly last: LeagueDay };
+
+/** The address resolved against the Realm's stored Leagues: the query to rank, plus what the controls list. */
+export type RankingSelection = {
+  readonly query: RankingQuery;
+  readonly types: readonly EconomyType[];
+  readonly leagues: LeagueGroups;
+  readonly upToRange: UpToRange;
+  /**
+   * The Window's end the address asks for, before it is bounded to the selected Leagues. Addresses written from this selection carry
+   * it, so a Window bounded by a League still filling widens again as that League's newer days arrive.
+   */
+  readonly askedUpTo: LeagueDay;
+  /** The item the overview panel compares, as the address names it; the panel opens only while it is a visible row. */
+  readonly item: ItemId | undefined;
+};
+
+export type Change = Brand<number, "Change">;
+
+export type Rank = Brand<number, "Rank">;
+
+export type Table = "risers" | "fallers";
+
+export type Reach =
+  | { readonly kind: "full" }
+  | {
+      readonly kind: "capped";
+      readonly last: LeagueDay;
+      readonly of: LeagueDay;
+    }
+  | { readonly kind: "unstarted" }
+  | { readonly kind: "base-unsynced" };
+
+export type LeagueReach = {
+  readonly league: LeagueName;
+  readonly reach: Reach;
+};
+
+export type SeriesPoint =
+  | { readonly kind: "no-data"; readonly day: LeagueDay }
+  | { readonly kind: "rate"; readonly day: LeagueDay; readonly rate: Rate };
+
+export type ItemStart =
+  | { readonly kind: "day-zero" }
+  | { readonly kind: "late"; readonly first: LeagueDay };
+
+export type VolumeMark = { readonly kind: "normal" } | { readonly kind: "low" };
+
+export type RankChip =
+  | {
+      readonly kind: "ranked";
+      readonly league: LeagueName;
+      readonly rank: Rank;
+      readonly table: Table;
+      readonly mark: VolumeMark;
+    }
+  | { readonly kind: "under-floor"; readonly league: LeagueName }
+  | { readonly kind: "not-traded"; readonly league: LeagueName }
+  | { readonly kind: "base-unsynced"; readonly league: LeagueName };
+
+export type Standing =
+  | {
+      readonly kind: "ranked";
+      readonly rank: Rank;
+      readonly table: Table;
+      readonly mark: VolumeMark;
+    }
+  | { readonly kind: "under-floor" };
+
+export type LeagueFacts = {
+  readonly first: { readonly day: LeagueDay; readonly rate: Rate };
+  readonly last: { readonly day: LeagueDay; readonly rate: Rate };
+  readonly change: Change;
+  readonly standing: Standing;
+  readonly volume: Volume;
+};
+
+/** An item as the screen names and draws it; `image` is null for an item stored before the store kept images. */
+export type RankedItem = {
+  readonly itemId: ItemId;
+  readonly name: string;
+  readonly image: ImagePath | null;
+};
+
+export type RankedRow = {
+  readonly item: RankedItem;
+  readonly rank: Rank;
+  readonly change: Change;
+  readonly volume: Volume;
+  readonly series: readonly SeriesPoint[];
+  readonly start: ItemStart;
+  readonly mark: VolumeMark;
+  readonly chips: readonly RankChip[];
+};
+
+export type RankingAnswer =
+  | { readonly kind: "nothing-selected" }
+  | {
+      readonly kind: "none-synced";
+      readonly league: LeagueName;
+      readonly type: EconomyType;
+    }
+  | {
+      readonly kind: "base-unsynced";
+      readonly league: LeagueName;
+      readonly base: BaseCurrency;
+    }
+  | {
+      readonly kind: "ranked";
+      readonly leagues: readonly [LeagueReach, ...LeagueReach[]];
+      readonly risers: readonly RankedRow[];
+      readonly fallers: readonly RankedRow[];
+    };
+
+/** Rate over the rate at the item's first data point inside the Window, times 100: 100 at that point. */
+export type Index = Brand<number, "Index">;
+
+export type ComparedPoint =
+  | { readonly kind: "no-data"; readonly day: LeagueDay }
+  | {
+      readonly kind: "rate";
+      readonly day: LeagueDay;
+      readonly rate: Rate;
+      readonly index: Index;
+    };
+
+export type LeagueComparison =
+  | {
+      readonly kind: "traded";
+      readonly league: LeagueName;
+      readonly dayZero: IsoDay;
+      readonly start: ItemStart;
+      readonly reach: Exclude<Reach, { readonly kind: "unstarted" }>;
+      readonly series: readonly ComparedPoint[];
+      readonly facts: LeagueFacts;
+    }
+  | {
+      readonly kind: "not-traded";
+      readonly league: LeagueName;
+      readonly dayZero: IsoDay;
+      readonly reach: Exclude<Reach, { readonly kind: "unstarted" }>;
+    }
+  | { readonly kind: "base-unsynced"; readonly league: LeagueName }
+  | { readonly kind: "not-started"; readonly league: LeagueName };
+
+export type Verdict =
+  | { readonly kind: "only"; readonly league: LeagueName }
+  | {
+      readonly kind: "agreement";
+      readonly direction: "rose" | "fell";
+      readonly agreeing: number;
+      readonly of: number;
+    };
+
+export type ComparisonAnswer =
+  | { readonly kind: "nothing-selected" }
+  | {
+      readonly kind: "base-unsynced";
+      readonly league: LeagueName;
+      readonly base: BaseCurrency;
+    }
+  | { readonly kind: "not-ranked"; readonly league: LeagueName }
+  | {
+      readonly kind: "compared";
+      readonly item: RankedItem;
+      readonly leagues: readonly [LeagueComparison, ...LeagueComparison[]];
+      readonly verdict: Verdict;
+    };

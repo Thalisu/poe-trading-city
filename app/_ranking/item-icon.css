@@ -1,0 +1,18 @@
+.item-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.625rem;
+  height: 1.625rem;
+  border-radius: var(--radius-s);
+  background: oklch(0.32 0.05 var(--icon-hue));
+  border: 1px solid oklch(0.42 0.06 var(--icon-hue));
+  color: oklch(0.92 0.04 var(--icon-hue));
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.item-icon-art {
+  object-fit: contain;
+}

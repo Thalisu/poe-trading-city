@@ -30,6 +30,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - uses: $/.github/actions/security-tools
+      - name: start the local database
+        run: pnpm db:start
       - run: pnpm test
 
   static-gates:
@@ -143,6 +145,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - uses: $/.github/actions/security-tools
+      - name: start the local database
+        run: pnpm db:start
       - name: unit tests with coverage
         run: pnpm test:coverage
       - name: coverage
@@ -172,6 +176,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: install chromium
         run: pnpm exec playwright install --with-deps chromium
+      - name: start the local database
+        run: pnpm db:start
       - name: e2e
         run: pnpm gate e2e
 

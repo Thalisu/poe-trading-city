@@ -201,7 +201,9 @@ The **Reuse audit** section above is the rest of the handover: the next author r
 - Fixtures (static inputs): `none yet → create at test/fixtures/`
 
 **System boundaries** (the only things a unit test mocks; one line per boundary, what it is → the shared mock that replaces it; "none: pure modules" is a valid entry)
-none: pure modules (no source and no mocks exist at install; the first boundary mocked gets its shared mock in `test/mocks/` and a line here)
+- Clock → `fakeClock` in `test/mocks/clock.ts`
+- poe.ninja (network) → `fakePoeNinjaFetch` in `test/mocks/poe-ninja.ts`, its data built by `test/factories/poe-ninja.ts`
+- Database → not mocked: the local Supabase Postgres (`pnpm db:start`) is the test database, reached through `test/helpers/local-database.ts` (`localSupabaseDatabaseUrl`, `emptyLeagueTables` before each test). A test reads back what the code stored through the store's own reads (`leagueStates`, `leagueProgress`, `leagueReports`, `rankingInputs`); DB rows are read only through `test/helpers/stored-rows.ts`, and only for facts no store read exposes. A test whose subject is a database contract (role grants, RLS, role settings) exercises it with SQL under that role; its owner-side read-back still goes through stored-rows.ts. `localDatabase()` is otherwise used directly only to seed the rows a test starts from, or to read server state that is not a stored row (e.g. `pg_stat_activity` backends a run left open).
 
 **Partial test data** (the helper that builds a fake without asserting a type at the compiler, and the two functions it gives; `n/a` when the project's language has no type assertion to reach for; "none yet → <the command that would add it>" is a valid entry, and is a pointer, not a command that ran)
 none yet → pnpm add -D @total-typescript/shoehorn --ignore-scripts --registry https://registry.npmjs.org/

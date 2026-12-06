@@ -13,11 +13,14 @@ export type WorkflowStep = {
   env?: Record<string, string>;
 };
 
+export type WorkflowPermissions = Record<string, string> | string;
+
 export type WorkflowJob = {
   if?: string;
+  environment?: string | { name?: string; url?: string };
   "runs-on"?: unknown;
   needs?: string | string[];
-  permissions?: Record<string, string>;
+  permissions?: WorkflowPermissions;
   env?: Record<string, string>;
   steps?: WorkflowStep[];
 };
@@ -25,9 +28,23 @@ export type WorkflowJob = {
 export type WorkflowConcurrency =
   string | { group?: string; "cancel-in-progress"?: unknown };
 
+export type WorkflowEventFilter = {
+  branches?: string[];
+  types?: string[];
+} | null;
+
+export type WorkflowTriggers = {
+  schedule?: { cron?: string }[];
+  workflow_dispatch?: WorkflowEventFilter;
+  pull_request?: WorkflowEventFilter;
+  pull_request_target?: WorkflowEventFilter;
+  push?: WorkflowEventFilter;
+};
+
 export type Workflow = {
   concurrency?: WorkflowConcurrency;
-  on?: Record<string, { branches?: string[]; types?: string[] } | null>;
+  permissions?: WorkflowPermissions;
+  on?: WorkflowTriggers;
   env?: Record<string, string>;
   jobs?: Record<string, WorkflowJob>;
 };

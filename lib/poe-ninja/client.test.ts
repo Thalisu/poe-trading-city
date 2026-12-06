@@ -1,0 +1,254 @@
+// @vitest-environment node
+import { expect, test } from "vitest";
+import { REALM_TYPES } from "@/lib/economy/realms";
+import { createPoeNinjaClient, PoeNinjaError } from "@/lib/poe-ninja/client";
+import {
+  detailsSchema,
+  indexStateSchema,
+  overviewSchema,
+} from "@/lib/poe-ninja/schemas";
+import {
+  indexStateLeague,
+  leagueEconomy,
+  type IndexState,
+  type PoeNinjaScenario,
+} from "@/test/factories/poe-ninja";
+import { fakeClock } from "@/test/mocks/clock";
+import { fakePoeNinjaFetch } from "@/test/mocks/poe-ninja";
+
+const realm = "poe1";
+
+function isFragmentOverview(url: URL): boolean {
+  return (
+    url.pathname.endsWith("/overview") &&
+    url.searchParams.get("type") === "Fragment"
+  );
+}
+
+function oneLeagueScenario() {
+  const economy = leagueEconomy(realm, REALM_TYPES[realm]);
+  const indexState: IndexState = {
+    economyLeagues: [indexStateLeague(realm, "Covens")],
+    oldEconomyLeagues: [],
+    buildLeagues: [],
+  };
+  const scenario: PoeNinjaScenario = {
+    [realm]: { indexState, economies: { Covens: economy } },
+  };
+  return { scenario, indexState, economy };
+}
+
+test("several answers asked for at once reach poe.ninja one at a time, each at least one second after the previous one started, and each caller gets the answer served for its URL", async () => {
+  const {
+    scenario,
+    indexState: servedIndexState,
+    economy,
+  } = oneLeagueScenario();
+  const [league] = indexStateSchema.parse(servedIndexState).economyLeagues;
+  const fragmentDetailsId = economy.Fragment.overview.items[0].detailsId;
+  const [fragmentDetails] = overviewSchema
+    .parse(economy.Fragment.overview)
+    .items.filter(({ detailsId }) => detailsId === fragmentDetailsId);
+  const clock = fakeClock();
+  const poeNinja = fakePoeNinjaFetch({ scenario, clock });
+  const client = createPoeNinjaClient({ fetch: poeNinja.fetch, clock });
+
+  const answers = await Promise.all([
+    client.indexState({ realm, etag: null }),
+    client.overview({
+      realm,
+      league: league.name,
+      type: "Currency",
+      etag: null,
+    }),
+    client.overview({
+      realm,
+      league: league.name,
+      type: "Fragment",
+      etag: null,
+    }),
+    client.details({
+      realm,
+      league: league.name,
+      type: "Fragment",
+      detailsId: fragmentDetails.detailsId,
+      etag: null,
+    }),
+  ]);
+
+  const { requests } = poeNinja;
+  expect(requests).toHaveLength(4);
+  expect(requests.filter(({ inFlightAtStart }) => inFlightAtStart > 0)).toEqual(
+    [],
+  );
+  const gaps = requests.slice(1).map(({ url, startedAt }, index) => ({
+    url,
+    gap: startedAt - requests[index].startedAt,
+  }));
+  expect(gaps.filter(({ gap }) => gap < 1000)).toEqual([]);
+  expect(answers).toEqual([
+    {
+      kind: "fresh",
+      value: indexStateSchema.parse(servedIndexState),
+      etag: null,
+    },
+    {
+      kind: "fresh",
+      value: overviewSchema.parse(economy.Currency.overview),
+      etag: null,
+    },
+    {
+      kind: "fresh",
+      value: overviewSchema.parse(economy.Fragment.overview),
+      etag: null,
+    },
+    {
+      kind: "fresh",
+      value: detailsSchema.parse(economy.Fragment.details[fragmentDetailsId]),
+      etag: null,
+    },
+  ]);
+});
+
+test.each([
+  { status: 429, failures: 3 },
+  { status: 503, failures: 2 },
+])(
+  "a request poe.ninja answers $status is retried after waits that start at two seconds and at least double, and the caller gets the answer of the retry that succeeds ($failures failures)",
+  async ({ status, failures }) => {
+    const {
+      scenario,
+      indexState: servedIndexState,
+      economy,
+    } = oneLeagueScenario();
+    const [league] = indexStateSchema.parse(servedIndexState).economyLeagues;
+    const clock = fakeClock();
+    const poeNinja = fakePoeNinjaFetch({
+      scenario,
+      clock,
+      interruptions: [{ matches: isFragmentOverview, status, times: failures }],
+    });
+    const client = createPoeNinjaClient({ fetch: poeNinja.fetch, clock });
+
+    const answer = await client.overview({
+      realm,
+      league: league.name,
+      type: "Fragment",
+      etag: null,
+    });
+
+    const attempts = poeNinja.requests.filter(({ url }) =>
+      isFragmentOverview(new URL(url)),
+    );
+    expect(attempts).toHaveLength(failures + 1);
+    const waits = attempts
+      .slice(1)
+      .map(({ startedAt }, index) => startedAt - attempts[index].startedAt);
+    expect(waits[0]).toBeGreaterThanOrEqual(2000);
+    const waitsThatDidNotDouble = waits
+      .slice(1)
+      .map((wait, index) => ({ previous: waits[index], wait }))
+      .filter(({ previous, wait }) => wait < 2 * previous);
+    expect(waitsThatDidNotDouble).toEqual([]);
+    expect(answer).toEqual({
+      kind: "fresh",
+      value: overviewSchema.parse(economy.Fragment.overview),
+      etag: null,
+    });
+  },
+);
+
+const retryAfterStart = Date.parse("2026-12-05T12:00:00Z");
+
+test.each([
+  {
+    form: "delta-seconds",
+    status: 429,
+    retryAfter: "30",
+    earliestRetry: (failedAttemptStartedAt: number) =>
+      failedAttemptStartedAt + 30_000,
+  },
+  {
+    form: "HTTP-date",
+    status: 503,
+    retryAfter: new Date(retryAfterStart + 45_000).toUTCString(),
+    earliestRetry: () => retryAfterStart + 45_000,
+  },
+])(
+  "a $status answer whose Retry-After names a wait in $form form is retried no earlier than that wait, and the caller gets the answer of the retry",
+  async ({ status, retryAfter, earliestRetry }) => {
+    const {
+      scenario,
+      indexState: servedIndexState,
+      economy,
+    } = oneLeagueScenario();
+    const [league] = indexStateSchema.parse(servedIndexState).economyLeagues;
+    const clock = fakeClock(retryAfterStart);
+    const poeNinja = fakePoeNinjaFetch({
+      scenario,
+      clock,
+      interruptions: [
+        {
+          matches: isFragmentOverview,
+          status,
+          headers: { "retry-after": retryAfter },
+          times: 1,
+        },
+      ],
+    });
+    const client = createPoeNinjaClient({ fetch: poeNinja.fetch, clock });
+
+    const answer = await client.overview({
+      realm,
+      league: league.name,
+      type: "Fragment",
+      etag: null,
+    });
+
+    const attempts = poeNinja.requests.filter(({ url }) =>
+      isFragmentOverview(new URL(url)),
+    );
+    expect(attempts).toHaveLength(2);
+    expect(attempts[1].startedAt).toBeGreaterThanOrEqual(
+      earliestRetry(attempts[0].startedAt),
+    );
+    expect(answer).toEqual({
+      kind: "fresh",
+      value: overviewSchema.parse(economy.Fragment.overview),
+      etag: null,
+    });
+  },
+);
+
+test("a request poe.ninja keeps answering 503 is given up after six attempts, and the caller gets an exhausted PoeNinjaError naming the URL, the status and the attempts", async () => {
+  const { scenario, indexState: servedIndexState } = oneLeagueScenario();
+  const [league] = indexStateSchema.parse(servedIndexState).economyLeagues;
+  const clock = fakeClock();
+  const poeNinja = fakePoeNinjaFetch({
+    scenario,
+    clock,
+    interruptions: [{ matches: isFragmentOverview, status: 503, times: 50 }],
+  });
+  const client = createPoeNinjaClient({ fetch: poeNinja.fetch, clock });
+
+  const failure = await client
+    .overview({ realm, league: league.name, type: "Fragment", etag: null })
+    .then(
+      () => null,
+      (error: unknown) => error,
+    );
+
+  const attempts = poeNinja.requests.filter(({ url }) =>
+    isFragmentOverview(new URL(url)),
+  );
+  expect(attempts).toHaveLength(6);
+  expect(failure).toBeInstanceOf(PoeNinjaError);
+  expect(failure).toMatchObject({
+    failure: {
+      kind: "exhausted",
+      url: attempts[0].url,
+      status: 503,
+      attempts: 6,
+    },
+  });
+});

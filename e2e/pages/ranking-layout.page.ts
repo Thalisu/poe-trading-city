@@ -1,0 +1,111 @@
+import { expect, type Locator } from "@playwright/test";
+
+import type { RankingPage } from "./ranking.page";
+
+/** A horizontal stretch of the screen, in pixels. */
+export type HorizontalBox = { readonly x: number; readonly width: number };
+
+/** Where the ranking screen lays out its tables, the overview beside them and the notes above them, read from their boxes. */
+export class RankingLayout {
+  constructor(
+    private readonly ranking: Pick<RankingPage, "table" | "tablesColumn">,
+  ) {}
+
+  /** Where the column holding the Risers and Fallers tables spans across the screen. Reads the box once, so it needs a settle point first. */
+  async tablesColumnBox(): Promise<HorizontalBox> {
+    const column = await this.ranking.tablesColumn().boundingBox();
+    if (column === null) throw new Error("The tables column has no box");
+    return column;
+  }
+
+  /**
+   * Asserts the Risers and Fallers tables sit side by side, on the same top and equally wide, as they do with no overview open.
+   * Reads the boxes once, so it needs a settle point first.
+   */
+  async expectTablesSideBySide(): Promise<void> {
+    const risers = await this.ranking.table("Risers").boundingBox();
+    const fallers = await this.ranking.table("Fallers").boundingBox();
+    expect(risers, "the Risers table has no box").not.toBeNull();
+    expect(fallers, "the Fallers table has no box").not.toBeNull();
+    if (risers === null || fallers === null) return;
+    expect(
+      risers.x + risers.width,
+      "Risers ends left of where Fallers starts",
+    ).toBeLessThanOrEqual(fallers.x);
+    expect(
+      fallers.y,
+      "Fallers sits beside Risers, on the same top",
+    ).toBeCloseTo(risers.y, 0);
+    expect(fallers.width, "the two tables are equally wide").toBeCloseTo(
+      risers.width,
+      0,
+    );
+  }
+
+  /**
+   * Asserts the Risers and Fallers tables are stacked, Fallers below Risers, in a column that keeps the left edge of the
+   * `fullWidth` the tables spanned before and gives the larger share of that width to `beside`, which fills the rest of it
+   * to the column's right. Reads the boxes once, so it needs a settle point first.
+   */
+  async expectTablesStacked(
+    beside: Locator,
+    fullWidth: HorizontalBox,
+  ): Promise<void> {
+    const [column, risers, fallers, side] = await Promise.all([
+      this.ranking.tablesColumn().boundingBox(),
+      this.ranking.table("Risers").boundingBox(),
+      this.ranking.table("Fallers").boundingBox(),
+      beside.boundingBox(),
+    ]);
+    expect(column, "the tables column has no box").not.toBeNull();
+    expect(risers, "the Risers table has no box").not.toBeNull();
+    expect(fallers, "the Fallers table has no box").not.toBeNull();
+    expect(side, "the element beside the tables has no box").not.toBeNull();
+    if (column === null || risers === null || fallers === null || side === null)
+      return;
+    expect(fallers.y, "Fallers sits below Risers").toBeGreaterThanOrEqual(
+      risers.y + risers.height,
+    );
+    expect(fallers.x, "Fallers starts where Risers starts").toBeCloseTo(
+      risers.x,
+      0,
+    );
+    expect(
+      column.x,
+      "the tables column starts where the full-width tables started",
+    ).toBeCloseTo(fullWidth.x, 0);
+    expect(
+      side.x,
+      "the element beside the tables sits right of the tables column",
+    ).toBeGreaterThanOrEqual(column.x + column.width);
+    expect(
+      side.x + side.width,
+      "the element beside the tables ends where the full-width tables ended",
+    ).toBeCloseTo(fullWidth.x + fullWidth.width, 0);
+    expect(
+      column.width,
+      "the tables column is narrower than the element beside it",
+    ).toBeLessThan(side.width);
+  }
+
+  /** Asserts `element` ends above where the Risers and Fallers tables start. Reads the boxes once, so it needs a settle point first. */
+  async expectAboveTables(element: Locator): Promise<void> {
+    const [above, risers, fallers] = await Promise.all([
+      element.boundingBox(),
+      this.ranking.table("Risers").boundingBox(),
+      this.ranking.table("Fallers").boundingBox(),
+    ]);
+    expect(above, "the element above the tables has no box").not.toBeNull();
+    expect(risers, "the Risers table has no box").not.toBeNull();
+    expect(fallers, "the Fallers table has no box").not.toBeNull();
+    if (above === null || risers === null || fallers === null) return;
+    expect(
+      above.y + above.height,
+      "the element ends above the Risers table",
+    ).toBeLessThanOrEqual(risers.y);
+    expect(
+      above.y + above.height,
+      "the element ends above the Fallers table",
+    ).toBeLessThanOrEqual(fallers.y);
+  }
+}

@@ -35,7 +35,7 @@ export type Reviewer = {
 const REVIEWERS: { readonly [Id in ReviewerId]: Omit<Reviewer, "id"> } = {
   "deploy-readiness": {
     prompt: "scripts/ci/ai-review/reviewers/deploy-readiness.md",
-    references: [],
+    references: ["docs/hosting.md", "SETUP.md"],
     scope: { kind: "every-pull-request" },
   },
   "testing-policy": {

@@ -1,0 +1,113 @@
+import { z } from "zod";
+import { leagueDay, type LeagueDay } from "@/lib/economy/types";
+import type { RankingSelection } from "@/lib/ranking/contract";
+import {
+  leaguesAfter,
+  selectedNames,
+  type SelectionChange,
+} from "@/lib/ranking/selection-change";
+
+/** The Next.js searchParams shape; it stops at readAddress's parse. */
+export type AddressParams = Readonly<
+  Record<string, string | readonly string[] | undefined>
+>;
+
+const DEFAULT_UP_TO: LeagueDay = leagueDay(3);
+
+const firstOf = (value: unknown): unknown =>
+  Array.isArray(value) ? value[0] : value;
+
+const addressSchema = z.object({
+  realm: z.preprocess(firstOf, z.enum(["poe1", "poe2"]).catch("poe1")),
+  base: z.preprocess(
+    firstOf,
+    z.enum(["divine", "chaos", "exalted"]).catch("divine"),
+  ),
+  type: z.preprocess(firstOf, z.string().optional().catch(undefined)),
+  league: z
+    .union([z.string(), z.array(z.string())])
+    .optional()
+    .catch(undefined),
+  rankBy: z.preprocess(firstOf, z.string().optional().catch(undefined)),
+  upTo: z.preprocess(
+    firstOf,
+    z
+      .string()
+      .regex(/^[0-9]+$/)
+      .transform(Number)
+      .pipe(z.number().int().min(1))
+      .catch(DEFAULT_UP_TO),
+  ),
+  lowVolume: z.preprocess(firstOf, z.enum(["hidden", "shown"]).catch("hidden")),
+  item: z.preprocess(firstOf, z.string().min(1).optional().catch(undefined)),
+});
+
+/** Parses an address into its fields, falling back to the default for each one missing or malformed; Leagues stay unresolved names. */
+export function readAddress(params: AddressParams) {
+  return addressSchema.parse(params);
+}
+
+/**
+ * The address of the selection after one change. readSelection on it, with the store unchanged, reopens that selection.
+ * A Realm switch omits the Leagues and "Rank by", so they read as the new Realm's defaults, and closes the overview, since the
+ * other Realm holds other items. Every other change keeps the open item, which stays open while it is a visible row.
+ */
+export function selectionHref({
+  selection,
+  change,
+}: {
+  selection: RankingSelection;
+  change: SelectionChange;
+}): string {
+  const { query } = selection;
+  let { realm, base, type, lowVolume } = query;
+  let upTo: LeagueDay = selection.askedUpTo;
+  let names = selectedNames(query);
+  let rankBy = query.leagues.kind === "some" ? query.leagues.rankBy : undefined;
+  let writesLeagues = true;
+  let item = selection.item;
+  switch (change.kind) {
+    case "realm":
+      realm = change.realm;
+      writesLeagues = false;
+      item = undefined;
+      break;
+    case "base":
+      base = change.base;
+      break;
+    case "type":
+      type = change.type;
+      break;
+    case "up-to":
+      upTo = change.day;
+      break;
+    case "low-volume":
+      lowVolume = change.lowVolume;
+      break;
+    case "check":
+    case "uncheck":
+    case "rank-by":
+      ({ names, rankBy } = leaguesAfter(selection, change));
+      break;
+    case "open":
+      item = change.item;
+      break;
+    case "close":
+      item = undefined;
+      break;
+    default: {
+      const _exhaustive: never = change;
+      return _exhaustive;
+    }
+  }
+  const search = new URLSearchParams({ realm, base, type });
+  if (writesLeagues) {
+    if (names.length === 0) search.append("league", "");
+    for (const name of names) search.append("league", name);
+    if (rankBy !== undefined) search.set("rankBy", rankBy);
+  }
+  search.set("upTo", String(upTo));
+  search.set("lowVolume", lowVolume);
+  if (item !== undefined) search.set("item", item);
+  return `?${search}`;
+}

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { GateContext } from "../gates/types.ts";
+import { readResult } from "./answer.ts";
 import type { Reviewer } from "./reviewers.ts";
 
 const REPOSITORY_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
@@ -23,6 +24,33 @@ const CLAUDE_ARGS = [
   "--disable-slash-commands",
   "--no-session-persistence",
 ];
+
+const STDOUT_TAIL_LENGTH = 500;
+
+// Under `--output-format json` the CLI reports its own failures (a rejected token, an API error) as an `is_error` result on stdout and exits 1 with stderr empty.
+function failureReason(options: {
+  reviewer: Reviewer;
+  stdout: string;
+  stderr: string;
+}): string {
+  const { reviewer, stdout, stderr } = options;
+  let answer: ReturnType<typeof readResult> | undefined;
+  try {
+    answer = readResult({ reviewer: reviewer.id, stdout });
+  } catch {
+    answer = undefined;
+  }
+  if (answer?.isError === true && answer.result.trim() !== "") {
+    return answer.apiErrorStatus === undefined
+      ? answer.result
+      : `${answer.result} (API status ${answer.apiErrorStatus})`;
+  }
+  const stderrTail = stderr.trimEnd().split("\n").at(-1)?.trim() ?? "";
+  if (stderrTail !== "") return stderrTail;
+  const stdoutTail = stdout.trim().slice(-STDOUT_TAIL_LENGTH);
+  if (stdoutTail !== "") return stdoutTail;
+  return "no output on stdout or stderr";
+}
 
 function run(options: {
   reviewer: Reviewer;
@@ -55,12 +83,14 @@ function run(options: {
         return;
       }
       if (code !== 0) {
-        const lastLine =
-          Buffer.concat(err).toString("utf8").trimEnd().split("\n").at(-1) ??
-          "";
+        const reason = failureReason({
+          reviewer,
+          stdout: Buffer.concat(out).toString("utf8"),
+          stderr: Buffer.concat(err).toString("utf8"),
+        });
         reject(
           new Error(
-            `reviewer ${reviewer.id} exited with code ${code}: ${lastLine}`,
+            `reviewer ${reviewer.id} exited with code ${code}: ${reason}`,
           ),
         );
         return;
