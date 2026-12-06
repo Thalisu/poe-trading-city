@@ -4,7 +4,8 @@ import { REALM_TYPES } from "@/lib/economy/realms";
 import { leagueDay, volume } from "@/lib/economy/types";
 import { readRanking } from "@/lib/ranking/ranking";
 import { syncRealms } from "@/lib/sync/sync-realms";
-import { connectReader, connectStore } from "@/lib/store/league-store";
+import { connectReader } from "@/lib/store/league-reader";
+import { connectStore } from "@/lib/store/league-store";
 import {
   currencyEconomy,
   indexStateLeague,

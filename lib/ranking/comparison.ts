@@ -23,7 +23,7 @@ import {
   reachOf,
   unrankedRow,
 } from "@/lib/ranking/league-tables";
-import type { LeagueStore, RankingInputs } from "@/lib/store/league-store";
+import type { LeagueStore, RankingInputs } from "@/lib/store/contract";
 
 /** Compares one item of the ranked type across every selected League over the query's Window, reading the store only. */
 export async function readComparison(args: {

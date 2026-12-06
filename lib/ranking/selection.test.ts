@@ -13,7 +13,8 @@ import {
 } from "@/lib/ranking/selection";
 import { readRanking } from "@/lib/ranking/ranking";
 import { syncRealms } from "@/lib/sync/sync-realms";
-import { connectReader, connectStore } from "@/lib/store/league-store";
+import { connectReader } from "@/lib/store/league-reader";
+import { connectStore } from "@/lib/store/league-store";
 import {
   indexStateLeague,
   leagueEconomy,

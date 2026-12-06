@@ -15,7 +15,7 @@ import type {
   Reach,
   SeriesPoint,
 } from "@/lib/ranking/contract";
-import type { PivotHistory, RankingInputs } from "@/lib/store/league-store";
+import type { PivotHistory, RankingInputs } from "@/lib/store/contract";
 
 const MS_PER_DAY = 86_400_000;
 

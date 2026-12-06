@@ -17,7 +17,7 @@ import type {
   ItemDetails,
   Overview,
 } from "@/lib/poe-ninja/schemas";
-import type { LeagueStore, LeagueSyncState } from "@/lib/store/league-store";
+import type { LeagueStore, LeagueSyncState } from "@/lib/store/contract";
 
 const permanentLeagues: ReadonlySet<string> = new Set(["Standard", "Hardcore"]);
 

@@ -11,7 +11,8 @@ import {
 import { REALM_TYPES } from "@/lib/economy/realms";
 import { PoeNinjaError } from "@/lib/poe-ninja/client";
 import { REFRESH_INTERVAL_MS, syncRealms } from "@/lib/sync/sync-realms";
-import { connectReader, connectStore } from "@/lib/store/league-store";
+import { connectReader } from "@/lib/store/league-reader";
+import { connectStore } from "@/lib/store/league-store";
 import {
   indexStateLeague,
   leagueEconomy,

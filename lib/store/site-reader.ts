@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { connectReader, type LeagueReader } from "@/lib/store/league-store";
+import type { LeagueReader } from "@/lib/store/contract";
+import { connectReader } from "@/lib/store/league-reader";
 
 let reader: LeagueReader | undefined;
 

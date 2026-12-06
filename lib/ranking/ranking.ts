@@ -11,7 +11,7 @@ import {
   rankLeague,
   reachOfInputs,
 } from "@/lib/ranking/league-tables";
-import type { LeagueStore } from "@/lib/store/league-store";
+import type { LeagueStore } from "@/lib/store/contract";
 
 /** Ranks the type's items of the "Rank by" League by Change over the Window, with a rank chip per other selected League, reading the store only. */
 export async function readRanking(args: {

@@ -1,5 +1,5 @@
 import { systemClock } from "@/lib/clock";
-import { connectReader } from "@/lib/store/league-store";
+import { connectReader } from "@/lib/store/league-reader";
 import {
   dataVersionSchema,
   syncStatusAnswerSchema,

@@ -50,24 +50,7 @@ export async function insertLeague(seed: LeagueSeed): Promise<void> {
   const corePair = seed.start.kind === "unread" ? null : seed.start.corePair;
   const dayZero = seed.start.kind === "known" ? seed.start.dayZero : null;
   const history = seed.items.flatMap(({ itemId, history: days }) =>
-    days.map(({ day, rate, volume }) => {
-      if (dayZero === null || corePair === null) {
-        throw new Error(
-          `League ${seed.name} seeds history for ${itemId} without a known Day 0`,
-        );
-      }
-      return {
-        realm: seed.realm,
-        league: seed.name,
-        item_id: itemId,
-        pair: corePair.primary,
-        day: new Date(Date.parse(dayZero) + day * 86_400_000)
-          .toISOString()
-          .slice(0, 10),
-        rate,
-        volume,
-      };
-    }),
+    historyRows(seed, itemId, days),
   );
   await localDatabase().begin(async (tx) => {
     await tx`

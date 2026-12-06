@@ -3,7 +3,8 @@ import { afterAll, beforeEach, expect, test } from "vitest";
 import { REALM_TYPES } from "@/lib/economy/realms";
 import { PoeNinjaError } from "@/lib/poe-ninja/client";
 import { REFRESH_INTERVAL_MS, syncRealms } from "@/lib/sync/sync-realms";
-import { connectStore, type LeagueProgress } from "@/lib/store/league-store";
+import type { LeagueProgress } from "@/lib/store/contract";
+import { connectStore } from "@/lib/store/league-store";
 import {
   currencyEconomy,
   indexStateLeague,

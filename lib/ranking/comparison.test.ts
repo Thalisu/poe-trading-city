@@ -6,7 +6,8 @@ import { readComparison } from "@/lib/ranking/comparison";
 import type { LeagueComparison, RankingQuery } from "@/lib/ranking/contract";
 import { readRanking } from "@/lib/ranking/ranking";
 import { syncRealms } from "@/lib/sync/sync-realms";
-import { connectReader, connectStore } from "@/lib/store/league-store";
+import { connectReader } from "@/lib/store/league-reader";
+import { connectStore } from "@/lib/store/league-store";
 import {
   currencyEconomy,
   indexStateLeague,

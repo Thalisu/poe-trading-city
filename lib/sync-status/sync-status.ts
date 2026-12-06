@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Clock } from "@/lib/clock";
 import type { Realm } from "@/lib/economy/types";
-import type { LeagueReport, LeagueStore } from "@/lib/store/league-store";
+import type { LeagueReport, LeagueStore } from "@/lib/store/contract";
 import {
   syncStatusQuerySchema,
   type DataAge,

@@ -11,7 +11,7 @@ import {
   type Volume,
 } from "@/lib/economy/types";
 import type { RankingQuery, Selection } from "@/lib/ranking/contract";
-import type { LeagueReport, LeagueStore } from "@/lib/store/league-store";
+import type { LeagueReport, LeagueStore } from "@/lib/store/contract";
 
 /** The Next.js searchParams shape; it stops at readSelection's parse. */
 export type AddressParams = Readonly<
