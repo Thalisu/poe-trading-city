@@ -241,3 +241,44 @@ test("rankingInputs answers within one second for a League of 300 items with 100
     await store.close();
   }
 }, 60000);
+
+test("leagueReports answers within 50 ms for 20 Leagues of 500 items with 100 days of history on two pairs each", async () => {
+  const [type] = REALM_TYPES.poe1;
+  const sql = localDatabase();
+  await sql`
+    insert into leagues (realm, name, standing, core_primary, core_secondary, day_zero)
+    select 'poe1', 'League ' || l, 'current', 'divine', 'chaos', '2026-01-01'
+    from generate_series(1, 20) as l
+  `;
+  await sql`
+    insert into items (realm, league, item_id, details_id, type, name, history_synced_at)
+    select 'poe1', 'League ' || l, 'item-' || n, 'item-' || n, ${type}, 'item-' || n, now()
+    from generate_series(1, 20) as l, generate_series(1, 500) as n
+  `;
+  await sql`
+    insert into item_history (realm, league, item_id, pair, day, rate, volume)
+    select 'poe1', 'League ' || l, 'item-' || n, pair, date '2026-01-01' + d, 1 + n + d, 10
+    from generate_series(1, 20) as l,
+      generate_series(1, 500) as n,
+      unnest(array['divine', 'chaos']) as pair,
+      generate_series(0, 99) as d
+  `;
+  await sql`analyze items, item_history`;
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+
+  try {
+    await store.leagueStates({ realm: "poe1" });
+
+    const startedAt = performance.now();
+    const reports = await store.leagueReports({ realm: "poe1" });
+    const elapsed = performance.now() - startedAt;
+
+    expect(reports).toHaveLength(20);
+    expect(reports.map(({ lastLeagueDay }) => lastLeagueDay)).toEqual(
+      Array.from({ length: 20 }, () => leagueDay(99)),
+    );
+    expect(elapsed).toBeLessThan(50);
+  } finally {
+    await store.close();
+  }
+}, 120000);
