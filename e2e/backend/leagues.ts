@@ -170,3 +170,18 @@ export async function realmLeagueNames(
   >`select name from leagues where realm = ${realm} order by name`;
   return rows.map(({ name }) => name);
 }
+
+/**
+ * Records the Realm's League listing through the store, as a sync run does on reading poe.ninja's index: each of `current`
+ * is stored as current, and every other League of the Realm is marked ended. The listing's ETag is kept as stored.
+ * It writes across the whole Realm, so it runs inside `withRealmEmptied`, where no other flow's League can be marked.
+ */
+export async function recordRealmListing({ realm, current }: { realm: LeagueSeed["realm"]; current: readonly string[] }): Promise<void> {
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    const etag = await store.listingEtag({ realm });
+    await store.recordListing({ realm, leagues: current.map((name) => ({ name: name as LeagueName, standing: "current" })), etag });
+  } finally {
+    await store.close();
+  }
+}

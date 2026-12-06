@@ -1,5 +1,5 @@
-import { changeLeagueData, markItemSynced, realmLeagueNames, storeHistory, withRealmEmptied } from "./backend/leagues";
-import { flipOnDayThree, known, leagueWithItems, oneRiserOneFaller, oneRiserOneFallerToDayTwo } from "./data/league";
+import { changeLeagueData, markItemSynced, realmLeagueNames, recordRealmListing, storeHistory, withRealmEmptied } from "./backend/leagues";
+import { daily, flipOnDayThree, known, leagueWithItems, oneRiserOneFaller, oneRiserOneFallerToDayTwo } from "./data/league";
 import { expect, test } from "./fixtures/league-store";
 import { RankingPage } from "./pages/ranking.page";
 
@@ -186,4 +186,63 @@ test("a fully synced current League's tab drops the items-synced label and reads
   await changeLeagueData({ realm: "poe1", name: live.name, at: new Date(Date.now() - 2 * 24 * 60 * minute) });
 
   await expect(ranking.rankByTabSync(live.name)).toHaveText("Updated 2 d ago", { timeout: 20_000 });
+});
+
+test("a PoE 2 League poe.ninja no longer lists stays in the Leagues picker under \"Ended\", and ranking by it still shows the risers and fallers captured before it was dropped", async ({
+  page,
+  seedLeague,
+}) => {
+  const ranking = new RankingPage(page);
+  const anHour = 60 * 60 * 1000;
+
+  // Recording a listing marks every unnamed League of the Realm ended, so poe2 is emptied and held while this flow records one.
+  await withRealmEmptied("poe2", async () => {
+    const dropped = await seedLeague(
+      leagueWithItems({
+        realm: "poe2",
+        standing: "current",
+        listed: 2,
+        synced: 2,
+        start: known("2099-09-01"),
+        histories: oneRiserOneFaller,
+        dataChangedAt: new Date(Date.now() - anHour),
+      }),
+    );
+    // The same items moving the other way, so the tables tell which League ranks them.
+    const stillListed = await seedLeague(
+      leagueWithItems({
+        realm: "poe2",
+        standing: "current",
+        listed: 2,
+        synced: 2,
+        start: known("2100-03-01"),
+        histories: [daily([1, 0.9, 0.8, 0.75]), daily([1, 1.1, 1.2, 1.3])],
+        dataChangedAt: new Date(Date.now() - anHour),
+      }),
+    );
+    expect(await realmLeagueNames("poe2"), "another League sits in the Realm beside this flow's two").toEqual(
+      [dropped.name, stillListed.name].sort(),
+    );
+
+    await recordRealmListing({ realm: "poe2", current: [stillListed.name] });
+
+    await ranking.goto();
+    await ranking.segment("Realm", "PoE 2").click();
+    await expect(ranking.rankByTab(stillListed.name)).toHaveAttribute("aria-selected", "true");
+
+    const picker = await ranking.openLeagues();
+    const ended = ranking.leaguesGroup(picker, "Ended");
+    const current = ranking.leaguesGroup(picker, "Current");
+    await expect(ended.getByRole("checkbox", { name: dropped.name, exact: true })).toBeVisible();
+    await expect(current.getByRole("checkbox", { name: stillListed.name, exact: true })).toBeVisible();
+    await expect(current.getByRole("checkbox", { name: dropped.name, exact: true })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    await ranking.rankByTab(dropped.name).click();
+
+    await expect(ranking.rowHeaders("Risers")).toHaveText([/item-0/]);
+    await expect(ranking.rowHeaders("Fallers")).toHaveText([/item-1/]);
+    await expect(await ranking.cell("Risers", "item-0", "Change")).toHaveText("+100%");
+    await expect(await ranking.cell("Fallers", "item-1", "Change")).toHaveText("-50%");
+  });
 });
