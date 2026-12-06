@@ -1,21 +1,14 @@
 // @vitest-environment node
 import postgres from "postgres";
 import { afterAll, beforeEach, expect, test } from "vitest";
-import { REALM_TYPES } from "@/lib/economy/realms";
-import { runSync } from "@/worker/run-sync";
-import {
-  indexStateLeague,
-  leagueEconomy,
-  type PoeNinjaScenario,
-} from "@/test/factories/poe-ninja";
-import { fakeClock } from "@/test/mocks/clock";
-import { fakePoeNinjaFetch } from "@/test/mocks/poe-ninja";
+import { connectStore } from "@/lib/store/league-store";
 import {
   closeLocalDatabase,
   emptyLeagueTables,
   localDatabase,
   localSupabaseDatabaseUrl,
 } from "@/test/helpers/local-database";
+import { syncBothRealms } from "@/test/helpers/sync-both-realms";
 
 const STORE_TABLES = [
   "leagues",
@@ -49,32 +42,13 @@ async function rowCounts(
   return counts;
 }
 
-async function syncBothRealms(): Promise<void> {
-  const scenario: PoeNinjaScenario = {
-    poe1: {
-      indexState: {
-        economyLeagues: [indexStateLeague("poe1", "Covens")],
-        oldEconomyLeagues: [],
-        buildLeagues: [],
-      },
-      economies: { Covens: leagueEconomy("poe1", REALM_TYPES.poe1) },
-    },
-    poe2: {
-      indexState: {
-        economyLeagues: [indexStateLeague("poe2", "Runes of Aldur")],
-        oldEconomyLeagues: [],
-        buildLeagues: [],
-      },
-      economies: { "Runes of Aldur": leagueEconomy("poe2", REALM_TYPES.poe2) },
-    },
-  };
-  const clock = fakeClock();
-  const poeNinja = fakePoeNinjaFetch({ scenario, clock });
-  await runSync({
-    env: { DATABASE_URL: localSupabaseDatabaseUrl },
-    fetch: poeNinja.fetch,
-    clock,
-  });
+async function syncBothRealmsIntoLocalStore(): Promise<void> {
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await syncBothRealms(store);
+  } finally {
+    await store.close();
+  }
 }
 
 async function storedRows(): Promise<Record<string, string[]>> {
@@ -102,7 +76,7 @@ async function errorCodeAsSiteReader(statement: string): Promise<string> {
 }
 
 test("the site_reader role reads every row of the leagues, items, item history and sync progress tables", async () => {
-  await syncBothRealms();
+  await syncBothRealmsIntoLocalStore();
 
   const stored = await rowCounts(false);
   for (const table of STORE_TABLES)
@@ -112,7 +86,7 @@ test("the site_reader role reads every row of the leagues, items, item history a
 });
 
 test("the site_reader role is refused every insert, update and delete on the store's tables", async () => {
-  await syncBothRealms();
+  await syncBothRealmsIntoLocalStore();
   const before = await storedRows();
   for (const table of STORE_TABLES)
     expect(before[table].length, table).toBeGreaterThan(0);
