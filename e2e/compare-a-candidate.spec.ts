@@ -274,26 +274,6 @@ test('the overview stays on the item through an "Up to day" and a "Rank by" chan
     }),
   );
   const ranking = new RankingPage(page);
-  const panelOn = async (item: string, after: string) => {
-    await expect(
-      ranking
-        .overview(item)
-        .getByRole("heading", { level: 2, name: item, exact: true }),
-      `the overview stays on ${item} after ${after}`,
-    ).toBeVisible();
-    await expect(
-      page.getByRole("complementary"),
-      `one overview after ${after}`,
-    ).toHaveCount(1);
-    await expect(
-      ranking.row("Risers", item),
-      `${item} stays selected after ${after}`,
-    ).toHaveAttribute("aria-selected", "true");
-    await expect(
-      ranking.selectedRows,
-      `one row selected after ${after}`,
-    ).toHaveCount(1);
-  };
 
   await ranking.goto({
     leagues: [rankBy.name, other.name],
