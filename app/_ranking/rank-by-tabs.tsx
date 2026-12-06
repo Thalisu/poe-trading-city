@@ -5,7 +5,9 @@ import type { KeyboardEvent } from "react";
 import type { LeagueName } from "@/lib/economy/types";
 import type { LeagueReach } from "@/lib/ranking/contract";
 import { selectionHref, type RankingSelection } from "@/lib/ranking/selection";
+import { progressLabel } from "./format";
 import { reachLabel } from "./rank-chip";
+import { useLeagueStatus } from "./sync-status";
 
 const STEPS: Readonly<
   Record<string, (index: number, count: number) => number>
@@ -33,6 +35,13 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
 function TabPending() {
   const { pending } = useLinkStatus();
   return pending ? <span className="tab-pending" aria-hidden="true" /> : null;
+}
+
+/** How far the League's sync got, live from the poll: "42/107 items synced" while it fills. */
+function TabSync(props: { league: LeagueName }) {
+  const status = useLeagueStatus(props.league);
+  const progress = status === undefined ? null : progressLabel(status.items);
+  return progress === null ? null : <span className="tab-sync num">{progress}</span>;
 }
 
 /** One tab per selected League, in the order the controls list them; a League ranked short of the Window reads "day {last} of {N}". */

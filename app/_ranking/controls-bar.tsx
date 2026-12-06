@@ -249,6 +249,30 @@ function LeaguePicker(props: {
   );
 }
 
+/** One League of the picker; its sync progress describes the checkbox without joining its name. */
+function LeagueCheck(props: { league: LeagueName; checked: boolean; onToggle: (name: LeagueName, checked: boolean) => void }) {
+  const { league, checked, onToggle } = props;
+  const status = useLeagueStatus(league);
+  const progress = status === undefined ? null : progressLabel(status.items);
+  const noteId = useId();
+  return (
+    <label className="check">
+      <input
+        type="checkbox"
+        checked={checked}
+        aria-describedby={progress === null ? undefined : noteId}
+        onChange={(event) => onToggle(league, event.target.checked)}
+      />
+      <span>{league}</span>
+      {progress === null ? null : (
+        <span className="check-note num" id={noteId} aria-hidden="true">
+          {progress}
+        </span>
+      )}
+    </label>
+  );
+}
+
 /** The Window's end, bounded to the longest selected League; a typed day past either bound commits as that bound. */
 function UpToDay(props: {
   value: number;

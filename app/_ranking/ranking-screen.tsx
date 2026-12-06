@@ -14,6 +14,7 @@ import { baseUnsyncedNote, LEAGUE_PICKER_ID, typeLabel } from "./format";
 import { RankByTabs } from "./rank-by-tabs";
 import type { Compared } from "./overview-panel";
 import { RankingWorkspace } from "./ranking-workspace";
+import { SyncStatusProvider } from "./sync-status";
 
 export async function RankingScreen(props: {
   searchParams: Promise<AddressParams>;
@@ -32,8 +33,11 @@ export async function RankingScreen(props: {
     read: (item) => readComparison({ reader, query, item }),
   });
 
+  const rankBy = query.leagues.kind === "some" ? query.leagues.rankBy : undefined;
+  const rankByStatus = status.leagues.kind === "some" ? status.leagues.leagues.find((entry) => entry.league === rankBy) : undefined;
+
   return (
-    <>
+    <SyncStatusProvider realm={query.realm} shown={status.version} leagues={status.leagues}>
       <ControlsBar selection={selection} />
       {query.leagues.kind === "some" ? (
         <RankByTabs
@@ -48,13 +52,18 @@ export async function RankingScreen(props: {
           <p className="empty-title">No leagues synced yet. The first sync starts within 30 minutes.</p>
         </div>
       ) : answer.kind === "ranked" && query.leagues.kind === "some" ? (
-        <RankingWorkspace
-          selection={selection}
-          risers={answer.risers}
-          fallers={answer.fallers}
-          reaches={answer.leagues}
-          comparison={comparison}
-        />
+        <>
+          {rankByStatus?.items.kind === "filling" ? (
+            <p className="sync-note">Ranking incomplete: {query.leagues.rankBy} is still syncing.</p>
+          ) : null}
+          <RankingWorkspace
+            selection={selection}
+            risers={answer.risers}
+            fallers={answer.fallers}
+            reaches={answer.leagues}
+            comparison={comparison}
+          />
+        </>
       ) : answer.kind === "none-synced" ? (
         <div
           className="empty"
@@ -97,7 +106,7 @@ export async function RankingScreen(props: {
           </button>
         </div>
       )}
-    </>
+    </SyncStatusProvider>
   );
 }
 
