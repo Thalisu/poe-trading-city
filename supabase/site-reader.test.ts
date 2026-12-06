@@ -8,6 +8,7 @@ import {
   emptyLeagueTables,
   localDatabase,
   localSupabaseDatabaseUrl,
+  withLocalServerLock,
 } from "@/test/helpers/local-database";
 import { storedRowCounts, storedTableRows } from "@/test/helpers/stored-rows";
 import { syncBothRealms } from "@/test/helpers/sync-both-realms";
@@ -67,28 +68,32 @@ async function errorCodeAsSiteReader(statement: string): Promise<string> {
 // A role's own settings apply only to a session that logs in as that role, never to `set role`. The migrations create
 // site_reader NOLOGIN; this promotes it the way docs/hosting.md does on the hosted project, with a throwaway password,
 // and demotes it again afterwards.
+// The role is server-wide, unlike each Stryker worker's database: the lock keeps two workers from swapping its password
+// or demoting it under each other's session.
 async function asLoggedInSiteReader<T>(
   run: (session: postgres.Sql) => Promise<T>,
 ): Promise<T> {
-  const password = randomUUID();
-  await localDatabase().unsafe(
-    `alter role site_reader with login password '${password}'`,
-  );
-  const url = new URL(localSupabaseDatabaseUrl);
-  const session = postgres({
-    host: url.hostname,
-    port: Number(url.port),
-    database: url.pathname.slice(1),
-    username: "site_reader",
-    password,
-    max: 1,
+  return withLocalServerLock("site_reader login", async () => {
+    const password = randomUUID();
+    await localDatabase().unsafe(
+      `alter role site_reader with login password '${password}'`,
+    );
+    const url = new URL(localSupabaseDatabaseUrl);
+    const session = postgres({
+      host: url.hostname,
+      port: Number(url.port),
+      database: url.pathname.slice(1),
+      username: "site_reader",
+      password,
+      max: 1,
+    });
+    try {
+      return await run(session);
+    } finally {
+      await session.end();
+      await localDatabase()`alter role site_reader with nologin password null`;
+    }
   });
-  try {
-    return await run(session);
-  } finally {
-    await session.end();
-    await localDatabase()`alter role site_reader with nologin password null`;
-  }
 }
 
 test("the site_reader role reads every row of the leagues, items, item history and sync progress tables", async () => {

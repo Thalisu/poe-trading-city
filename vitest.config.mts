@@ -14,8 +14,10 @@ const nativeUnderCoverage = process.env.NODE_V8_COVERAGE
 export default defineConfig({
   plugins: [tsconfigPaths(), react()],
   test: {
-    // The database-backed test files share one local database and empty its tables before each test.
+    // The database-backed test files share one local database and empty its tables before each test; Stryker's
+    // concurrent test runner processes each get a database of their own instead (test/helpers/local-database.ts).
     fileParallelism: false,
+    globalSetup: ["test/unit-database.global-setup.ts"],
     environment: "jsdom",
     setupFiles: ["test/v8-coverage.setup.ts"],
     server: { deps: { external: nativeUnderCoverage } },
