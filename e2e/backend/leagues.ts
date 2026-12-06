@@ -81,6 +81,24 @@ export async function changeLeagueData({
   await localDatabase()`update leagues set data_changed_at = ${at} where realm = ${realm} and name = ${name}`;
 }
 
+/**
+ * Stores more history days for the League's items, keyed by item id, then moves the League's last data change to `at`,
+ * as a sync pass that stores new rows does.
+ */
+export async function storeHistory({
+  seed,
+  histories,
+  at,
+}: {
+  seed: LeagueSeed;
+  histories: Readonly<Record<string, readonly HistoryDay[]>>;
+  at: Date;
+}): Promise<void> {
+  const rows = Object.entries(histories).flatMap(([itemId, days]) => historyRows(seed, itemId, days));
+  await localDatabase()`insert into item_history ${localDatabase()(rows, "realm", "league", "item_id", "pair", "day", "rate", "volume")}`;
+  await changeLeagueData({ realm: seed.realm, name: seed.name, at });
+}
+
 /** Marks the League's item `itemId` as having its history captured at `at`, as a sync run does once it has stored that history. */
 export async function markItemSynced({ realm, name, itemId, at }: Pick<LeagueSeed, "realm" | "name"> & { itemId: string; at: Date }): Promise<void> {
   await localDatabase()`

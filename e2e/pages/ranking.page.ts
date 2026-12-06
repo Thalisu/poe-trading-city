@@ -35,6 +35,10 @@ export class RankingPage {
   readonly rankByTabs: Locator;
   /** Rows of either table marked selected. */
   readonly selectedRows: Locator;
+  /** The button of the new-data notice that re-ranks the tables with the newer data the poll found. */
+  readonly showNewDataButton: Locator;
+  /** The notice above the tables offering newer data the poll found, the status holding the "Show new data" button. */
+  readonly newDataNotice: Locator;
 
   constructor(private readonly page: Page) {
     this.controls = page.getByRole("group", { name: "Ranking controls" });

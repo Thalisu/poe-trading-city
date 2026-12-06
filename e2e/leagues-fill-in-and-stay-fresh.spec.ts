@@ -1,5 +1,5 @@
-import { markItemSynced, realmLeagueNames, withRealmEmptied } from "./backend/leagues";
-import { known, leagueWithItems, oneRiserOneFaller } from "./data/league";
+import { markItemSynced, realmLeagueNames, storeHistory, withRealmEmptied } from "./backend/leagues";
+import { daily, known, leagueWithItems, oneRiserOneFaller } from "./data/league";
 import { expect, test } from "./fixtures/league-store";
 import { RankingPage } from "./pages/ranking.page";
 
@@ -55,5 +55,53 @@ test("a League still filling shows its items synced on its tab and in the League
 
     // The page polls the sync status every 10 seconds, so the risen count lands within one poll and a margin.
     await expect(ranking.rankByTabSync(filling.name)).toHaveText("3/5 items synced", { timeout: 20_000 });
+  });
+});
+
+test("newer data stored while the ranking is open brings a notice above the tables offering to show it, and the tables keep the rows and Changes they were drawn with", async ({
+  page,
+  seedLeague,
+}) => {
+  const ranking = new RankingPage(page);
+
+  // The ranking flows seed poe1 with newer current Leagues, so it is emptied and held for this flow's League to be the default "Rank by".
+  await withRealmEmptied("poe1", async () => {
+    // History through day 2 only, so the Window ends on day 2 until the day-3 points stored below, which flip both items.
+    const live = await seedLeague(
+      leagueWithItems({
+        realm: "poe1",
+        standing: "current",
+        listed: 2,
+        synced: 2,
+        start: known("2100-03-01"),
+        histories: [daily([1, 1.2, 1.5]), daily([1, 0.9, 0.7])],
+        dataChangedAt: new Date(Date.now() - 3_600_000),
+      }),
+    );
+    expect(await realmLeagueNames("poe1"), "another League sits in the Realm beside the live one").toEqual([live.name]);
+
+    await ranking.goto();
+
+    await expect(ranking.rowHeaders("Risers")).toHaveText([/item-0/]);
+    await expect(ranking.rowHeaders("Fallers")).toHaveText([/item-1/]);
+    await expect(await ranking.cell("Risers", "item-0", "Change")).toHaveText("+50%");
+    await expect(await ranking.cell("Fallers", "item-1", "Change")).toHaveText("-30%");
+    await expect(ranking.newDataNotice).toHaveCount(0);
+
+    await storeHistory({
+      seed: live,
+      histories: { "item-0": [{ day: 3, rate: 0.5, volume: 100 }], "item-1": [{ day: 3, rate: 2, volume: 100 }] },
+      at: new Date(),
+    });
+
+    // The page polls the sync status every 10 seconds, so the notice lands within one poll and a margin.
+    await expect(ranking.showNewDataButton).toBeVisible({ timeout: 20_000 });
+    await expect(ranking.newDataNotice).toContainText("Newer data has synced since this ranking loaded.");
+    await ranking.expectAboveTables(ranking.newDataNotice);
+
+    await expect(ranking.rowHeaders("Risers")).toHaveText([/item-0/]);
+    await expect(ranking.rowHeaders("Fallers")).toHaveText([/item-1/]);
+    await expect(await ranking.cell("Risers", "item-0", "Change")).toHaveText("+50%");
+    await expect(await ranking.cell("Fallers", "item-1", "Change")).toHaveText("-30%");
   });
 });
