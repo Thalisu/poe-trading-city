@@ -53,6 +53,23 @@ export const flipOnDayThree: Readonly<Record<string, readonly HistoryDay[]>> = {
   "item-1": [{ day: 3, rate: 2, volume: 100 }],
 };
 
+/**
+ * A current League of `realm` with its two items listed and synced on `oneRiserOneFallerToDayTwo`, whose data changed an
+ * hour ago. History through day 2 only, so the Window ends on day 2 until the day-3 points from `flipOnDayThree` flip
+ * both items.
+ */
+export function liveLeagueToDayTwo(realm: Realm): LeagueSeed {
+  return leagueWithItems({
+    realm,
+    standing: "current",
+    listed: 2,
+    synced: 2,
+    start: known("2100-03-01"),
+    histories: oneRiserOneFallerToDayTwo,
+    dataChangedAt: new Date(Date.now() - 3_600_000),
+  });
+}
+
 export type ItemSeed = {
   readonly itemId: string;
   readonly type: EconomyType;
