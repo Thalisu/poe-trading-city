@@ -128,18 +128,6 @@ export async function markItemSynced({
   `;
 }
 
-/** Every League of the Realm that has a last data change, with that time, ordered by name. */
-export async function leagueDataChanges(
-  realm: LeagueSeed["realm"],
-): Promise<readonly { name: string; changedAt: Date }[]> {
-  const rows = await localDatabase()<{ name: string; changedAt: Date }[]>`
-    select name, data_changed_at as "changedAt" from leagues
-    where realm = ${realm} and data_changed_at is not null
-    order by name
-  `;
-  return rows.map(({ name, changedAt }) => ({ name, changedAt }));
-}
-
 /** Removes every League of the Realm and every row that references them, leaving the Realm with nothing synced. */
 async function deleteRealmLeagues(realm: LeagueSeed["realm"]): Promise<void> {
   await localDatabase().begin(async (tx) => {

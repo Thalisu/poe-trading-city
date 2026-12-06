@@ -4,7 +4,7 @@ import type { Brand, LeagueName } from "@/lib/economy/types";
 /** Opaque token naming one state of a Realm's League data; compare by equality only. */
 export type DataVersion = Brand<string, "DataVersion">;
 
-export const dataVersionSchema = z
+const dataVersionSchema = z
   .string()
   .min(1)
   .transform((version) => version as DataVersion);
