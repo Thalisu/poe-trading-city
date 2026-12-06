@@ -100,7 +100,7 @@ test("a League still filling shows its items synced on its tab and in the League
   });
 });
 
-test("a sync cut short leaves the captured items ranked and the tab at its last items-synced count across polls, and a League whose Day 0 is not known waits for its first day of history in place of the tables", async ({
+test("a sync cut short leaves the captured items ranked and the tab at its last items-synced count across polls, and a League whose Core pair is not read yet, like one whose Day 0 is still awaited, waits for its first day of history in place of the tables", async ({
   page,
   seedLeague,
   withSoleLeague,
@@ -134,7 +134,15 @@ test("a sync cut short leaves the captured items ranked and the tab at its last 
     await expect(ranking.itemRow("Risers", "item-0")).toBeVisible();
     await expect(ranking.itemRow("Fallers", "item-1")).toBeVisible();
 
-    const waiting = await seedLeague(
+    const corePairUnread = await seedLeague(
+      leagueWithItems({
+        realm: "poe1",
+        standing: "current",
+        listed: 3,
+        synced: 0,
+      }),
+    );
+    const dayZeroAwaited = await seedLeague(
       leagueWithItems({
         realm: "poe1",
         standing: "current",
@@ -143,21 +151,29 @@ test("a sync cut short leaves the captured items ranked and the tab at its last 
         start: { kind: "awaiting-day-zero", corePair },
       }),
     );
-    const waitingNote = ranking
-      .tablesColumn()
-      .getByText(`Waiting for ${waiting.name}'s first day of history.`, {
-        exact: true,
+
+    for (const [state, waiting] of [
+      ["Core pair is not read yet", corePairUnread],
+      ["Day 0 is still awaited", dayZeroAwaited],
+    ] as const) {
+      await test.step(`a League whose ${state} waits for its first day of history`, async () => {
+        const waitingNote = ranking
+          .tablesColumn()
+          .getByText(`Waiting for ${waiting.name}'s first day of history.`, {
+            exact: true,
+          });
+
+        await ranking.goto({ leagues: [waiting.name], rankBy: waiting.name });
+
+        await expect(ranking.rankByTab(waiting.name)).toHaveAttribute(
+          "aria-selected",
+          "true",
+        );
+        await expect(ranking.table("Risers")).toHaveCount(0);
+        await expect(ranking.table("Fallers")).toHaveCount(0);
+        await expect(waitingNote).toBeVisible();
       });
-
-    await ranking.goto({ leagues: [waiting.name], rankBy: waiting.name });
-
-    await expect(ranking.rankByTab(waiting.name)).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-    await expect(ranking.table("Risers")).toHaveCount(0);
-    await expect(ranking.table("Fallers")).toHaveCount(0);
-    await expect(waitingNote).toBeVisible();
+    }
   });
 });
 
@@ -241,23 +257,27 @@ test('pressing "Show new data" re-ranks the tables with the newer data, keeps th
   });
 });
 
-test("a fully synced current League's tab drops the items-synced label and reads how old its data is, in minutes, then hours past 60 minutes, then days past 24 hours, while an ended League's tab reads no age", async ({
+test("a fully synced current League's tab drops the items-synced label and reads how old its data is, in minutes, then hours past 60 minutes, then days past 24 hours, while the tabs of an ended League and of a current League whose data never changed read no age", async ({
   page,
   seedLeague,
 }) => {
   const ranking = new RankingPage(page);
   const minute = 60_000;
+  const fullySyncedCurrent = {
+    realm: "poe1",
+    standing: "current",
+    listed: 2,
+    synced: 2,
+    start: known("2100-03-01"),
+    histories: oneRiserOneFaller,
+  } as const;
   const live = await seedLeague(
     leagueWithItems({
-      realm: "poe1",
-      standing: "current",
-      listed: 2,
-      synced: 2,
-      start: known("2100-03-01"),
-      histories: oneRiserOneFaller,
+      ...fullySyncedCurrent,
       dataChangedAt: new Date(Date.now() - 5 * minute),
     }),
   );
+  const neverChanged = await seedLeague(leagueWithItems(fullySyncedCurrent));
   const ended = await seedLeague(
     leagueWithItems({
       realm: "poe1",
@@ -270,7 +290,10 @@ test("a fully synced current League's tab drops the items-synced label and reads
     }),
   );
 
-  await ranking.goto({ leagues: [live.name, ended.name], rankBy: live.name });
+  await ranking.goto({
+    leagues: [live.name, neverChanged.name, ended.name],
+    rankBy: live.name,
+  });
 
   await expect(ranking.rankByTabSync(live.name)).toHaveText(
     "Updated 5 min ago",
@@ -278,6 +301,8 @@ test("a fully synced current League's tab drops the items-synced label and reads
   await expect(ranking.rankByTab(live.name)).not.toContainText("items synced");
   await expect(ranking.rankByTab(ended.name)).toBeVisible();
   await expect(ranking.rankByTabSync(ended.name)).toHaveCount(0);
+  await expect(ranking.rankByTab(neverChanged.name)).toBeVisible();
+  await expect(ranking.rankByTabSync(neverChanged.name)).toHaveCount(0);
 
   await changeLeagueData({
     realm: "poe1",
@@ -289,6 +314,7 @@ test("a fully synced current League's tab drops the items-synced label and reads
   await expect(ranking.rankByTabSync(live.name)).toHaveText("Updated 3 h ago", {
     timeout: 20_000,
   });
+  await expect(ranking.rankByTabSync(neverChanged.name)).toHaveCount(0);
 
   await changeLeagueData({
     realm: "poe1",
