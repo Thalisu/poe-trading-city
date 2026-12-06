@@ -41,7 +41,7 @@ function applyShown(
     case "type":
       return { ...selection, query: { ...selection.query, type: change.type } };
     case "up-to":
-      return { ...selection, query: { ...selection.query, upTo: change.day } };
+      return { ...selection, query: { ...selection.query, upTo: change.day }, askedUpTo: change.day };
     case "low-volume":
       return {
         ...selection,

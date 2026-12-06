@@ -39,6 +39,11 @@ export type RankingSelection = {
   readonly types: readonly EconomyType[];
   readonly leagues: LeagueGroups;
   readonly upToRange: UpToRange;
+  /**
+   * The Window's end the address asks for, before it is bounded to the selected Leagues. Addresses written from this selection carry
+   * it, so a Window bounded by a League still filling widens again as that League's newer days arrive.
+   */
+  readonly askedUpTo: LeagueDay;
   /** The item the overview panel compares, as the address names it; the panel opens only while it is a visible row. */
   readonly item: ItemId | undefined;
 };
@@ -265,6 +270,7 @@ export async function readSelection({
     types,
     leagues: { current: choicesOf("current"), ended: choicesOf("ended") },
     upToRange: { first, last },
+    askedUpTo: leagueDay(address.upTo),
     item: address.item as ItemId | undefined,
   };
 }
@@ -372,7 +378,8 @@ export function selectionHref({
   change: SelectionChange;
 }): string {
   const { query } = selection;
-  let { realm, base, type, upTo, lowVolume } = query;
+  let { realm, base, type, lowVolume } = query;
+  let upTo: LeagueDay = selection.askedUpTo;
   let names = selectedNames(query);
   let rankBy = query.leagues.kind === "some" ? query.leagues.rankBy : undefined;
   let writesLeagues = true;
