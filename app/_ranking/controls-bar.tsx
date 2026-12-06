@@ -219,16 +219,7 @@ function LeaguePicker(props: {
                   {standing === "current" ? "Current" : "Ended"}
                 </p>
                 {group.map((league) => (
-                  <label key={league.name} className="check">
-                    <input
-                      type="checkbox"
-                      checked={league.checked}
-                      onChange={(event) =>
-                        onToggle(league.name, event.target.checked)
-                      }
-                    />
-                    <span>{league.name}</span>
-                  </label>
+                  <LeagueCheck key={league.name} league={league.name} checked={league.checked} onToggle={onToggle} />
                 ))}
               </div>
             );
