@@ -90,6 +90,24 @@ export function etagFor(url: string): string {
   return `"${hash.toString(16).padStart(8, "0")}-${url.length}"`;
 }
 
+/** The item id a details request in the fake's request log asked for, decoded from its URL against `economy`. */
+export function detailsItemId(
+  economy: Record<string, TypeEconomy>,
+  url: string,
+): string {
+  const { searchParams } = new URL(url);
+  return economy[searchParams.get("type") ?? ""].details[
+    searchParams.get("id") ?? ""
+  ].item.id;
+}
+
+/** The URLs of the details requests among `requests`, in their order. */
+export function detailsUrls(requests: readonly { url: string }[]): string[] {
+  return requests
+    .map(({ url }) => url)
+    .filter((url) => new URL(url).pathname.endsWith("/details"));
+}
+
 function notFound(): Response {
   return new Response("Not Found", { status: 404 });
 }
