@@ -27,7 +27,10 @@ export async function RankingScreen(props: {
   });
   const { query } = selection;
   const selected = checkedLeagues(selection);
-  const answer = await readRanking({ reader, query });
+  const [answer, status] = await Promise.all([
+    readRanking({ reader, query }),
+    readSyncStatus({ reader, clock: systemClock, realm: query.realm }),
+  ]);
   const comparison = await compareOpenItem({
     answer,
     item: selection.item,
