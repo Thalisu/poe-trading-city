@@ -51,6 +51,8 @@ export class RankingPage {
     this.selectedRows = page
       .getByRole("table")
       .getByRole("row", { selected: true });
+    this.showNewDataButton = page.getByRole("button", { name: "Show new data", exact: true });
+    this.newDataNotice = page.getByRole("status").filter({ has: this.showNewDataButton });
   }
 
   /** Opens the screen with no query string, in its default state; with `selection`, pinned to those Leagues ranked by `rankBy`. */
