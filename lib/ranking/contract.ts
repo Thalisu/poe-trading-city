@@ -156,7 +156,8 @@ export type LeagueComparison =
       readonly dayZero: IsoDay;
       readonly reach: Exclude<Reach, { readonly kind: "unstarted" }>;
     }
-  | { readonly kind: "base-unsynced"; readonly league: LeagueName };
+  | { readonly kind: "base-unsynced"; readonly league: LeagueName }
+  | { readonly kind: "not-started"; readonly league: LeagueName };
 
 export type Verdict =
   | { readonly kind: "only"; readonly league: LeagueName }

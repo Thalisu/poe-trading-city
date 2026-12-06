@@ -110,8 +110,10 @@ function compareLeague(
   held: Pick<RankedItem, "name" | "image"> | undefined;
   comparison: LeagueComparison;
 } {
-  if (inputs === undefined || inputs.kind === "unstarted")
-    throw new Error(`League ${league} has not started`);
+  if (inputs === undefined)
+    throw new RangeError(`League ${league} was not read`);
+  if (inputs.kind === "unstarted")
+    return { held: undefined, comparison: { kind: "not-started", league } };
   const { base } = inputs;
   if (base.kind === "unsynced")
     return { held: undefined, comparison: { kind: "base-unsynced", league } };

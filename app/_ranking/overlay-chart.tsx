@@ -280,6 +280,12 @@ function LaneTrack(props: {
           <span className="lane-note">Not traded</span>
         </span>
       );
+    case "not-started":
+      return (
+        <span className="lane-track lane-empty">
+          <span className="lane-note">Not started</span>
+        </span>
+      );
     case "traded": {
       const cap = reachLabel(league.reach);
       const end = league.reach.kind === "capped" ? league.reach.last : upTo;

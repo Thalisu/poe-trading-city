@@ -858,6 +858,118 @@ test('reads the verdict as rose or fell in k of n Leagues, counting the selected
   }
 });
 
+test("answers a selected League that has not started as not started, in selection order, counting it toward n of the verdict and never toward k", async () => {
+  const realm: Realm = "poe2";
+  const type = "Runes";
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Dawn")],
+        oldEconomyLeagues: [
+          indexStateLeague(realm, "Ember"),
+          indexStateLeague(realm, "Frost"),
+        ],
+        buildLeagues: [],
+      },
+      economies: {
+        Dawn: {
+          ...leagueEconomy(realm, REALM_TYPES[realm]),
+          ...typeEconomy(realm, type, {
+            dailyRatesByItem: { "runes-first": [2, 3, 5] },
+          }),
+        },
+        Ember: {
+          ...leagueEconomy(realm, REALM_TYPES[realm]),
+          ...typeEconomy(realm, type, {
+            dailyRatesByItem: { "runes-first": [2, 4, 6] },
+          }),
+        },
+        Frost: {
+          ...leagueEconomy(realm, REALM_TYPES[realm]),
+          ...typeEconomy(realm, type, {
+            dailyRatesByItem: { "runes-first": [4, 6, 8] },
+          }),
+        },
+      },
+    },
+  };
+
+  const clock = fakeClock();
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await syncRealms({
+      realms: [realm],
+      fetch: fakePoeNinjaFetch({ scenario, clock }).fetch,
+      clock,
+      store,
+    });
+    const stored = (await store.leagueStates({ realm })).map(
+      ({ league }) => league.name,
+    );
+    const [dawn, ember, frost] = ["Dawn", "Ember", "Frost"].map((name) => {
+      const league = stored.find((candidate) => candidate === name);
+      if (league === undefined)
+        throw new Error(`expected ${name} to be stored`);
+      return league;
+    });
+    if (dawn === undefined || ember === undefined || frost === undefined)
+      throw new Error("expected Dawn, Ember and Frost to be stored");
+
+    const query: RankingQuery = {
+      realm,
+      base: "divine",
+      type,
+      leagues: { kind: "some", rankBy: dawn, others: [ember, frost] },
+      upTo: leagueDay(2),
+      lowVolume: "shown",
+      volumeFloor: volume(0),
+    };
+    const ranking = await readRanking({ reader, query });
+    if (ranking.kind !== "ranked")
+      throw new Error(`expected a ranking, got ${ranking.kind}`);
+    const picked = [...ranking.risers, ...ranking.fallers].find(
+      ({ item }) => item.itemId === "runes-first",
+    );
+    if (picked === undefined)
+      throw new Error("expected runes-first to be ranked");
+
+    const answer = await readComparison({
+      reader: {
+        rankingInputs: (args) =>
+          args.league.name === ember
+            ? Promise.resolve({ kind: "unstarted" })
+            : reader.rankingInputs(args),
+      },
+      query,
+      item: picked.item.itemId,
+    });
+
+    expect(answer.kind).toBe("compared");
+    if (answer.kind !== "compared") return;
+    expect(
+      answer.leagues.map((comparison) =>
+        comparison.kind === "traded"
+          ? { kind: comparison.kind, league: comparison.league }
+          : withoutFacts(comparison),
+      ),
+    ).toEqual([
+      { kind: "traded", league: "Dawn" },
+      { kind: "not-started", league: "Ember" },
+      { kind: "traded", league: "Frost" },
+    ]);
+    expect(answer.verdict).toEqual({
+      kind: "agreement",
+      direction: "rose",
+      agreeing: 2,
+      of: 3,
+    });
+  } finally {
+    await reader.close();
+    await store.close();
+  }
+});
+
 test('reads the verdict as only the "Rank by" League selected when no other League is selected', async () => {
   const realm: Realm = "poe2";
   const type = "Runes";

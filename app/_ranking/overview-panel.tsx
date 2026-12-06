@@ -174,6 +174,10 @@ function FactsTable(props: {
                 <td className="facts-none" colSpan={7}>
                   {baseUnsyncedNote(base, league.league)}
                 </td>
+              ) : league.kind === "not-started" ? (
+                <td className="facts-none" colSpan={7}>
+                  Not started
+                </td>
               ) : (
                 <>
                   <td className="num">
