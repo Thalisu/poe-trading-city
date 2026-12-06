@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, use, useEffect, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { createContext, use, useEffect, useState, useTransition, type ReactNode } from "react";
 import type { LeagueName, Realm } from "@/lib/economy/types";
 import {
   syncStatusAnswerSchema,
@@ -64,14 +65,20 @@ export function useLeagueStatus(league: LeagueName): LeagueStatus | undefined {
   return leagues.kind === "some" ? leagues.leagues.find((entry) => entry.league === league) : undefined;
 }
 
-/** Offers the newer data the poll found, above the tables; the tables keep the ranking they were drawn with until it is pressed. */
+/**
+ * Offers the newer data the poll found, above the tables; the tables keep the ranking they were drawn with until it is pressed.
+ * Pressing re-renders the page at the same address, so the open item and its panel stay while the item is still a visible row,
+ * and the notice leaves once the page shows the store's current version.
+ */
 export function NewDataNotice() {
   const { newerData } = use(SyncStatusContext);
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
   if (newerData.kind !== "available") return null;
   return (
-    <div className="fresh" role="status">
+    <div className="fresh" role="status" aria-busy={pending}>
       <span className="fresh-text">Newer data has synced since this ranking loaded.</span>
-      <button type="button" className="fresh-action">
+      <button type="button" className="fresh-action" disabled={pending} onClick={() => startTransition(() => router.refresh())}>
         Show new data
       </button>
     </div>
