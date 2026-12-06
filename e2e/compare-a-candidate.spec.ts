@@ -1,14 +1,12 @@
 import { dayZeros } from "./data/day-zero";
 import {
   daily,
-  fourItemsInThreeLeagues,
   known,
   leagueWithItems,
   oneRiserOneFaller,
-  oneRiserOneFallerToDayTwo,
 } from "./data/league";
 import { expect, test } from "./fixtures/league-store";
-import { RankingPage, type RankingTableTitle } from "./pages/ranking.page";
+import { RankingPage } from "./pages/ranking.page";
 
 test("clicking a row stacks the tables into a narrower column without volume or sparkline, keeps the chips, highlights the row and opens the overview with title, verdict, Index scale, close button, one line per League, coverage lanes and facts", async ({
   page,
@@ -52,6 +50,7 @@ test("clicking a row stacks the tables into a narrower column without volume or 
   await ranking.goto({ leagues, rankBy: rankBy.name });
   await expect(ranking.columnHeader("Risers", "Volume")).toBeVisible();
   await expect(ranking.columnHeader("Risers", "Day 0–3")).toBeVisible();
+  const fullWidth = await ranking.layout.tablesColumnBox();
 
   await ranking.itemRow("Risers", "item-0").click();
 
@@ -99,103 +98,7 @@ test("clicking a row stacks the tables into a narrower column without volume or 
     await expect(ranking.columnHeader(title, "Day 0–3")).toBeHidden();
   }
 
-  const column = await ranking.tablesColumn().boundingBox();
-  const risers = await ranking.table("Risers").boundingBox();
-  const fallers = await ranking.table("Fallers").boundingBox();
-  const overview = await panel.boundingBox();
-  expect(column, "the tables column has no box").not.toBeNull();
-  expect(risers, "the Risers table has no box").not.toBeNull();
-  expect(fallers, "the Fallers table has no box").not.toBeNull();
-  expect(overview, "the overview has no box").not.toBeNull();
-  if (
-    column === null ||
-    risers === null ||
-    fallers === null ||
-    overview === null
-  )
-    return;
-  expect(fallers.y, "Fallers sits below Risers").toBeGreaterThanOrEqual(
-    risers.y + risers.height,
-  );
-  expect(fallers.x, "Fallers starts where Risers starts").toBeCloseTo(
-    risers.x,
-    0,
-  );
-  expect(
-    overview.x,
-    "the overview sits right of the tables column",
-  ).toBeGreaterThanOrEqual(column.x + column.width);
-  expect(
-    column.width / (overview.x + overview.width - column.x),
-    "the tables column takes about 45% of the workspace",
-  ).toBeCloseTo(0.45, 1);
-});
-
-test("the down and up keys walk the selection and the overview through the visible rows, from the end of Risers into Fallers, and stop on the first and last row", async ({
-  page,
-  seedLeague,
-}) => {
-  const [dayZero] = dayZeros(1);
-  // item-0 rises most and item-1 less; item-2 falls most and item-3 less.
-  const league = await seedLeague(
-    leagueWithItems({
-      realm: "poe1",
-      standing: "current",
-      listed: 4,
-      synced: 4,
-      start: known(dayZero),
-      histories: fourItemsInThreeLeagues.a,
-    }),
-  );
-  const ranking = new RankingPage(page);
-
-  await ranking.goto({ leagues: [league.name], rankBy: league.name });
-  await expect(ranking.rowHeaders("Risers")).toHaveText([/item-0/, /item-1/]);
-  await expect(ranking.rowHeaders("Fallers")).toHaveText([/item-2/, /item-3/]);
-
-  await ranking.itemRow("Risers", "item-0").click();
-  await expect(
-    ranking.overviewPanel
-      .overview("item-0")
-      .getByRole("heading", { level: 2, name: "item-0", exact: true }),
-  ).toBeVisible();
-  await expect(ranking.row("Risers", "item-0")).toBeFocused();
-
-  // A key that stays is followed by one that moves, so a wrap or a lost focus shows up in the move.
-  const walk = [
-    { key: "ArrowUp", title: "Risers", item: "item-0" },
-    { key: "ArrowDown", title: "Risers", item: "item-1" },
-    { key: "ArrowDown", title: "Fallers", item: "item-2" },
-    { key: "ArrowDown", title: "Fallers", item: "item-3" },
-    { key: "ArrowDown", title: "Fallers", item: "item-3" },
-    { key: "ArrowUp", title: "Fallers", item: "item-2" },
-    { key: "ArrowUp", title: "Risers", item: "item-1" },
-  ] as const;
-  for (const { key, title, item } of walk) {
-    await page.keyboard.press(key);
-    await expect(
-      ranking.row(title, item),
-      `${key} lands on ${item}`,
-    ).toBeFocused();
-    await expect(
-      ranking.row(title, item),
-      `${key} selects ${item}`,
-    ).toHaveAttribute("aria-selected", "true");
-    await expect(
-      ranking.selectedRows,
-      `${key} leaves one row selected`,
-    ).toHaveCount(1);
-    await expect(
-      ranking.overviewPanel
-        .overview(item)
-        .getByRole("heading", { level: 2, name: item, exact: true }),
-      `the overview follows ${key} to ${item}`,
-    ).toBeVisible();
-    await expect(
-      page.getByRole("complementary"),
-      `one overview after ${key}`,
-    ).toHaveCount(1);
-  }
+  await ranking.layout.expectTablesStacked(panel, fullWidth);
 });
 
 test("pressing Rate turns the overview's lines from the Index into each League's real rate in the Base currency, Divine by default", async ({
@@ -257,229 +160,6 @@ test("pressing Rate turns the overview's lines from the Index into each League's
   await expect(
     ranking.overviewPanel.coverageLaneValue("item-0", dear.name),
   ).toHaveAttribute("title", "2,000 Divine on day 3");
-});
-
-test('the overview stays on the item through an "Up to day" and a "Rank by" change while it is a row, and a Type switch that drops it closes the overview and gives the tables their full width back', async ({
-  page,
-  seedLeague,
-}) => {
-  const [rankByDay, otherDay] = dayZeros(2);
-  // item-0 rises and item-1 falls in Currency in both Leagues; item-2 and item-3 do the same in Essence, so an Essence ranking holds rows without item-0.
-  const essenceToo = {
-    realm: "poe1",
-    listed: 4,
-    synced: 4,
-    types: ["Currency", "Currency", "Essence", "Essence"],
-    histories: [...oneRiserOneFaller, ...oneRiserOneFaller],
-  } as const;
-  const rankBy = await seedLeague(
-    leagueWithItems({
-      ...essenceToo,
-      standing: "current",
-      start: known(rankByDay),
-    }),
-  );
-  const other = await seedLeague(
-    leagueWithItems({
-      ...essenceToo,
-      standing: "ended",
-      start: known(otherDay),
-    }),
-  );
-  const ranking = new RankingPage(page);
-
-  await ranking.goto({
-    leagues: [rankBy.name, other.name],
-    rankBy: rankBy.name,
-  });
-  await ranking.itemRow("Risers", "item-0").click();
-  await ranking.expectOverviewOn("Risers", "item-0", "the click");
-
-  await ranking.upToDay.fill("2");
-  await expect(page).toHaveURL(/[?&]upTo=2(&|$)/);
-  await ranking.expectOverviewOn("Risers", "item-0", '"Up to day" 2');
-
-  await ranking.rankByTab(other.name).click();
-  await expect(ranking.activeRankByTab()).toHaveAccessibleName(other.name);
-  await ranking.expectOverviewOn("Risers", "item-0", `"Rank by" ${other.name}`);
-
-  await ranking.typeSelect.selectOption({ label: "Essence" });
-
-  await expect(ranking.rowHeaders("Risers")).toHaveText([/item-2/]);
-  await expect(ranking.rowHeaders("Fallers")).toHaveText([/item-3/]);
-  await expect(page.getByRole("complementary")).toHaveCount(0);
-  await expect(ranking.selectedRows).toHaveCount(0);
-  for (const title of ["Risers", "Fallers"] as const) {
-    await expect(ranking.columnHeader(title, "Volume")).toBeVisible();
-    await expect(ranking.columnHeader(title, "Day 0–2")).toBeVisible();
-  }
-
-  await ranking.expectTablesSideBySide();
-});
-
-test('Esc or "×" closes the overview, gives the tables their full width back with volume and sparkline, and leaves focus on the last selected row', async ({
-  page,
-  seedLeague,
-}) => {
-  const [dayZero] = dayZeros(1);
-  const league = await seedLeague(
-    leagueWithItems({
-      realm: "poe1",
-      standing: "current",
-      listed: 2,
-      synced: 2,
-      start: known(dayZero),
-      histories: oneRiserOneFaller,
-    }),
-  );
-  const ranking = new RankingPage(page);
-  const closedOn = async (
-    title: RankingTableTitle,
-    item: string,
-    after: string,
-  ) => {
-    for (const table of ["Risers", "Fallers"] as const) {
-      await expect(
-        ranking.columnHeader(table, "Volume"),
-        `${table} shows Volume again after ${after}`,
-      ).toBeVisible();
-      await expect(
-        ranking.columnHeader(table, "Day 0–3"),
-        `${table} shows the sparkline again after ${after}`,
-      ).toBeVisible();
-    }
-    await expect(
-      page.getByRole("complementary"),
-      `no overview after ${after}`,
-    ).toHaveCount(0);
-    await expect(
-      ranking.selectedRows,
-      `no row selected after ${after}`,
-    ).toHaveCount(0);
-    await expect(
-      ranking.row(title, item),
-      `${item} keeps focus after ${after}`,
-    ).toBeFocused();
-    await ranking.expectTablesSideBySide();
-  };
-
-  await ranking.goto({ leagues: [league.name], rankBy: league.name });
-  await ranking.itemRow("Risers", "item-0").click();
-  await expect(ranking.overviewPanel.overview("item-0")).toBeVisible();
-  await page.keyboard.press("ArrowDown");
-  await expect(ranking.overviewPanel.overview("item-1")).toBeVisible();
-
-  await page.keyboard.press("Escape");
-
-  await closedOn("Fallers", "item-1", "Esc");
-
-  await ranking.itemRow("Risers", "item-0").click();
-  await ranking.overviewPanel.overviewCloseButton("item-0").click();
-
-  await closedOn("Risers", "item-0", 'the "×"');
-});
-
-test('a late item\'s lane reads "no data" before its first point, a short League\'s line and lane end at its last day marked "day 2 of 3", and a League where the item is not traded has no line and a lane reading "Not traded"', async ({
-  page,
-  seedLeague,
-}) => {
-  const [rankByDay, lateDay, shortDay, notTradedDay] = dayZeros(4);
-  // item-0 rises from Day 0 through day 3 in `rankBy`; item-1 sets each other League's days, so its reach never hangs on item-0.
-  const rankBy = await seedLeague(
-    leagueWithItems({
-      realm: "poe1",
-      standing: "current",
-      listed: 2,
-      synced: 2,
-      start: known(rankByDay),
-      histories: oneRiserOneFaller,
-    }),
-  );
-  const late = await seedLeague(
-    leagueWithItems({
-      realm: "poe1",
-      standing: "ended",
-      listed: 2,
-      synced: 2,
-      start: known(lateDay),
-      histories: [
-        [
-          { day: 2, rate: 1, volume: 100 },
-          { day: 3, rate: 1.4, volume: 100 },
-        ],
-        daily([1, 0.9, 0.7, 0.5]),
-      ],
-    }),
-  );
-  const short = await seedLeague(
-    leagueWithItems({
-      realm: "poe1",
-      standing: "ended",
-      listed: 2,
-      synced: 2,
-      start: known(shortDay),
-      histories: oneRiserOneFallerToDayTwo,
-    }),
-  );
-  const notTraded = await seedLeague(
-    leagueWithItems({
-      realm: "poe1",
-      standing: "ended",
-      listed: 2,
-      synced: 2,
-      start: known(notTradedDay),
-      histories: [[], daily([1, 0.9, 0.7, 0.5])],
-    }),
-  );
-  const ranking = new RankingPage(page);
-
-  await ranking.goto({
-    leagues: [rankBy.name, late.name, short.name, notTraded.name],
-    rankBy: rankBy.name,
-  });
-  await ranking.itemRow("Risers", "item-0").click();
-
-  await expect(ranking.overviewPanel.coverageLanes("item-0")).toHaveCount(4);
-  await expect(
-    ranking.overviewPanel.coverageLane("item-0", late.name),
-  ).toContainText("no data");
-  await expect(
-    ranking.overviewPanel.coverageLane("item-0", short.name),
-  ).toContainText("day 2 of 3");
-  await expect(
-    ranking.overviewPanel.coverageLane("item-0", notTraded.name),
-  ).toContainText("Not traded");
-  await expect(
-    ranking.overviewPanel.coverageLane("item-0", rankBy.name),
-  ).not.toContainText(/no data|day \d+ of \d+|Not traded/);
-  await expect(ranking.overviewPanel.chartLines("item-0")).toHaveCount(3);
-  await expect(
-    await ranking.overviewPanel.chartLine("item-0", notTraded.name),
-    "no line where item-0 is not traded",
-  ).toHaveCount(0);
-
-  const full = await ranking.overviewPanel.chartLineSpan("item-0", rankBy.name);
-  expect(full.from, `the line of ${rankBy.name} starts on Day 0`).toBeCloseTo(
-    0,
-    1,
-  );
-  expect(full.to, `the line of ${rankBy.name} runs to day 3`).toBeCloseTo(1, 1);
-  expect(
-    (await ranking.overviewPanel.chartLineSpan("item-0", late.name)).from,
-    "the late line starts at its first point, day 2",
-  ).toBeCloseTo(2 / 3, 1);
-  expect(
-    (await ranking.overviewPanel.coverageLaneSpan("item-0", late.name)).from,
-    "the late lane is drawn from day 2, after its no data",
-  ).toBeCloseTo(2 / 3, 1);
-  expect(
-    (await ranking.overviewPanel.coverageLaneSpan("item-0", short.name)).to,
-    "the short lane ends at its last day, day 2",
-  ).toBeCloseTo(2 / 3, 1);
-  expect(
-    (await ranking.overviewPanel.chartLineSpan("item-0", short.name)).to,
-    "the short line ends at its last day, day 2",
-  ).toBeCloseTo(2 / 3, 1);
 });
 
 test('with one League selected, the verdict reads "Only {league} selected" instead of a count across leagues, and the chart draws one line', async ({

@@ -1,9 +1,32 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
 import { OverviewPanel } from "./overview-panel.page";
+import { RankingLayout } from "./ranking-layout.page";
 import { escapeRegExp } from "./text";
 
 export type RankingTableTitle = "Risers" | "Fallers";
+
+/** A row the ranking is expected to hold: its item, its Change, and whether it is marked low volume. */
+export type ExpectedRow = {
+  readonly item: string;
+  readonly change: string;
+  readonly lowVolume?: boolean;
+};
+
+/** Every choice of the ranking controls and the ranking they draw, as `expectSelection` reads them back. */
+export type ExpectedSelection = {
+  readonly base: string;
+  readonly upToDay: number;
+  readonly lowVolumeShown: boolean;
+  readonly rankBy: string;
+  /** Every League checked in the Leagues picker, and no other. */
+  readonly leagues: readonly string[];
+  /** Only the rows whose name holds this text are read, so items the seed does not own stay out of the lists. */
+  readonly itemsMatching: string;
+  /** The full lists of rows matching `itemsMatching`, in rank order. */
+  readonly risers: readonly ExpectedRow[];
+  readonly fallers: readonly ExpectedRow[];
+};
 
 /** The ranking screen at `/`, reached by role only, so the pages `cacheComponents` keeps hidden stay out of reach. */
 export class RankingPage {
@@ -20,9 +43,17 @@ export class RankingPage {
   readonly newDataNotice: Locator;
   /** The overview panel comparing the selected item across the selected Leagues. */
   readonly overviewPanel: OverviewPanel;
+  /** Where the screen lays out its tables, the overview beside them and the notes above them. */
+  readonly layout: RankingLayout;
+  /** The note shown in place of the tables when no League is selected. */
+  readonly noLeagueSelected: Locator;
 
   constructor(private readonly page: Page) {
     this.overviewPanel = new OverviewPanel(page);
+    this.layout = new RankingLayout(this);
+    this.noLeagueSelected = page
+      .getByText("Select a league to see its ranking.", { exact: true })
+      .filter({ visible: true });
     this.controls = page.getByRole("group", { name: "Ranking controls" });
     this.typeSelect = this.controls.getByRole("combobox", { name: "Type" });
     this.upToDay = this.controls.getByRole("spinbutton", { name: "Up to day" });
@@ -177,53 +208,90 @@ export class RankingPage {
     ).toHaveCount(1);
   }
 
-  table(title: RankingTableTitle): Locator {
-    return this.page.getByRole("region", { name: title, exact: true });
+  /**
+   * Asserts the overview is closed and the tables have their full width back, side by side with their Volume column and the
+   * sparkline column headed `window`, no row selected and `item`'s row in the table titled `title` keeping focus; `after`
+   * names the step that led here, for the failure message.
+   */
+  async expectOverviewClosedOn(
+    title: RankingTableTitle,
+    item: string,
+    after: string,
+    window: string,
+  ): Promise<void> {
+    for (const table of ["Risers", "Fallers"] as const) {
+      await expect(
+        this.columnHeader(table, "Volume"),
+        `${table} shows Volume again after ${after}`,
+      ).toBeVisible();
+      await expect(
+        this.columnHeader(table, window),
+        `${table} shows the sparkline again after ${after}`,
+      ).toBeVisible();
+    }
+    await expect(
+      this.page.getByRole("complementary"),
+      `no overview after ${after}`,
+    ).toHaveCount(0);
+    await expect(
+      this.selectedRows,
+      `no row selected after ${after}`,
+    ).toHaveCount(0);
+    await expect(
+      this.row(title, item),
+      `${item} keeps focus after ${after}`,
+    ).toBeFocused();
+    await this.layout.expectTablesSideBySide();
   }
 
   /**
-   * Asserts the Risers and Fallers tables sit side by side, on the same top and equally wide, as they do with no overview open.
-   * Reads the boxes once, so it needs a settle point first.
+   * Asserts the controls hold `expected`'s Base currency, "Up to day", Show low volume, "Rank by" tab and Leagues, and the
+   * tables rank `expected`'s rows with their Changes over the Window it sets. Opens and closes the Leagues picker on the way.
    */
-  async expectTablesSideBySide(): Promise<void> {
-    const risers = await this.table("Risers").boundingBox();
-    const fallers = await this.table("Fallers").boundingBox();
-    expect(risers, "the Risers table has no box").not.toBeNull();
-    expect(fallers, "the Fallers table has no box").not.toBeNull();
-    if (risers === null || fallers === null) return;
-    expect(
-      risers.x + risers.width,
-      "Risers ends left of where Fallers starts",
-    ).toBeLessThanOrEqual(fallers.x);
-    expect(
-      fallers.y,
-      "Fallers sits beside Risers, on the same top",
-    ).toBeCloseTo(risers.y, 0);
-    expect(fallers.width, "the two tables are equally wide").toBeCloseTo(
-      risers.width,
-      0,
+  async expectSelection(expected: ExpectedSelection): Promise<void> {
+    await expect(this.segment("Base currency", expected.base)).toBeChecked();
+    await expect(this.upToDay).toHaveValue(String(expected.upToDay));
+    await expect(this.lowVolumeSwitch).toBeChecked({
+      checked: expected.lowVolumeShown,
+    });
+    await expect(this.activeRankByTab()).toHaveAccessibleName(expected.rankBy);
+    const leagues = await this.openLeagues();
+    for (const league of expected.leagues) {
+      await expect(
+        leagues.getByRole("checkbox", { name: league, exact: true }),
+      ).toBeChecked();
+    }
+    await expect(leagues.getByRole("checkbox", { checked: true })).toHaveCount(
+      expected.leagues.length,
     );
+    await this.page.keyboard.press("Escape");
+    for (const [title, rows] of [
+      ["Risers", expected.risers],
+      ["Fallers", expected.fallers],
+    ] as const) {
+      await expect(
+        this.rowHeaders(title).filter({ hasText: expected.itemsMatching }),
+      ).toHaveText(rows.map(({ item }) => new RegExp(escapeRegExp(item))));
+    }
+    await expect(
+      this.columnHeader("Risers", `Day 0–${expected.upToDay}`),
+    ).toBeVisible();
+    for (const [title, rows] of [
+      ["Risers", expected.risers],
+      ["Fallers", expected.fallers],
+    ] as const) {
+      for (const { item, change, lowVolume } of rows) {
+        await expect(await this.cell(title, item, "Change")).toHaveText(change);
+        if (lowVolume === true)
+          await expect(
+            this.row(title, item).getByText("low volume", { exact: true }),
+          ).toBeVisible();
+      }
+    }
   }
 
-  /** Asserts `element` ends above where the Risers and Fallers tables start. Reads the boxes once, so it needs a settle point first. */
-  async expectAboveTables(element: Locator): Promise<void> {
-    const [above, risers, fallers] = await Promise.all([
-      element.boundingBox(),
-      this.table("Risers").boundingBox(),
-      this.table("Fallers").boundingBox(),
-    ]);
-    expect(above, "the element above the tables has no box").not.toBeNull();
-    expect(risers, "the Risers table has no box").not.toBeNull();
-    expect(fallers, "the Fallers table has no box").not.toBeNull();
-    if (above === null || risers === null || fallers === null) return;
-    expect(
-      above.y + above.height,
-      "the element ends above the Risers table",
-    ).toBeLessThanOrEqual(risers.y);
-    expect(
-      above.y + above.height,
-      "the element ends above the Fallers table",
-    ).toBeLessThanOrEqual(fallers.y);
+  table(title: RankingTableTitle): Locator {
+    return this.page.getByRole("region", { name: title, exact: true });
   }
 
   /** The column header named `column` in the table titled `title`, such as "Change" or a chip column's League. */
