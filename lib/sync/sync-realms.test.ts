@@ -15,6 +15,7 @@ import {
 } from "@/test/factories/poe-ninja";
 import { fakeClock } from "@/test/mocks/clock";
 import {
+  cutCoreSecondaryDetails,
   etagFor,
   fakePoeNinjaFetch,
   type Interruption,
@@ -22,9 +23,14 @@ import {
 import {
   closeLocalDatabase,
   emptyLeagueTables,
-  localDatabase,
   localSupabaseDatabaseUrl,
 } from "@/test/helpers/local-database";
+import {
+  storedHistory,
+  storedHistoryRowCount,
+  storedItemIds,
+  type StoredHistoryRow,
+} from "@/test/helpers/stored-rows";
 
 beforeEach(async () => {
   await emptyLeagueTables();
@@ -33,6 +39,24 @@ beforeEach(async () => {
 afterAll(async () => {
   await closeLocalDatabase();
 });
+
+async function storedLeagues(realms: readonly Realm[]) {
+  const reader = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    const states = await Promise.all(
+      realms.map((realm) => reader.leagueStates({ realm })),
+    );
+    return states.flat().map(({ league, standing, start }) => ({
+      realm: league.realm,
+      name: league.name,
+      standing,
+      dayZero: start.kind === "known" ? start.dayZero : null,
+      corePair: start.kind === "unread" ? null : start.corePair,
+    }));
+  } finally {
+    await reader.close();
+  }
+}
 
 function economiesFor(realm: Realm, names: string[]) {
   return Object.fromEntries(
@@ -105,9 +129,7 @@ test("stores each realm's economy and old economy leagues, hardcore challenge le
     await store.close();
   }
 
-  const stored = await localDatabase()<{ realm: string; name: string }[]>`
-    select realm, name from leagues
-  `;
+  const stored = await storedLeagues(["poe1", "poe2"]);
   expect(stored.map(({ realm, name }) => `${realm}/${name}`).sort()).toEqual(
     [
       "poe1/Covens",
@@ -164,50 +186,35 @@ test("stores on each league its Day 0 as the first day of its Core pair history,
     await store.close();
   }
 
-  const stored = await localDatabase()<
-    {
-      realm: string;
-      name: string;
-      dayZero: string | null;
-      corePrimary: string | null;
-      coreSecondary: string | null;
-    }[]
-  >`
-    select realm, name, day_zero::text as "dayZero", core_primary as "corePrimary", core_secondary as "coreSecondary"
-    from leagues
-    order by realm, name
-  `;
-  expect(stored).toEqual([
+  const stored = await storedLeagues(["poe1", "poe2"]);
+  expect(
+    stored.map(({ realm, name, dayZero, corePair }) => ({
+      realm,
+      name,
+      dayZero,
+      corePair,
+    })),
+  ).toEqual([
     {
       realm: "poe1",
       name: "Covens",
       dayZero: "2026-11-20",
-      corePrimary: "chaos",
-      coreSecondary: "divine",
+      corePair: { primary: "chaos", secondary: "divine" },
     },
     {
       realm: "poe2",
       name: "Runes of Aldur",
       dayZero: "2026-11-14",
-      corePrimary: "divine",
-      coreSecondary: "chaos",
+      corePair: { primary: "divine", secondary: "chaos" },
     },
   ]);
 });
 
-type HistoryRow = {
-  itemId: string;
-  pair: string;
-  day: string;
-  rate: number;
-  volume: number;
-};
-
 function servedHistory(
   economies: Record<string, TypeEconomy>,
   types: readonly string[],
-): HistoryRow[] {
-  const rows = new Map<string, HistoryRow>();
+): StoredHistoryRow[] {
+  const rows = new Map<string, StoredHistoryRow>();
   for (const type of types) {
     const { overview, details } = economies[type];
     for (const item of [...overview.items, ...overview.core.items]) {
@@ -228,7 +235,7 @@ function servedHistory(
   return [...rows.values()];
 }
 
-function byKey(a: HistoryRow, b: HistoryRow): number {
+function byKey(a: StoredHistoryRow, b: StoredHistoryRow): number {
   return `${a.itemId}|${a.pair}|${a.day}`.localeCompare(
     `${b.itemId}|${b.pair}|${b.day}`,
   );
@@ -257,11 +264,7 @@ test("stores the history of every item each type of the realm's list serves, cor
     await store.close();
   }
 
-  const stored = await localDatabase()<HistoryRow[]>`
-    select item_id as "itemId", pair, day::text as day, rate, volume
-    from item_history
-    where realm = ${realm} and league = 'Covens'
-  `;
+  const stored = await storedHistory({ realm, name: "Covens" });
   const expected = servedHistory(economy, REALM_TYPES[realm]);
   expect(expected.length).toBeGreaterThan(0);
   expect([...stored].sort(byKey)).toEqual(expected.sort(byKey));
@@ -315,31 +318,21 @@ test("running the same sync twice stores each history row of a league, item, pai
     }
   }
 
-  const database = localDatabase();
-  const stored = await database<HistoryRow[]>`
-    select item_id as "itemId", pair, day::text as day, rate, volume
-    from item_history
-    where realm = ${realm} and league = 'Covens'
-  `;
+  const stored = await storedHistory({ realm, name: "Covens" });
   const expected = servedHistory(secondEconomy, types);
   expect(expected.some(({ day }) => day === "2026-11-23")).toBe(true);
   expect([...stored].sort(byKey)).toEqual(expected.sort(byKey));
-  const [{ rows }] = await database<
-    { rows: number }[]
-  >`select count(*)::int as rows from item_history`;
-  expect(rows).toBe(expected.length);
+  expect(await storedHistoryRowCount()).toBe(expected.length);
 
-  const leagues = await database<
-    { realm: string; name: string }[]
-  >`select realm, name from leagues`;
-  expect(leagues).toEqual([{ realm, name: "Covens" }]);
-  const items = await database<
-    { itemId: string }[]
-  >`select item_id as "itemId" from items where realm = ${realm}`;
+  const leagues = await storedLeagues([realm]);
+  expect(leagues.map(({ name }) => ({ realm, name }))).toEqual([
+    { realm, name: "Covens" },
+  ]);
+  const items = await storedItemIds(realm);
   const servedItemIds = [
     ...new Set(expected.map(({ itemId }) => itemId)),
   ].sort();
-  expect(items.map(({ itemId }) => itemId).sort()).toEqual(servedItemIds);
+  expect(items.sort()).toEqual(servedItemIds);
 });
 
 test("within each league, every Currency request, overview and details, reaches poe.ninja before any request of another type", async () => {
@@ -441,11 +434,9 @@ test("stores a PoE 1 league's Exalted Orb history, every pair and day, as an ord
     await store.close();
   }
 
-  const stored = await localDatabase()<HistoryRow[]>`
-    select item_id as "itemId", pair, day::text as day, rate, volume
-    from item_history
-    where realm = ${realm} and league = 'Covens' and item_id = 'exalted'
-  `;
+  const stored = (await storedHistory({ realm, name: "Covens" })).filter(
+    ({ itemId }) => itemId === "exalted",
+  );
   const expected = servedHistory(economy, ["Currency"]).filter(
     ({ itemId }) => itemId === "exalted",
   );
@@ -536,22 +527,11 @@ test("a PoE 2 league poe.ninja stops listing stays stored with its Day 0 and eve
     }
   }
 
-  const database = localDatabase();
-  const leagues = await database<
-    { name: string; dayZero: string | null; standing: string }[]
-  >`
-    select name, day_zero::text as "dayZero", standing
-    from leagues
-    where realm = ${realm}
-  `;
-  expect(leagues).toEqual([
-    { name: league, dayZero: "2026-11-14", standing: "ended" },
-  ]);
-  const stored = await database<HistoryRow[]>`
-    select item_id as "itemId", pair, day::text as day, rate, volume
-    from item_history
-    where realm = ${realm} and league = ${league}
-  `;
+  const leagues = await storedLeagues([realm]);
+  expect(
+    leagues.map(({ name, dayZero, standing }) => ({ name, dayZero, standing })),
+  ).toEqual([{ name: league, dayZero: "2026-11-14", standing: "ended" }]);
+  const stored = await storedHistory({ realm, name: league });
   const expected = servedHistory(economy, types);
   expect(expected.length).toBeGreaterThan(0);
   expect([...stored].sort(byKey)).toEqual(expected.sort(byKey));
@@ -598,11 +578,7 @@ test("a request poe.ninja answers 429 or 5xx is retried after waits that start a
     await store.close();
   }
 
-  const stored = await localDatabase()<HistoryRow[]>`
-    select item_id as "itemId", pair, day::text as day, rate, volume
-    from item_history
-    where realm = ${realm} and league = 'Covens'
-  `;
+  const stored = await storedHistory({ realm, name: "Covens" });
   const expected = servedHistory(economy, REALM_TYPES[realm]);
   expect(expected.length).toBeGreaterThan(0);
   expect([...stored].sort(byKey)).toEqual(expected.sort(byKey));
@@ -691,11 +667,7 @@ test.each([
       `retry start after Retry-After: ${retryAfter}`,
     ).toBeGreaterThanOrEqual(earliestRetry(attempts[0].startedAt));
 
-    const stored = await localDatabase()<HistoryRow[]>`
-      select item_id as "itemId", pair, day::text as day, rate, volume
-      from item_history
-      where realm = ${realm} and league = 'Covens'
-    `;
+    const stored = await storedHistory({ realm, name: "Covens" });
     const expected = servedHistory(economy, REALM_TYPES[realm]);
     expect(expected.length).toBeGreaterThan(0);
     expect([...stored].sort(byKey)).toEqual(expected.sort(byKey));
@@ -718,20 +690,13 @@ test("a request whose answer was stored before sends If-None-Match with its ETag
       },
     },
   };
-  const database = localDatabase();
   const storedState = async () => ({
-    leagues: await database<
-      { realm: string; name: string; dayZero: string | null }[]
-    >`
-      select realm, name, day_zero::text as "dayZero" from leagues order by realm, name
-    `,
-    history: [
-      ...(await database<HistoryRow[]>`
-        select item_id as "itemId", pair, day::text as day, rate, volume
-        from item_history
-        where realm = ${realm} and league = 'Covens'
-      `),
-    ].sort(byKey),
+    leagues: (await storedLeagues([realm])).map(({ realm, name, dayZero }) => ({
+      realm,
+      name,
+      dayZero,
+    })),
+    history: (await storedHistory({ realm, name: "Covens" })).sort(byKey),
   });
 
   const runs = [];
@@ -810,13 +775,11 @@ test("a run cut short is resumed by the next run, which requests none of the ite
     times: 1,
   };
   const itemOf = (url: string) => detailsItemId(economy, url);
-  const storedItemIds = async () =>
+  const itemIdsWithHistory = async () =>
     new Set(
-      (
-        await localDatabase()<{ itemId: string }[]>`
-          select distinct item_id as "itemId" from item_history where realm = ${realm} and league = 'Covens'
-        `
-      ).map(({ itemId }) => itemId),
+      (await storedHistory({ realm, name: "Covens" })).map(
+        ({ itemId }) => itemId,
+      ),
     );
 
   const clock = fakeClock();
@@ -839,7 +802,7 @@ test("a run cut short is resumed by the next run, which requests none of the ite
   } finally {
     await firstStore.close();
   }
-  const storedBeforeCut = await storedItemIds();
+  const storedBeforeCut = await itemIdsWithHistory();
   const cutItemId = economy[cutType].details[cutDetailsId].item.id;
   expect(storedBeforeCut.size).toBeGreaterThan(0);
   expect(storedBeforeCut.has(cutItemId)).toBe(false);
@@ -870,11 +833,7 @@ test("a run cut short is resumed by the next run, which requests none of the ite
     ),
   );
 
-  const stored = await localDatabase()<HistoryRow[]>`
-    select item_id as "itemId", pair, day::text as day, rate, volume
-    from item_history
-    where realm = ${realm} and league = 'Covens'
-  `;
+  const stored = await storedHistory({ realm, name: "Covens" });
   expect([...stored].sort(byKey)).toEqual(
     servedHistory(economy, types).sort(byKey),
   );
@@ -1029,22 +988,13 @@ test("a run cut short after the Currency overview and before the Core pair item 
       economies: { Covens: economy },
     },
   };
-  const { core } = economy.Currency.overview;
-  const coreSecondaryDetailsId = core.items.find(
-    ({ id }) => id === core.secondary,
-  )?.detailsId;
-  const cut: Interruption = {
-    matches: (url) =>
-      url.pathname.endsWith("/details") &&
-      url.searchParams.get("type") === "Currency" &&
-      url.searchParams.get("id") === coreSecondaryDetailsId,
-    status: 404,
-    times: 1,
-  };
-  const storedLeagues = () =>
-    localDatabase()<{ realm: string; name: string; dayZero: string | null }[]>`
-      select realm, name, day_zero::text as "dayZero" from leagues order by realm, name
-    `;
+  const cut = cutCoreSecondaryDetails({ league: "Covens", economy });
+  const storedDayZeros = async () =>
+    (await storedLeagues([realm])).map(({ realm, name, dayZero }) => ({
+      realm,
+      name,
+      dayZero,
+    }));
 
   const clock = fakeClock();
   const poeNinja = fakePoeNinjaFetch({
@@ -1066,7 +1016,7 @@ test("a run cut short after the Currency overview and before the Core pair item 
   } finally {
     await firstStore.close();
   }
-  expect(await storedLeagues()).toEqual([
+  expect(await storedDayZeros()).toEqual([
     { realm, name: "Covens", dayZero: null },
   ]);
 
@@ -1082,7 +1032,7 @@ test("a run cut short after the Currency overview and before the Core pair item 
     await secondStore.close();
   }
 
-  expect(await storedLeagues()).toEqual([
+  expect(await storedDayZeros()).toEqual([
     { realm, name: "Covens", dayZero: "2026-11-20" },
   ]);
 });
@@ -1105,13 +1055,7 @@ test("an ended league whose pass completed is never requested again, and its sto
     days: 5,
   });
   const endedHistory = async () =>
-    [
-      ...(await localDatabase()<HistoryRow[]>`
-        select item_id as "itemId", pair, day::text as day, rate, volume
-        from item_history
-        where realm = ${realm} and league = ${ended}
-      `),
-    ].sort(byKey);
+    (await storedHistory({ realm, name: ended })).sort(byKey);
 
   const clock = fakeClock();
   const runs = [];
@@ -1175,13 +1119,7 @@ test("a current league whose complete pass started less than 30 minutes ago is n
     days: 4,
   });
   const currentHistory = async () =>
-    [
-      ...(await localDatabase()<HistoryRow[]>`
-        select item_id as "itemId", pair, day::text as day, rate, volume
-        from item_history
-        where realm = ${realm} and league = ${current}
-      `),
-    ].sort(byKey);
+    (await storedHistory({ realm, name: current })).sort(byKey);
   const leagueUrls = (requests: readonly { url: string }[]) =>
     requests
       .map(({ url }) => url)
