@@ -193,7 +193,7 @@ The **Reuse audit** section above is the rest of the handover: the next author r
      was run once at install and returned output. -->
 
 **Tool & run commands**
-- Single flow: `pnpm test:e2e -- e2e/<journey>.spec.ts`
+- Single flow: `pnpm test:e2e e2e/<journey>.spec.ts` (no `--` before the path: Playwright would drop the filter and run every flow)
 - Full suite (not yours to run; it runs only when the post-feature gate in Project facts names it): `pnpm test:e2e`
 - Formatter / linter: `pnpm exec eslint --fix <path>`
 - Run from the repo root. `baseURL` is `http://localhost:3000`, so `page.goto("/")` works.

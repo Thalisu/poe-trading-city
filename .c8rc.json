@@ -1,0 +1,6 @@
+{
+  "include": ["scripts/ci/**/*.ts"],
+  "all": true,
+  "reporter": ["json-summary", "text-summary"],
+  "reports-dir": "coverage"
+}

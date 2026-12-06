@@ -184,7 +184,7 @@ The **Reuse audit** section above is the rest of the handover: the next author r
      was run once at install and returned output. -->
 
 **Framework & run commands**
-- Single file: `pnpm test -- <path>.test.ts`
+- Single file: `pnpm test <path>.test.ts` (no `--` before the path: Vitest would drop the filter and run the whole suite)
 - Full suite: `pnpm test`
 - Formatter: `pnpm exec eslint --fix <path>`
 - `pnpm test` is `vitest run --passWithNoTests`: a path matching no file exits 0 with "No test files found", so confirm your file is in the run. Bare `pnpm exec vitest` starts watch mode.
