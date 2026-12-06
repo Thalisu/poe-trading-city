@@ -90,7 +90,7 @@ export function RankingTable(props: {
                 <td className="col-rank num">{row.rank}</td>
                 <th scope="row" className="col-item">
                   <span className="item">
-                    <ItemIcon name={row.item.name} />
+                    <ItemIcon name={row.item.name} image={row.item.image} />
                     <span className="item-name">{row.item.name}</span>
                     {row.start.kind === "late" ? (
                       <span

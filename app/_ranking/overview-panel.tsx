@@ -56,7 +56,7 @@ export function OverviewPanel(props: {
     >
       <header className="overview-head">
         <div className="overview-heading">
-          <ItemIcon name={item.name} />
+          <ItemIcon name={item.name} image={item.image} />
           <h2 id="overview-title" className="overview-title">
             {item.name}
           </h2>

@@ -138,6 +138,63 @@ test("the store runs every query as an unnamed statement, so a transaction-mode 
   expect(relay.parsedStatementNames.filter((name) => name !== "")).toEqual([]);
 });
 
+test("rankingInputs gives each synced item the image path poe.ninja's overview lists for it", async () => {
+  const type = "Fragment";
+  const economies = leagueEconomy("poe1", REALM_TYPES.poe1);
+  const scenario: PoeNinjaScenario = {
+    poe1: {
+      indexState: {
+        economyLeagues: [indexStateLeague("poe1", "Covens")],
+        oldEconomyLeagues: [],
+        buildLeagues: [],
+      },
+      economies: { Covens: economies },
+    },
+  };
+  const { overview } = economies[type];
+  const imageByItemId = new Map(
+    [...overview.core.items, ...overview.items].map((item) => [
+      item.id,
+      item.image,
+    ]),
+  );
+  const clock = fakeClock();
+  const poeNinja = fakePoeNinjaFetch({ scenario, clock });
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+
+  try {
+    await syncRealms({ realms: ["poe1"], fetch: poeNinja.fetch, clock, store });
+    const [covens] = await store.leagueStates({ realm: "poe1" });
+    if (covens?.start.kind !== "known")
+      throw new Error(
+        "expected the synced League to have its Core pair and Day 0",
+      );
+
+    const inputs = await store.rankingInputs({
+      league: covens.league,
+      type,
+      throughDay: leagueDay(2),
+      base: covens.start.corePair.primary,
+    });
+
+    expect(inputs.kind).toBe("read");
+    const items = inputs.kind === "read" ? inputs.items : [];
+    expect(items.map(({ itemId }) => itemId)).toEqual(
+      expect.arrayContaining(overview.items.map(({ id }) => id)),
+    );
+    expect(items).toEqual(
+      items.map(({ itemId }) =>
+        expect.objectContaining({
+          itemId,
+          image: imageByItemId.get(itemId) ?? null,
+        }),
+      ),
+    );
+  } finally {
+    await store.close();
+  }
+});
+
 test("rankingInputs answers within one second for a League of 300 items with 100 days of history each", async () => {
   const [type] = REALM_TYPES.poe1;
   const sql = localDatabase();

@@ -95,7 +95,7 @@ function seriesFromDayZero(
 
 export function unrankedRow(
   dayZero: IsoDay,
-  { itemId, name, points }: PivotHistory,
+  { itemId, name, image, points }: PivotHistory,
   volumeFloor: Volume,
 ): RankedRow {
   const first = points[0];
@@ -107,7 +107,7 @@ export function unrankedRow(
     points.reduce((sum, point) => sum + point.volume, 0) / points.length,
   );
   return {
-    item: { itemId, name },
+    item: { itemId, name, image },
     rank: 0 as Rank,
     change: (last.rate / first.rate - 1) as Change,
     volume: averageVolume,

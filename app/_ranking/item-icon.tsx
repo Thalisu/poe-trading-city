@@ -1,11 +1,27 @@
+import Image from "next/image";
 import type { CSSProperties } from "react";
+import type { ImagePath } from "@/lib/economy/types";
+
+const POE_NINJA_HOST = "https://poe.ninja";
 
 /**
- * The store keeps no item art yet, so the icon is the item's monogram on a tile whose hue is fixed by its name:
- * the same item wears the same tile in every table and League.
+ * The item's poe.ninja artwork. An item stored before the store kept images has none until its next overview,
+ * so it wears its monogram on a tile whose hue is fixed by its name: the same item wears the same tile in every table and League.
  */
-export function ItemIcon(props: { name: string }) {
-  const { name } = props;
+export function ItemIcon(props: { name: string; image: ImagePath | null }) {
+  const { name, image } = props;
+  if (image !== null) {
+    return (
+      <Image
+        className="item-icon item-icon-art"
+        src={new URL(image, POE_NINJA_HOST).href}
+        alt={`${name} icon`}
+        width={32}
+        height={32}
+        unoptimized
+      />
+    );
+  }
   const words = name.split(/\s+/).filter((word) => /^[A-Za-z0-9]/.test(word));
   const monogram = (
     words.length > 1

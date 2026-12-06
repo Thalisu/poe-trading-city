@@ -387,6 +387,16 @@ export class RankingPage {
       .filter({ has: this.page.getByRole("rowheader", { name: item }) });
   }
 
+  /**
+   * The artwork icon of `item` inside `scope`, such as its row or its overview: an `<img>` named "{item} icon". The monogram
+   * tile an item without artwork wears carries the same name as a `role="img"` span, so the tag tells the two apart.
+   */
+  itemArtwork(scope: Locator, item: string): Locator {
+    return scope
+      .locator("img")
+      .and(this.page.getByRole("img", { name: `${item} icon`, exact: true }));
+  }
+
   /** The sparkline of `item`'s row in the table titled `title`; matched on the name it starts with, since a late item names its first day. */
   sparkline(title: RankingTableTitle, item: string): Locator {
     return this.row(title, item).getByRole("img", {

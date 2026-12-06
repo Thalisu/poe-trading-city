@@ -12,6 +12,7 @@ import type {
   ItemStart,
   LeagueFacts,
   LeagueComparison,
+  RankedItem,
   RankingQuery,
   Standing,
   Table,
@@ -64,8 +65,8 @@ export async function readComparison(args: {
       if (first === undefined)
         throw new RangeError("A selection holds at least one League");
       const all = [first, ...rest];
-      const name = all.find((entry) => entry.name !== undefined)?.name;
-      if (name === undefined)
+      const held = all.find((entry) => entry.held !== undefined)?.held;
+      if (held === undefined)
         throw new Error(`Item ${item} has no data in any selected League`);
       const comparisons: [LeagueComparison, ...LeagueComparison[]] = [
         first.comparison,
@@ -76,7 +77,7 @@ export async function readComparison(args: {
         return { kind: "not-ranked", league: first.comparison.league };
       return {
         kind: "compared",
-        item: { itemId: item, name },
+        item: { itemId: item, name: held.name, image: held.image },
         leagues: comparisons,
         verdict:
           leagues.others.length === 0
@@ -105,12 +106,15 @@ function compareLeague(
   inputs: RankingInputs | undefined,
   item: ItemId,
   query: RankingQuery,
-): { name: string | undefined; comparison: LeagueComparison } {
+): {
+  held: Pick<RankedItem, "name" | "image"> | undefined;
+  comparison: LeagueComparison;
+} {
   if (inputs === undefined || inputs.kind === "unstarted")
     throw new Error(`League ${league} has not started`);
   const { base } = inputs;
   if (base.kind === "unsynced")
-    return { name: undefined, comparison: { kind: "base-unsynced", league } };
+    return { held: undefined, comparison: { kind: "base-unsynced", league } };
   const reach = reachOf(
     leagueDayOf(inputs.dayZero, inputs.lastDay),
     query.upTo,
@@ -124,7 +128,7 @@ function compareLeague(
   const firstPoint = points[0];
   if (history === undefined || firstPoint === undefined) {
     return {
-      name: undefined,
+      held: undefined,
       comparison: {
         kind: "not-traded",
         league,
@@ -172,7 +176,7 @@ function compareLeague(
     volume,
   };
   return {
-    name: history.name,
+    held: { name: history.name, image: history.image },
     comparison: {
       kind: "traded",
       league,

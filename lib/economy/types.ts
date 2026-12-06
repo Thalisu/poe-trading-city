@@ -17,6 +17,9 @@ export type ItemId = Brand<string, "ItemId">;
 
 export type DetailsId = Brand<string, "DetailsId">;
 
+/** A path on poe.ninja's own host, as its overview lists an item's image: it starts with one "/" and names no other host. */
+export type ImagePath = Brand<string, "ImagePath">;
+
 export type IsoDay = Brand<string, "IsoDay">;
 
 export type Rate = Brand<number, "Rate">;
@@ -39,6 +42,7 @@ export type OverviewItem = {
   readonly itemId: ItemId;
   readonly detailsId: DetailsId;
   readonly name: string;
+  readonly image: ImagePath;
 };
 
 export type HistoryPoint = {

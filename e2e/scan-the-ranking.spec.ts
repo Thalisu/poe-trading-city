@@ -120,6 +120,16 @@ test("each row shows the item's icon, name, Change, volume, a sparkline over the
     }),
   );
   const ranking = new RankingPage(page);
+  // Served here so the flow never depends on poe.ninja's host being reachable: a 1x1 PNG.
+  await page.route("https://poe.ninja/gen/image/**", (route) =>
+    route.fulfill({
+      contentType: "image/png",
+      body: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+        "base64",
+      ),
+    }),
+  );
 
   await ranking.goto({
     leagues: [rankBy.name, risersElsewhere.name, fallersElsewhere.name],
@@ -127,9 +137,12 @@ test("each row shows the item's icon, name, Change, volume, a sparkline over the
   });
 
   const riser = ranking.row("Risers", "item-0");
-  await expect(
-    riser.getByRole("img", { name: "item-0 icon", exact: true }),
-  ).toBeVisible();
+  const riserArtwork = ranking.itemArtwork(riser, "item-0");
+  await expect(riserArtwork).toHaveJSProperty(
+    "src",
+    "https://poe.ninja/gen/image/item-0.png",
+  );
+  await expect(riserArtwork).toHaveJSProperty("naturalWidth", 1);
   await expect(riser.getByText("item-0", { exact: true })).toBeVisible();
   await expect(await ranking.cell("Risers", "item-0", "Change")).toHaveText(
     "+184%",
@@ -148,9 +161,12 @@ test("each row shows the item's icon, name, Change, volume, a sparkline over the
   ).toHaveText("–");
 
   const faller = ranking.row("Fallers", "item-2");
-  await expect(
-    faller.getByRole("img", { name: "item-2 icon", exact: true }),
-  ).toBeVisible();
+  const fallerArtwork = ranking.itemArtwork(faller, "item-2");
+  await expect(fallerArtwork).toHaveJSProperty(
+    "src",
+    "https://poe.ninja/gen/image/item-2.png",
+  );
+  await expect(fallerArtwork).toHaveJSProperty("naturalWidth", 1);
   await expect(faller.getByText("item-2", { exact: true })).toBeVisible();
   await expect(await ranking.cell("Fallers", "item-2", "Change")).toHaveText(
     "-37%",
@@ -167,6 +183,18 @@ test("each row shows the item's icon, name, Change, volume, a sparkline over the
   await expect(
     await ranking.cell("Fallers", "item-2", fallersElsewhere.name),
   ).toHaveText("▼2");
+
+  await ranking.itemRow("Risers", "item-0").click();
+
+  const overviewArtwork = ranking.itemArtwork(
+    ranking.overview("item-0"),
+    "item-0",
+  );
+  await expect(overviewArtwork).toHaveJSProperty(
+    "src",
+    "https://poe.ninja/gen/image/item-0.png",
+  );
+  await expect(overviewArtwork).toHaveJSProperty("naturalWidth", 1);
 });
 
 test("a – chip for an item not traded in another selected League carries the hint Not traded in that League, one under its volume floor does not", async ({

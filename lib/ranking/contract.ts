@@ -2,6 +2,7 @@ import type { BaseCurrency } from "@/lib/economy/conversion";
 import type { EconomyType } from "@/lib/economy/realms";
 import type {
   Brand,
+  ImagePath,
   IsoDay,
   ItemId,
   LeagueDay,
@@ -90,8 +91,15 @@ export type LeagueFacts = {
   readonly volume: Volume;
 };
 
+/** An item as the screen names and draws it; `image` is null for an item stored before the store kept images. */
+export type RankedItem = {
+  readonly itemId: ItemId;
+  readonly name: string;
+  readonly image: ImagePath | null;
+};
+
 export type RankedRow = {
-  readonly item: { readonly itemId: ItemId; readonly name: string };
+  readonly item: RankedItem;
   readonly rank: Rank;
   readonly change: Change;
   readonly volume: Volume;
@@ -169,7 +177,7 @@ export type ComparisonAnswer =
   | { readonly kind: "not-ranked"; readonly league: LeagueName }
   | {
       readonly kind: "compared";
-      readonly item: { readonly itemId: ItemId; readonly name: string };
+      readonly item: RankedItem;
       readonly leagues: readonly [LeagueComparison, ...LeagueComparison[]];
       readonly verdict: Verdict;
     };

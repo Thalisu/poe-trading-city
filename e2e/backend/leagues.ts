@@ -42,6 +42,8 @@ export async function insertLeague(seed: LeagueSeed): Promise<void> {
     details_id: itemId,
     type,
     name: itemId,
+    // A relative path on poe.ninja's host, as its overviews return item art.
+    image: `/gen/image/${itemId}.png`,
     listed,
     history_synced_at: historySynced ? new Date() : null,
   }));
@@ -77,7 +79,7 @@ export async function insertLeague(seed: LeagueSeed): Promise<void> {
     `;
     if (items.length > 0) {
       await tx`
-        insert into items ${tx(items, "realm", "league", "item_id", "details_id", "type", "name", "listed", "history_synced_at")}
+        insert into items ${tx(items, "realm", "league", "item_id", "details_id", "type", "name", "image", "listed", "history_synced_at")}
       `;
     }
     if (history.length > 0) {

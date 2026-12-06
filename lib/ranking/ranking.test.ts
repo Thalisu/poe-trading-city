@@ -1314,3 +1314,71 @@ test("answers that the Exalted Orb history is not synced for another selected Po
     await store.close();
   }
 });
+
+test("carries on each ranked row the item's poe.ninja image path, so the screen can draw its icon", async () => {
+  const realm: Realm = "poe2";
+  const type = "Runes";
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Dawn")],
+        oldEconomyLeagues: [],
+        buildLeagues: [],
+      },
+      economies: {
+        Dawn: {
+          ...leagueEconomy(realm, REALM_TYPES[realm]),
+          ...typeEconomy(realm, type, {
+            dailyRatesByItem: {
+              "runes-first": [1, 1.2, 1.4],
+              "runes-second": [1, 0.9, 0.8],
+            },
+          }),
+        },
+      },
+    },
+  };
+
+  const clock = fakeClock();
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await syncRealms({
+      realms: [realm],
+      fetch: fakePoeNinjaFetch({ scenario, clock }).fetch,
+      clock,
+      store,
+    });
+    const dawn = (await store.leagueStates({ realm })).find(
+      ({ league }) => league.name === "Dawn",
+    );
+    if (dawn === undefined) throw new Error("expected Dawn to be stored");
+
+    const answer = await readRanking({
+      reader,
+      query: {
+        realm,
+        base: "divine",
+        type,
+        leagues: { kind: "some", rankBy: dawn.league.name, others: [] },
+        upTo: leagueDay(2),
+        lowVolume: "shown",
+        volumeFloor: volume(0),
+      },
+    });
+
+    expect(answer.kind).toBe("ranked");
+    if (answer.kind !== "ranked") return;
+    const images = [...answer.risers, ...answer.fallers].map(({ item }) => ({
+      itemId: item.itemId,
+      image: item.image,
+    }));
+    expect(images).toEqual([
+      { itemId: "runes-first", image: "/gen/image/first-runes.png" },
+      { itemId: "runes-second", image: "/gen/image/second-runes.png" },
+    ]);
+  } finally {
+    await reader.close();
+    await store.close();
+  }
+});

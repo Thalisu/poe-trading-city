@@ -5,6 +5,7 @@ import { leagueDay } from "@/lib/economy/types";
 import type {
   CorePair,
   DetailsId,
+  ImagePath,
   HistoryPoint,
   IsoDay,
   ItemId,
@@ -68,6 +69,8 @@ export type PendingItem = {
 export type PivotHistory = {
   readonly itemId: ItemId;
   readonly name: string;
+  /** The item's image on poe.ninja's host; null for an item stored before the store kept images, until its next overview. */
+  readonly image: ImagePath | null;
   /** Days from Day 0 through Day 0 + throughDay, ascending. */
   readonly points: readonly HistoryPoint[];
 };
@@ -247,6 +250,7 @@ async function queryRankingInputs(
       lastDay: IsoDay | null;
       itemId: ItemId | null;
       name: string | null;
+      image: ImagePath | null;
       day: IsoDay | null;
       rate: Rate | null;
       volume: Volume | null;
@@ -273,7 +277,7 @@ async function queryRankingInputs(
     )
     select l.core_primary as pivot, to_char(l.day_zero, 'YYYY-MM-DD') as "dayZero",
       to_char(coalesce(f.last_day, l.day_zero), 'YYYY-MM-DD') as "lastDay",
-      i.item_id as "itemId", i.name, to_char(h.day, 'YYYY-MM-DD') as day, h.rate, h.volume,
+      i.item_id as "itemId", i.name, i.image, to_char(h.day, 'YYYY-MM-DD') as day, h.rate, h.volume,
       f.base_points as "basePoints", f.base_synced as "baseSynced"
     from l
     join facts f on f.realm = l.realm and f.name = l.name
@@ -292,9 +296,14 @@ async function queryRankingInputs(
     return { kind: "unstarted" };
   const items = new Map<
     ItemId,
-    { itemId: ItemId; name: string; points: HistoryPoint[] }
+    {
+      itemId: ItemId;
+      name: string;
+      image: ImagePath | null;
+      points: HistoryPoint[];
+    }
   >();
-  for (const { itemId, name, day, rate, volume } of rows) {
+  for (const { itemId, name, image, day, rate, volume } of rows) {
     if (
       itemId === null ||
       name === null ||
@@ -303,7 +312,7 @@ async function queryRankingInputs(
       volume === null
     )
       continue;
-    const item = items.get(itemId) ?? { itemId, name, points: [] };
+    const item = items.get(itemId) ?? { itemId, name, image, points: [] };
     item.points.push({ day, rate, volume });
     items.set(itemId, item);
   }
@@ -505,21 +514,22 @@ export function connectStore(args: { databaseUrl: string }): LeagueStore {
         return;
       }
       const items = answer.value.items;
-      const rows = items.map(({ itemId, detailsId, name }) => ({
+      const rows = items.map(({ itemId, detailsId, name, image }) => ({
         realm: league.realm,
         league: league.name,
         item_id: itemId,
         details_id: detailsId,
         type,
         name,
+        image,
         listed: true,
       }));
       await sql.begin(async (tx) => {
         if (rows.length > 0) {
           await tx`
-            insert into items ${tx(rows, "realm", "league", "item_id", "details_id", "type", "name", "listed")}
+            insert into items ${tx(rows, "realm", "league", "item_id", "details_id", "type", "name", "image", "listed")}
             on conflict (realm, league, item_id) do update
-            set details_id = excluded.details_id, name = excluded.name, listed = true
+            set details_id = excluded.details_id, name = excluded.name, image = excluded.image, listed = true
           `;
         }
         await tx`

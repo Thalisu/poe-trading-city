@@ -1083,3 +1083,95 @@ test('answers that the Exalted Orb history is not synced for another selected Po
     await store.close();
   }
 });
+
+test("answers the compared item's image path from the first selected League that holds the item, so the overview title can draw its icon", async () => {
+  const realm: Realm = "poe2";
+  const type = "Runes";
+  const scenario: PoeNinjaScenario = {
+    [realm]: {
+      indexState: {
+        economyLeagues: [indexStateLeague(realm, "Dawn")],
+        oldEconomyLeagues: [indexStateLeague(realm, "Ember")],
+        buildLeagues: [],
+      },
+      economies: {
+        Dawn: {
+          ...leagueEconomy(realm, REALM_TYPES[realm]),
+          ...typeEconomy(realm, type, {
+            extraItems: [
+              {
+                id: "runes-glyph",
+                name: "Glyph Rune",
+                detailsId: "dawn-glyph",
+              },
+            ],
+          }),
+        },
+        Ember: {
+          ...leagueEconomy(realm, REALM_TYPES[realm]),
+          ...typeEconomy(realm, type, {
+            extraItems: [
+              {
+                id: "runes-glyph",
+                name: "Glyph Rune",
+                detailsId: "ember-glyph",
+              },
+            ],
+          }),
+        },
+      },
+    },
+  };
+
+  const clock = fakeClock();
+  const store = connectStore({ databaseUrl: localSupabaseDatabaseUrl });
+  const reader = connectReader({ databaseUrl: localSupabaseDatabaseUrl });
+  try {
+    await syncRealms({
+      realms: [realm],
+      fetch: fakePoeNinjaFetch({ scenario, clock }).fetch,
+      clock,
+      store,
+    });
+    const stored = (await store.leagueStates({ realm })).map(
+      ({ league }) => league.name,
+    );
+    const dawn = stored.find((name) => name === "Dawn");
+    const ember = stored.find((name) => name === "Ember");
+    if (dawn === undefined || ember === undefined)
+      throw new Error("expected Dawn and Ember to be stored");
+
+    const query: RankingQuery = {
+      realm,
+      base: "divine",
+      type,
+      leagues: { kind: "some", rankBy: dawn, others: [ember] },
+      upTo: leagueDay(2),
+      lowVolume: "shown",
+      volumeFloor: volume(0),
+    };
+    const ranking = await readRanking({ reader, query });
+    if (ranking.kind !== "ranked")
+      throw new Error(`expected a ranking, got ${ranking.kind}`);
+    const picked = [...ranking.risers, ...ranking.fallers].find(
+      ({ item }) => item.itemId === "runes-glyph",
+    );
+    if (picked === undefined)
+      throw new Error("expected runes-glyph to be ranked");
+
+    const answer = await readComparison({
+      reader,
+      query,
+      item: picked.item.itemId,
+    });
+
+    expect(answer.kind === "compared" ? answer.item : answer.kind).toEqual({
+      itemId: "runes-glyph",
+      name: "Glyph Rune",
+      image: "/gen/image/dawn-glyph.png",
+    });
+  } finally {
+    await reader.close();
+    await store.close();
+  }
+});

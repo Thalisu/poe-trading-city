@@ -4,6 +4,7 @@ import type {
   CorePair,
   DetailsId,
   HistoryPoint,
+  ImagePath,
   IsoDay,
   ItemId,
   LeagueName,
@@ -34,6 +35,11 @@ export type Overview = {
 
 const detailsIdSchema = z.string().transform((id) => id as DetailsId);
 
+const imagePathSchema = z
+  .string()
+  .regex(/^\/(?![/\\])/, "not a path on poe.ninja's host")
+  .transform((path) => path as ImagePath);
+
 export const overviewSchema = z
   .object({
     core: z.object({
@@ -44,6 +50,7 @@ export const overviewSchema = z
           id: itemIdSchema,
           name: z.string(),
           detailsId: detailsIdSchema,
+          image: imagePathSchema,
         }),
       ),
     }),
@@ -53,6 +60,7 @@ export const overviewSchema = z
         id: itemIdSchema,
         name: z.string(),
         detailsId: detailsIdSchema,
+        image: imagePathSchema,
       }),
     ),
   })
@@ -72,16 +80,18 @@ export const overviewSchema = z
         itemId: item.id,
         detailsId: item.detailsId,
         name: item.name,
+        image: item.image,
       });
     }
     return {
       corePair: { primary: core.primary, secondary: core.secondary },
       items: [
         ...fromLines,
-        ...core.items.map(({ id, name, detailsId }) => ({
+        ...core.items.map(({ id, name, detailsId, image }) => ({
           itemId: id,
           detailsId,
           name,
+          image,
         })),
       ],
     };

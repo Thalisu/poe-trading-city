@@ -653,6 +653,10 @@ select.select {
   letter-spacing: 0.02em;
 }
 
+.item-icon-art {
+  object-fit: contain;
+}
+
 .col-change,
 .col-volume {
   text-align: right;
