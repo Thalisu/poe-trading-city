@@ -8,6 +8,7 @@ import {
   localDatabase,
   localSupabaseDatabaseUrl,
 } from "@/test/helpers/local-database";
+import { storedRowCounts, storedTableRows } from "@/test/helpers/stored-rows";
 import { syncBothRealms } from "@/test/helpers/sync-both-realms";
 
 const STORE_TABLES = [
@@ -26,12 +27,10 @@ afterAll(async () => {
   await closeLocalDatabase();
 });
 
-async function rowCounts(
-  asSiteReader: boolean,
-): Promise<Record<string, number>> {
+async function rowCountsAsSiteReader(): Promise<Record<string, number>> {
   const counts: Record<string, number> = {};
   await localDatabase().begin(async (transaction) => {
-    if (asSiteReader) await transaction`set local role site_reader`;
+    await transaction`set local role site_reader`;
     for (const table of STORE_TABLES) {
       const [row] = await transaction<
         { count: number }[]
@@ -51,17 +50,6 @@ async function syncBothRealmsIntoLocalStore(): Promise<void> {
   }
 }
 
-async function storedRows(): Promise<Record<string, string[]>> {
-  const rows: Record<string, string[]> = {};
-  for (const table of STORE_TABLES) {
-    const found = await localDatabase()<
-      { row: string }[]
-    >`select to_jsonb(t)::text as row from ${localDatabase()(table)} t`;
-    rows[table] = found.map(({ row }) => row).sort();
-  }
-  return rows;
-}
-
 async function errorCodeAsSiteReader(statement: string): Promise<string> {
   try {
     await localDatabase().begin(async (transaction) => {
@@ -78,16 +66,16 @@ async function errorCodeAsSiteReader(statement: string): Promise<string> {
 test("the site_reader role reads every row of the leagues, items, item history and sync progress tables", async () => {
   await syncBothRealmsIntoLocalStore();
 
-  const stored = await rowCounts(false);
+  const stored = await storedRowCounts(STORE_TABLES);
   for (const table of STORE_TABLES)
     expect(stored[table], table).toBeGreaterThan(0);
 
-  expect(await rowCounts(true)).toEqual(stored);
+  expect(await rowCountsAsSiteReader()).toEqual(stored);
 });
 
 test("the site_reader role is refused every insert, update and delete on the store's tables", async () => {
   await syncBothRealmsIntoLocalStore();
-  const before = await storedRows();
+  const before = await storedTableRows(STORE_TABLES);
   for (const table of STORE_TABLES)
     expect(before[table].length, table).toBeGreaterThan(0);
 
@@ -106,7 +94,7 @@ test("the site_reader role is refused every insert, update and delete on the sto
   }
 
   expect(outcomes).toEqual(refusals);
-  expect(await storedRows()).toEqual(before);
+  expect(await storedTableRows(STORE_TABLES)).toEqual(before);
 });
 
 test("the site_reader role runs every statement under a 10 second statement_timeout", async () => {
