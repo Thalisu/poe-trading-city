@@ -541,3 +541,40 @@ test("checks out the whole history and puts semgrep, zizmor and gitleaks on PATH
     addsToGithubPath: true,
   });
 });
+
+test("checks out the whole history and puts semgrep, zizmor and gitleaks on PATH before the unit suite in every job that runs it, so the scanner-backed gate tests do not refuse a shallow clone or a missing tool", () => {
+  const jobs = readWorkflow("ci.yml").jobs ?? {};
+  const run = (step: WorkflowStep) => (step.run ?? "").trim();
+  const runsSuite = (step: WorkflowStep) =>
+    run(step) === "pnpm test" || run(step) === "pnpm test:coverage";
+  const suiteJobs = Object.entries(jobs)
+    .filter(([, job]) => (job.steps ?? []).some(runsSuite))
+    .map(([id]) => id)
+    .sort();
+  const verdict = (id: string) => {
+    const steps = jobs[id]?.steps ?? [];
+    const toolsIndex = steps.findIndex(
+      (step) => step.uses === "$/.github/actions/security-tools",
+    );
+    const suiteIndex = steps.findIndex(runsSuite);
+    return {
+      checkoutFetchDepth: steps.find((step) =>
+        step.uses?.startsWith("actions/checkout@"),
+      )?.with?.["fetch-depth"],
+      securityToolsBeforeSuite: toolsIndex !== -1 && toolsIndex < suiteIndex,
+    };
+  };
+
+  expect({
+    suiteJobs,
+    verdicts: Object.fromEntries(suiteJobs.map((id) => [id, verdict(id)])),
+  }).toEqual({
+    suiteJobs: expect.arrayContaining(["coverage", "unit-tests"]),
+    verdicts: Object.fromEntries(
+      suiteJobs.map((id) => [
+        id,
+        { checkoutFetchDepth: 0, securityToolsBeforeSuite: true },
+      ]),
+    ),
+  });
+});
