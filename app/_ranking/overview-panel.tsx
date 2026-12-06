@@ -16,6 +16,9 @@ import {
 } from "./format";
 import { ItemIcon } from "./item-icon";
 import { OverlayChart, type ChartScale } from "./overlay-chart";
+import "./segmented.css";
+import "./change.css";
+import "./overview-panel.css";
 
 export type Compared = Extract<ComparisonAnswer, { kind: "compared" }>;
 

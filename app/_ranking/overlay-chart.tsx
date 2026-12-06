@@ -3,6 +3,7 @@ import type { BaseCurrency } from "@/lib/economy/conversion";
 import type { LeagueComparison } from "@/lib/ranking/contract";
 import { BASE_LABELS, baseUnsyncedNote, formatRate } from "./format";
 import { reachLabel } from "./rank-chip";
+import "./overlay-chart.css";
 
 export type ChartScale = "index" | "rate";
 

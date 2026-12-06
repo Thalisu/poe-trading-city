@@ -1,4 +1,5 @@
 import type { SeriesPoint, Table } from "@/lib/ranking/contract";
+import "./sparkline.css";
 
 const WIDTH = 96;
 const HEIGHT = 24;

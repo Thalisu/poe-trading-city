@@ -20,6 +20,8 @@ import type {
 } from "@/lib/ranking/contract";
 import { OverviewPanel, type Compared } from "./overview-panel";
 import { RankingTable } from "./ranking-table";
+import "./overview-panel.css";
+import "./ranking-workspace.css";
 
 function rowItem(target: EventTarget | null): ItemId | undefined {
   if (!(target instanceof Element)) return undefined;

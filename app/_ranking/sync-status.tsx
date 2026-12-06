@@ -18,6 +18,7 @@ import {
   type Leagues,
   type NewerData,
 } from "@/lib/sync-status/contract";
+import "./sync-status.css";
 
 /** How often the page asks the store how far each League got; the worker writes about one item a second while it runs. */
 const POLL_MS = 10_000;

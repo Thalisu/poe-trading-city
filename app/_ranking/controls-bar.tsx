@@ -26,6 +26,8 @@ import {
   typeLabel,
 } from "./format";
 import { useLeagueStatus } from "./sync-status";
+import "./segmented.css";
+import "./controls-bar.css";
 
 type ShownChange = Exclude<
   SelectionChange,

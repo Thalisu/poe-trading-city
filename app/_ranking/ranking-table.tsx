@@ -5,6 +5,8 @@ import { BASE_LABELS, formatChange, formatVolume } from "./format";
 import { ItemIcon } from "./item-icon";
 import { RankChip } from "./rank-chip";
 import { Sparkline } from "./sparkline";
+import "./change.css";
+import "./ranking-table.css";
 
 const TITLES: { readonly [T in Table]: string } = {
   risers: "Risers",

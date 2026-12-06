@@ -1,6 +1,7 @@
 import Image from "next/image";
 import type { CSSProperties } from "react";
 import type { ImagePath } from "@/lib/economy/types";
+import "./item-icon.css";
 
 const POE_NINJA_HOST = "https://poe.ninja";
 

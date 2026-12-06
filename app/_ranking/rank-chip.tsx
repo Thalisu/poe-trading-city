@@ -1,6 +1,7 @@
 import type { BaseCurrency } from "@/lib/economy/conversion";
 import type { RankChip as Chip, Reach } from "@/lib/ranking/contract";
 import { baseUnsyncedNote } from "./format";
+import "./rank-chip.css";
 
 function tierOf(rank: number): "top" | "near" | "far" {
   if (rank <= 3) return "top";

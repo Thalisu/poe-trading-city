@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import type { AddressParams } from "@/lib/ranking/address";
 import { RankingScreen } from "./_ranking/ranking-screen";
 import { RankingSkeleton } from "./_ranking/ranking-skeleton";
+import "./page.css";
 
 export default function Page(props: { searchParams: Promise<AddressParams> }) {
   return (

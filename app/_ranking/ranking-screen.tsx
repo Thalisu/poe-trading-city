@@ -13,6 +13,7 @@ import { RankByTabs } from "./rank-by-tabs";
 import type { Compared } from "./overview-panel";
 import { RankingWorkspace } from "./ranking-workspace";
 import { NewDataNotice, SyncStatusProvider } from "./sync-status";
+import "./ranking-screen.css";
 
 export async function RankingScreen(props: {
   searchParams: Promise<AddressParams>;

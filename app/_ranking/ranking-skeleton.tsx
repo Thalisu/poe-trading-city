@@ -1,3 +1,7 @@
+import "./controls-bar.css";
+import "./ranking-table.css";
+import "./ranking-skeleton.css";
+
 export function RankingSkeleton() {
   return (
     <div className="skeleton" aria-busy="true" aria-label="Loading the ranking">

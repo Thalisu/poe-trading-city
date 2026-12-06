@@ -8,6 +8,7 @@ import type { LeagueReach, RankingSelection } from "@/lib/ranking/contract";
 import { ageLabel, progressLabel } from "./format";
 import { reachLabel } from "./rank-chip";
 import { useLeagueStatus } from "./sync-status";
+import "./rank-by-tabs.css";
 
 const STEPS: Readonly<
   Record<string, (index: number, count: number) => number>
