@@ -81,6 +81,13 @@ export async function changeLeagueData({
   await localDatabase()`update leagues set data_changed_at = ${at} where realm = ${realm} and name = ${name}`;
 }
 
+/** Marks the League's item `itemId` as having its history captured at `at`, as a sync run does once it has stored that history. */
+export async function markItemSynced({ realm, name, itemId, at }: Pick<LeagueSeed, "realm" | "name"> & { itemId: string; at: Date }): Promise<void> {
+  await localDatabase()`
+    update items set history_synced_at = ${at} where realm = ${realm} and league = ${name} and item_id = ${itemId}
+  `;
+}
+
 /** Every League of the Realm that has a last data change, with that time, ordered by name. */
 export async function leagueDataChanges(
   realm: LeagueSeed["realm"],

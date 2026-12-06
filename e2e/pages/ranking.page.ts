@@ -125,6 +125,14 @@ export class RankingPage {
     });
   }
 
+  /**
+   * The sync label on the "Rank by" tab of `league`, "{done}/{total} items synced" while it fills; it joins the tab's name
+   * after the League's, so it is reached by its class.
+   */
+  rankByTabSync(league: string): Locator {
+    return this.rankByTab(league).locator(".tab-sync");
+  }
+
   /** The column holding the Risers and Fallers tables, the tab panel of the active "Rank by" tab. */
   tablesColumn(): Locator {
     return this.page.getByRole("tabpanel");
@@ -274,6 +282,17 @@ export class RankingPage {
       risers.width,
       0,
     );
+  }
+
+  /** Asserts `element` ends above where the Risers and Fallers tables start. Reads the boxes once, so it needs a settle point first. */
+  async expectAboveTables(element: Locator): Promise<void> {
+    const [above, risers, fallers] = await Promise.all([element.boundingBox(), this.table("Risers").boundingBox(), this.table("Fallers").boundingBox()]);
+    expect(above, "the element above the tables has no box").not.toBeNull();
+    expect(risers, "the Risers table has no box").not.toBeNull();
+    expect(fallers, "the Fallers table has no box").not.toBeNull();
+    if (above === null || risers === null || fallers === null) return;
+    expect(above.y + above.height, "the element ends above the Risers table").toBeLessThanOrEqual(risers.y);
+    expect(above.y + above.height, "the element ends above the Fallers table").toBeLessThanOrEqual(fallers.y);
   }
 
   /** The column header named `column` in the table titled `title`, such as "Change" or a chip column's League. */

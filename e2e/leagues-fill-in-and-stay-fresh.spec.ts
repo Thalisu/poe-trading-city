@@ -1,4 +1,5 @@
-import { realmLeagueNames, withRealmEmptied } from "./backend/leagues";
+import { markItemSynced, realmLeagueNames, withRealmEmptied } from "./backend/leagues";
+import { known, leagueWithItems, oneRiserOneFaller } from "./data/league";
 import { expect, test } from "./fixtures/league-store";
 import { RankingPage } from "./pages/ranking.page";
 
@@ -22,5 +23,37 @@ test("a first open with no League synced for the Realm says the first sync is on
     await expect(ranking.table("Risers")).toHaveCount(0);
     await expect(ranking.table("Fallers")).toHaveCount(0);
     await expect(nothingSynced).toBeVisible();
+  });
+});
+
+test("a League still filling shows its items synced on its tab and in the Leagues picker, rising live as a sync run stores more, and ranks what it has under a note that it is still syncing", async ({
+  page,
+  seedLeague,
+}) => {
+  const ranking = new RankingPage(page);
+
+  // The ranking flows seed poe1 with newer current Leagues, so it is emptied and held for this flow's League to be the default "Rank by".
+  await withRealmEmptied("poe1", async () => {
+    const filling = await seedLeague(
+      leagueWithItems({ realm: "poe1", standing: "current", listed: 5, synced: 2, start: known("2100-03-01"), histories: oneRiserOneFaller }),
+    );
+    expect(await realmLeagueNames("poe1"), "another League sits in the Realm beside the filling one").toEqual([filling.name]);
+    const incomplete = page.getByText(`Ranking incomplete: ${filling.name} is still syncing.`, { exact: true }).filter({ visible: true });
+
+    await ranking.goto();
+
+    await expect(ranking.rankByTabSync(filling.name)).toHaveText("2/5 items synced");
+    const picker = await ranking.openLeagues();
+    await expect(picker.getByRole("checkbox", { name: filling.name, exact: true })).toHaveAccessibleDescription("2/5 items synced");
+    await page.keyboard.press("Escape");
+
+    await expect(incomplete).toBeVisible();
+    await expect(ranking.itemRow("Risers", "item-0")).toBeVisible();
+    await ranking.expectAboveTables(incomplete);
+
+    await markItemSynced({ realm: "poe1", name: filling.name, itemId: "item-2", at: new Date() });
+
+    // The page polls the sync status every 10 seconds, so the risen count lands within one poll and a margin.
+    await expect(ranking.rankByTabSync(filling.name)).toHaveText("3/5 items synced", { timeout: 20_000 });
   });
 });
