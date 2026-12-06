@@ -1,16 +1,12 @@
 // @vitest-environment node
 import { afterAll, beforeEach, describe, expect, test } from "vitest";
 import { REALM_TYPES } from "@/lib/economy/realms";
-import type { RankingQuery } from "@/lib/ranking/contract";
+import { selectionHref, type AddressParams } from "@/lib/ranking/address";
+import type { RankingQuery, RankingSelection } from "@/lib/ranking/contract";
 import { leagueDay } from "@/lib/economy/types";
-import {
-  defaultLeagues,
-  readSelection,
-  selectionHref,
-  type AddressParams,
-  type RankingSelection,
-  type SelectionChange,
-} from "@/lib/ranking/selection";
+import { defaultLeagues } from "@/lib/ranking/league-defaults";
+import { readSelection } from "@/lib/ranking/selection";
+import type { SelectionChange } from "@/lib/ranking/selection-change";
 import { readRanking } from "@/lib/ranking/ranking";
 import { syncRealms } from "@/lib/sync/sync-realms";
 import { connectReader } from "@/lib/store/league-reader";

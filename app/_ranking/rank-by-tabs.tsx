@@ -3,8 +3,8 @@
 import Link, { useLinkStatus } from "next/link";
 import { useId, type KeyboardEvent } from "react";
 import type { LeagueName } from "@/lib/economy/types";
-import type { LeagueReach } from "@/lib/ranking/contract";
-import { selectionHref, type RankingSelection } from "@/lib/ranking/selection";
+import { selectionHref } from "@/lib/ranking/address";
+import type { LeagueReach, RankingSelection } from "@/lib/ranking/contract";
 import { ageLabel, progressLabel } from "./format";
 import { reachLabel } from "./rank-chip";
 import { useLeagueStatus } from "./sync-status";

@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import type { AddressParams } from "@/lib/ranking/selection";
+import type { AddressParams } from "@/lib/ranking/address";
 import { RankingScreen } from "./_ranking/ranking-screen";
 import { RankingSkeleton } from "./_ranking/ranking-skeleton";
 

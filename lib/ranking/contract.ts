@@ -31,6 +31,36 @@ export type RankingQuery = {
   readonly volumeFloor: Volume;
 };
 
+/** One entry of the Leagues select. */
+export type LeagueChoice = {
+  readonly name: LeagueName;
+  readonly checked: boolean;
+};
+
+/** The Realm's Leagues in listing order: latest Day 0 first, a softcore League before its hardcore twin, then by name. */
+export type LeagueGroups = {
+  readonly current: readonly LeagueChoice[];
+  readonly ended: readonly LeagueChoice[];
+};
+
+/** The "Up to day" stepper bounds. */
+export type UpToRange = { readonly first: LeagueDay; readonly last: LeagueDay };
+
+/** The address resolved against the Realm's stored Leagues: the query to rank, plus what the controls list. */
+export type RankingSelection = {
+  readonly query: RankingQuery;
+  readonly types: readonly EconomyType[];
+  readonly leagues: LeagueGroups;
+  readonly upToRange: UpToRange;
+  /**
+   * The Window's end the address asks for, before it is bounded to the selected Leagues. Addresses written from this selection carry
+   * it, so a Window bounded by a League still filling widens again as that League's newer days arrive.
+   */
+  readonly askedUpTo: LeagueDay;
+  /** The item the overview panel compares, as the address names it; the panel opens only while it is a visible row. */
+  readonly item: ItemId | undefined;
+};
+
 export type Change = Brand<number, "Change">;
 
 export type Rank = Brand<number, "Rank">;

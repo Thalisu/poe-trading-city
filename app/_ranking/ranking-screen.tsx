@@ -2,11 +2,8 @@ import { readComparison } from "@/lib/ranking/comparison";
 import type { ItemId } from "@/lib/economy/types";
 import type { ComparisonAnswer, RankingAnswer } from "@/lib/ranking/contract";
 import { readRanking } from "@/lib/ranking/ranking";
-import {
-  checkedLeagues,
-  readSelection,
-  type AddressParams,
-} from "@/lib/ranking/selection";
+import type { AddressParams } from "@/lib/ranking/address";
+import { checkedLeagues, readSelection } from "@/lib/ranking/selection";
 import { systemClock } from "@/lib/clock";
 import { siteReader } from "@/lib/store/site-reader";
 import { readSyncStatus } from "@/lib/sync-status/sync-status";

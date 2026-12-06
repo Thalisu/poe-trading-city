@@ -12,8 +12,12 @@ import {
   type MouseEvent,
 } from "react";
 import type { ItemId } from "@/lib/economy/types";
-import type { LeagueReach, RankedRow } from "@/lib/ranking/contract";
-import { selectionHref, type RankingSelection } from "@/lib/ranking/selection";
+import { selectionHref } from "@/lib/ranking/address";
+import type {
+  LeagueReach,
+  RankedRow,
+  RankingSelection,
+} from "@/lib/ranking/contract";
 import { OverviewPanel, type Compared } from "./overview-panel";
 import { RankingTable } from "./ranking-table";
 

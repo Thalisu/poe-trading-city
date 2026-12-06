@@ -12,13 +12,12 @@ import {
 import type { BaseCurrency } from "@/lib/economy/conversion";
 import { REALM_TYPES, type EconomyType } from "@/lib/economy/realms";
 import { type LeagueName, leagueDay, type Realm } from "@/lib/economy/types";
+import { selectionHref } from "@/lib/ranking/address";
+import type { RankingSelection, UpToRange } from "@/lib/ranking/contract";
 import {
   applyLeagueChange,
-  selectionHref,
-  type RankingSelection,
   type SelectionChange,
-  type UpToRange,
-} from "@/lib/ranking/selection";
+} from "@/lib/ranking/selection-change";
 import {
   BASE_LABELS,
   LEAGUE_PICKER_ID,
