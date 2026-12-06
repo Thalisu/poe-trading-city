@@ -7,6 +7,7 @@ import {
   readSelection,
   type AddressParams,
 } from "@/lib/ranking/selection";
+import { systemClock } from "@/lib/clock";
 import { siteReader } from "@/lib/store/site-reader";
 import { readSyncStatus } from "@/lib/sync-status/sync-status";
 import { ControlsBar } from "./controls-bar";
