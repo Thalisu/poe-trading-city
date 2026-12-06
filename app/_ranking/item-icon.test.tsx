@@ -1,0 +1,40 @@
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, test } from "vitest";
+import { ItemIcon } from "@/app/_ranking/item-icon";
+import type { ImagePath } from "@/lib/economy/types";
+import { overviewSchema } from "@/lib/poe-ninja/schemas";
+import { typeEconomy } from "@/test/factories/poe-ninja";
+
+afterEach(cleanup);
+
+const imagePathOf = (path: string): ImagePath => {
+  const { overview } = typeEconomy("poe1", "Fragment").Fragment;
+  const [first, ...rest] = overview.items;
+  return overviewSchema.parse({
+    ...overview,
+    items: [{ ...first, image: path }, ...rest],
+  }).items[0].image;
+};
+
+test("an item with an image path shows its poe.ninja artwork instead of the monogram", () => {
+  render(
+    <ItemIcon
+      name="Chaos Orb"
+      image={imagePathOf("/gen/image/chaos-orb.png")}
+    />,
+  );
+
+  const icon = screen.getByRole("img", { name: "Chaos Orb icon" });
+  expect(new URL(icon.getAttribute("src") ?? "", "http://localhost").href).toBe(
+    "https://poe.ninja/gen/image/chaos-orb.png",
+  );
+  expect(screen.queryByText("CO")).toBeNull();
+});
+
+test("an item stored before the store kept images still shows its monogram tile", () => {
+  const { container } = render(<ItemIcon name="Chaos Orb" image={null} />);
+
+  const icon = within(container).getByRole("img", { name: "Chaos Orb icon" });
+  expect(icon.textContent).toBe("CO");
+  expect(container.querySelector("img")).toBeNull();
+});

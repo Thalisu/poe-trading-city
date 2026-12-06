@@ -1,0 +1,7 @@
+.change-risers {
+  color: var(--rise-strong);
+}
+
+.change-fallers {
+  color: var(--fall-strong);
+}

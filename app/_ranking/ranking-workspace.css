@@ -1,0 +1,28 @@
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.workspace-open {
+  grid-template-columns: minmax(0, 45fr) minmax(0, 55fr);
+}
+
+.workspace-open .tables {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.workspace-open :is(.col-volume, .col-spark) {
+  display: none;
+}
+
+.overview-loading {
+  min-height: 24rem;
+}
+
+@media (max-width: 1100px) {
+  .workspace-open {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

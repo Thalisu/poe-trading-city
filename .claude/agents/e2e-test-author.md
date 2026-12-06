@@ -193,18 +193,18 @@ The **Reuse audit** section above is the rest of the handover: the next author r
      was run once at install and returned output. -->
 
 **Tool & run commands**
-- Single flow: `npm run test:e2e -- e2e/<journey>.spec.ts`
-- Full suite (not yours to run; it runs only when the post-feature gate in Project facts names it): `npm run test:e2e`
-- Formatter / linter: `npx eslint --fix <path>`
+- Single flow: `pnpm test:e2e e2e/<journey>.spec.ts` (no `--` before the path: Playwright would drop the filter and run every flow)
+- Full suite (not yours to run; it runs only when the post-feature gate in Project facts names it): `pnpm test:e2e`
+- Formatter / linter: `pnpm exec eslint --fix <path>`
 - Run from the repo root. `baseURL` is `http://localhost:3000`, so `page.goto("/")` works.
-- `webServer` runs `npm run dev` and waits on the port, not on an HTTP 200; outside `CI` it reuses whatever already listens on 3000.
+- `webServer` runs `pnpm dev` and waits on the port, not on an HTTP 200; outside `CI` it reuses whatever already listens on 3000.
 - Only the `chromium` project is configured. `--pass-with-no-tests` is in the script: confirm your flow is in the run.
 - `cacheComponents` is on: previous pages stay hidden in the DOM after client navigation, so use visibility-aware locators (`getByRole`, or `.filter({ visible: true })`).
 
 **Preflight: every check must pass before running**
 ```
-npx playwright --version
-ls ~/.cache/ms-playwright | grep -i chromium   # else: npx playwright install chromium
+pnpm exec playwright --version
+ls ~/.cache/ms-playwright | grep -i chromium   # else: pnpm exec playwright install chromium
 ss -ltn 'sport = :3000'                       # anything listening must be this repo's next dev
 ```
 

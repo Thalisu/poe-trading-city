@@ -18,18 +18,18 @@ Three jobs, all primary:
 
 ## Product Purpose
 
-Trading City ranks which items gained or lost value since a league began, and lines up the same Window across leagues so their curves are comparable. Success is a player answering "what moves early, and is it moving the same way this league?" in seconds, from data they could not get from current-price tools.
+Trading Exile ranks which items gained or lost value since a league began, and lines up the same Window across leagues so their curves are comparable. Success is a player answering "what moves early, and is it moving the same way this league?" in seconds, from data they could not get from current-price tools.
 
 ## Positioning
 
-Every league is measured from its own Day 0 (the first day of its Core pair's history), so "League day 3" means the same moment in every league, current or ended. The site keeps its own copy of league history, so PoE 2 leagues stay comparable after poe.ninja stops serving them. Current-price trackers show today and a 7-day sparkline; Trading City shows the shape of a whole league from its first day.
+Every league is measured from its own Day 0 (the first day of its Core pair's history), so "League day 3" means the same moment in every league, current or ended. The site keeps its own copy of league history, so PoE 2 leagues stay comparable after poe.ninja stops serving them. Current-price trackers show today and a 7-day sparkline; Trading Exile shows the shape of a whole league from its first day.
 
 ## Operating Context
 
 - Data comes from poe.ninja's economy API (overview for item discovery, details for per-item daily history); see `docs/adr/0001`.
-- History is persisted in a local SQLite store; ended leagues are frozen, the current league refreshes at most every 30 minutes; see `docs/adr/0002`.
-- A single serial background worker fetches about one request per second, so leagues can be partially synced; the screen reads only the store and shows sync progress for leagues still filling; see `docs/adr/0003`.
-- Runs on a persistent host (local machine or VPS), not serverless.
+- History is persisted in our own Supabase Postgres store; ended leagues are frozen, the current league refreshes at most every 30 minutes; see `docs/adr/0002`.
+- A single serial sync worker, a GitHub Actions job scheduled every 30 minutes, fetches about one request per second, so leagues can be partially synced; the screen reads only the store and shows sync progress for leagues still filling; see `docs/adr/0003`.
+- The site runs on Vercel and only reads the store; the store is Supabase Postgres; the worker runs on GitHub Actions; see `docs/adr/0004`.
 
 ## Capabilities and Constraints
 
@@ -43,7 +43,7 @@ Every league is measured from its own Day 0 (the first day of its Core pair's hi
 
 ## Brand Commitments
 
-Name: **Trading City** (final). No logo, voice guide or other brand assets exist yet.
+Name: **Trading Exile** (final). No logo, voice guide or other brand assets exist yet.
 
 ## Evidence on Hand
 

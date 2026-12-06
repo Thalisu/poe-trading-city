@@ -1,0 +1,57 @@
+/*
+ * Played on a second monitor beside the game, often in a dim room at night: a deep blue-slate ground,
+ * gold for what rose (the colour of the currency traders count in) and a cold blue for what fell.
+ */
+:root {
+  color-scheme: dark;
+
+  --ground: oklch(0.165 0.018 262);
+  --surface: oklch(0.198 0.02 262);
+  --surface-raised: oklch(0.232 0.024 262);
+  --shell: oklch(0.255 0.042 258);
+  --shell-edge: oklch(0.33 0.05 258);
+  --line: oklch(0.3 0.02 262);
+  --line-soft: oklch(0.255 0.018 262);
+
+  --ink: oklch(0.95 0.008 90);
+  --ink-muted: oklch(0.76 0.018 262);
+  --ink-faint: oklch(0.64 0.02 262);
+
+  --rise: oklch(0.83 0.135 82);
+  --rise-strong: oklch(0.88 0.16 88);
+  --rise-wash: oklch(0.83 0.135 82 / 0.14);
+  --fall: oklch(0.76 0.11 240);
+  --fall-strong: oklch(0.82 0.12 236);
+  --fall-wash: oklch(0.76 0.11 240 / 0.15);
+
+  --focus: oklch(0.88 0.16 88);
+
+  /* One hue per selected League on the overview chart, in "Rank by" order; gold and blue stay reserved for rose and fell. */
+  --series-0: oklch(0.94 0.015 90);
+  --series-1: oklch(0.75 0.14 305);
+  --series-2: oklch(0.79 0.14 155);
+  --series-3: oklch(0.75 0.15 32);
+  --series-4: oklch(0.8 0.1 200);
+  --series-5: oklch(0.86 0.12 115);
+
+  --radius-s: 4px;
+  --radius-m: 7px;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+
+  --text-xs: 0.75rem;
+  --text-s: 0.8125rem;
+  --text-m: 0.9375rem;
+  --text-l: 1.125rem;
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --font-ui:
+    "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system,
+    "Helvetica Neue", sans-serif;
+}

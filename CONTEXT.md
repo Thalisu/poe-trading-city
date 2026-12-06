@@ -1,4 +1,4 @@
-# Trading City
+# Trading Exile
 
 A public site for Path of Exile trading that ranks which items gained or lost value since a league started, and compares the same window across leagues.
 

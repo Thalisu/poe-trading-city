@@ -1,0 +1,105 @@
+import { createHash } from "node:crypto";
+import type { Clock } from "@/lib/clock";
+import type { Realm } from "@/lib/economy/types";
+import type { LeagueReport, LeagueStore } from "@/lib/store/contract";
+import {
+  syncStatusQuerySchema,
+  type DataAge,
+  type DataVersion,
+  type HistoryStart,
+  type LeagueItems,
+  type Leagues,
+  type NewerData,
+} from "./contract";
+
+export type SyncStatus = {
+  readonly version: DataVersion;
+  readonly leagues: Leagues;
+};
+
+function versionOf(reports: readonly LeagueReport[]): DataVersion {
+  const pairs = reports.flatMap(({ league, lastUpdated }) =>
+    lastUpdated.kind === "at" ? [[league.name, lastUpdated.at.getTime()]] : [],
+  );
+  return createHash("sha256")
+    .update(JSON.stringify(pairs))
+    .digest("base64url") as DataVersion;
+}
+
+function itemsOf({ synced, found }: LeagueReport["items"]): LeagueItems {
+  if (found === 0) return { kind: "unread" };
+  if (synced === found) return { kind: "synced", total: found };
+  return { kind: "filling", done: synced, total: found };
+}
+
+function historyOf({ kind }: LeagueReport["start"]): HistoryStart {
+  switch (kind) {
+    case "unread":
+    case "awaiting-day-zero":
+      return { kind: "waiting-for-day-zero" };
+    case "known":
+      return { kind: "started" };
+    default: {
+      const _exhaustive: never = kind;
+      return _exhaustive;
+    }
+  }
+}
+
+function ageOf({ lastUpdated }: LeagueReport, now: number): DataAge {
+  if (lastUpdated.kind === "never") return { kind: "none" };
+  return { kind: "aged", ms: Math.max(0, now - lastUpdated.at.getTime()) };
+}
+
+/**
+ * Reads the Realm's Leagues once and mints the data version from that same snapshot. The version
+ * changes exactly when the set of (League name, last update) pairs changes.
+ */
+export async function readSyncStatus(args: {
+  reader: Pick<LeagueStore, "leagueReports">;
+  clock: Pick<Clock, "now">;
+  realm: Realm;
+}): Promise<SyncStatus> {
+  const reports = await args.reader.leagueReports({ realm: args.realm });
+  const now = args.clock.now();
+  const [first, ...rest] = reports.map((report) => ({
+    league: report.league.name,
+    standing: report.standing,
+    items: itemsOf(report.items),
+    history: historyOf(report.start),
+    age: ageOf(report, now),
+  }));
+  return {
+    version: versionOf(reports),
+    leagues:
+      first === undefined
+        ? { kind: "none" }
+        : { kind: "some", leagues: [first, ...rest] },
+  };
+}
+
+/** Answers a sync status poll: 400 for a malformed query, else 200 with the status, never cached. */
+export async function respondSyncStatus(args: {
+  request: Request;
+  reader: Pick<LeagueStore, "leagueReports">;
+  clock: Pick<Clock, "now">;
+}): Promise<Response> {
+  const { searchParams } = new URL(args.request.url);
+  const query = syncStatusQuerySchema.safeParse({
+    realm: searchParams.get("realm"),
+    shown: searchParams.get("shown"),
+  });
+  if (!query.success)
+    return Response.json({ error: "invalid query" }, { status: 400 });
+  const { version, leagues } = await readSyncStatus({
+    reader: args.reader,
+    clock: args.clock,
+    realm: query.data.realm,
+  });
+  const newerData: NewerData =
+    version === query.data.shown ? { kind: "none" } : { kind: "available" };
+  return Response.json(
+    { leagues, newerData },
+    { headers: { "cache-control": "no-store" } },
+  );
+}
