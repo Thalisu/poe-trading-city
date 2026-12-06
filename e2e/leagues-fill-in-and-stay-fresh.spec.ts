@@ -1,5 +1,5 @@
 import { changeLeagueData, markItemSynced, realmLeagueNames, recordRealmListing, storeHistory, withRealmEmptied } from "./backend/leagues";
-import { daily, flipOnDayThree, known, leagueWithItems, oneRiserOneFaller, oneRiserOneFallerToDayTwo } from "./data/league";
+import { corePair, daily, flipOnDayThree, known, leagueWithItems, oneRiserOneFaller, oneRiserOneFallerToDayTwo } from "./data/league";
 import { expect, test } from "./fixtures/league-store";
 import { RankingPage } from "./pages/ranking.page";
 
@@ -55,6 +55,47 @@ test("a League still filling shows its items synced on its tab and in the League
 
     // The page polls the sync status every 10 seconds, so the risen count lands within one poll and a margin.
     await expect(ranking.rankByTabSync(filling.name)).toHaveText("3/5 items synced", { timeout: 20_000 });
+  });
+});
+
+test("a sync cut short leaves the captured items ranked and the tab at its last items-synced count across polls, and a League whose Day 0 is not known waits for its first day of history in place of the tables", async ({
+  page,
+  seedLeague,
+}) => {
+  const ranking = new RankingPage(page);
+  // Up to two poll periods pass on top of the page loads.
+  test.setTimeout(60_000);
+
+  // The ranking flows seed poe1 with newer current Leagues, so it is emptied and held for this flow's League to be the default "Rank by".
+  await withRealmEmptied("poe1", async () => {
+    const cutShort = await seedLeague(
+      leagueWithItems({ realm: "poe1", standing: "current", listed: 5, synced: 2, start: known("2100-03-01"), histories: oneRiserOneFaller }),
+    );
+    expect(await realmLeagueNames("poe1"), "another League sits in the Realm beside the cut-short one").toEqual([cutShort.name]);
+
+    await ranking.goto();
+
+    await expect(ranking.itemRow("Risers", "item-0")).toBeVisible();
+    await expect(ranking.itemRow("Fallers", "item-1")).toBeVisible();
+    await expect(ranking.rankByTabSync(cutShort.name)).toHaveText("2/5 items synced");
+
+    await ranking.waitForSyncPollApplied();
+
+    await expect(ranking.rankByTabSync(cutShort.name)).toHaveText("2/5 items synced");
+    await expect(ranking.itemRow("Risers", "item-0")).toBeVisible();
+    await expect(ranking.itemRow("Fallers", "item-1")).toBeVisible();
+
+    const waiting = await seedLeague(
+      leagueWithItems({ realm: "poe1", standing: "current", listed: 3, synced: 0, start: { kind: "awaiting-day-zero", corePair } }),
+    );
+    const waitingNote = ranking.tablesColumn().getByText(`Waiting for ${waiting.name}'s first day of history.`, { exact: true });
+
+    await ranking.goto({ leagues: [waiting.name], rankBy: waiting.name });
+
+    await expect(ranking.rankByTab(waiting.name)).toHaveAttribute("aria-selected", "true");
+    await expect(ranking.table("Risers")).toHaveCount(0);
+    await expect(ranking.table("Fallers")).toHaveCount(0);
+    await expect(waitingNote).toBeVisible();
   });
 });
 

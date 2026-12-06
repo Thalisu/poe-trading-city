@@ -87,6 +87,16 @@ export class RankingPage {
     await this.page.waitForFunction(() => "nd" in window);
   }
 
+  /**
+   * Waits until a poll of the sync status has answered and the page has applied that answer: the next poll only starts 10
+   * seconds after, so its start proves the earlier answer has rendered. Takes up to two poll periods.
+   */
+  async waitForSyncPollApplied(): Promise<void> {
+    const isPoll = (url: string) => new URL(url).pathname === "/api/sync-status";
+    await this.page.waitForResponse((response) => isPoll(response.url()), { timeout: 15_000 });
+    await this.page.waitForRequest((request) => isPoll(request.url()), { timeout: 15_000 });
+  }
+
   /** The radio of `option` in the controls' segmented choice under `legend`, such as Realm or Base currency. */
   segment(legend: string, option: string): Locator {
     return this.controls
@@ -130,8 +140,8 @@ export class RankingPage {
   }
 
   /**
-   * The sync label on the "Rank by" tab of `league`, "{done}/{total} items synced" while it fills; it joins the tab's name
-   * after the League's, so it is reached by its class.
+   * The sync label on the "Rank by" tab of `league`, "{done}/{total} items synced" while it fills or "Updated {n} min ago"
+   * once synced; it describes the tab, hidden from its name, so it is reached by its class.
    */
   rankByTabSync(league: string): Locator {
     return this.rankByTab(league).locator(".tab-sync");
