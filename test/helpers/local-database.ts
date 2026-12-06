@@ -33,10 +33,23 @@ export function localDatabase(
   return connection;
 }
 
-/** Empties `item_history`, `items`, `leagues` and `realm_listings`; a database that is not running fails as infrastructure. */
+/** The local server's superuser: only a superuser may delete from `pg_statistic`, and `postgres` is not one. */
+const localSupabaseAdminUrl =
+  "postgresql://supabase_admin:postgres@127.0.0.1:54422/postgres";
+
+/**
+ * Empties `item_history`, `items`, `leagues` and `realm_listings` and forgets the planner statistics of those tables,
+ * so every test plans its queries as on a freshly migrated database, the state CI runs in, whatever earlier tests or
+ * runs analyzed; a database that is not running fails as infrastructure.
+ */
 export async function emptyLeagueTables(): Promise<void> {
   try {
     await localDatabase()`truncate item_history, items, leagues, realm_listings cascade`;
+    // TRUNCATE resets the row count estimate but keeps the column statistics, and ANALYZE on an empty table keeps them too.
+    await localDatabase(localSupabaseAdminUrl)`
+      delete from pg_statistic
+      where starelid = any(array['item_history', 'items', 'leagues', 'realm_listings']::regclass[])
+    `;
   } catch (error) {
     throw new Error(
       `Local Supabase database unreachable at ${localSupabaseDatabaseUrl} (start it with \`pnpm db:start\`): ${String(error)}`,

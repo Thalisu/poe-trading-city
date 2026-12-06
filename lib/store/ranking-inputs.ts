@@ -15,7 +15,8 @@ import type {
 
 /**
  * One row for the whole League: every item's points come aggregated per item in SQL, because one row per (item, day)
- * made the client decode the League facts and the Base points tens of thousands of times over.
+ * made the client decode the League facts and the Base points tens of thousands of times over. Each item's points are a
+ * lateral read of its own primary key range, so the cost follows the type's points whatever the planner statistics say.
  */
 export async function queryRankingInputs(
   sql: postgres.Sql,
@@ -47,7 +48,8 @@ export async function queryRankingInputs(
     )
     select l.core_primary as pivot, to_char(l.day_zero, 'YYYY-MM-DD') as "dayZero",
       to_char(coalesce(
-        (select max(m.day) from item_history m where m.realm = l.realm and m.league = l.name),
+        -- array[realm, league] is the key of item_history_league_last_day; plain equalities cannot use it.
+        (select max(m.day) from item_history m where array[m.realm, m.league] = array[l.realm, l.name]),
         l.day_zero
       ), 'YYYY-MM-DD') as "lastDay",
       (select coalesce(json_agg(json_build_object('day', to_char(b.day, 'YYYY-MM-DD'), 'rate', b.rate, 'volume', b.volume) order by b.day), '[]'::json)
@@ -57,16 +59,15 @@ export async function queryRankingInputs(
       exists (select 1 from items bi
         where bi.realm = l.realm and bi.league = l.name and bi.item_id = ${base}
           and bi.history_synced_at is not null) as "baseSynced",
-      (select coalesce(json_agg(json_build_object('itemId', p.item_id, 'name', p.name, 'image', p.image, 'points', p.points) order by p.item_id), '[]'::json)
-        from (
-          select i.item_id, i.name, i.image,
-            json_agg(json_build_object('day', to_char(h.day, 'YYYY-MM-DD'), 'rate', h.rate, 'volume', h.volume) order by h.day) as points
-          from items i
-          join item_history h on h.realm = i.realm and h.league = i.league and h.item_id = i.item_id
+      (select coalesce(json_agg(json_build_object('itemId', i.item_id, 'name', i.name, 'image', i.image, 'points', p.points) order by i.item_id), '[]'::json)
+        from items i
+        cross join lateral (
+          select json_agg(json_build_object('day', to_char(h.day, 'YYYY-MM-DD'), 'rate', h.rate, 'volume', h.volume) order by h.day) as points
+          from item_history h
+          where h.realm = i.realm and h.league = i.league and h.item_id = i.item_id
             and h.pair = l.core_primary and h.day between l.day_zero and l.day_zero + ${throughDay}::int
-          where i.realm = l.realm and i.league = l.name and i.type = ${type}
-          group by i.item_id, i.name, i.image
-        ) p) as items
+        ) p
+        where i.realm = l.realm and i.league = l.name and i.type = ${type} and p.points is not null) as items
     from l
   `;
   if (
