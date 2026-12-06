@@ -4,6 +4,7 @@ import { expect, test } from "vitest";
 import {
   listWorkflowFiles,
   readWorkflow,
+  stepRun,
   type Workflow,
   type WorkflowStep,
 } from "@/test/helpers/workflows";
@@ -423,6 +424,36 @@ test("runs coverage and e2e as checks of their own, keyed coverage and e2e, thro
       runsGate: true,
       restrictedByIf: false,
     },
+  });
+});
+
+test("starts the local database in unit-tests, coverage and e2e after the frozen-lockfile install that brings the Supabase CLI and before the step that runs their tests, so database-backed tests and flows reach Postgres on CI", () => {
+  const workflow = readWorkflow("ci.yml");
+  const describeDatabaseStart = (key: string, testRun: string) => {
+    const runs = (workflow.jobs?.[key]?.steps ?? []).map(stepRun);
+    const installIndex = runs.indexOf("pnpm install --frozen-lockfile");
+    const databaseIndex = runs.indexOf("pnpm db:start");
+    const testIndex = runs.indexOf(testRun);
+    return {
+      startsDatabase: databaseIndex !== -1,
+      afterInstall: installIndex !== -1 && databaseIndex > installIndex,
+      beforeTests: databaseIndex !== -1 && databaseIndex < testIndex,
+    };
+  };
+  const startedInTime = {
+    startsDatabase: true,
+    afterInstall: true,
+    beforeTests: true,
+  };
+
+  expect({
+    "unit-tests": describeDatabaseStart("unit-tests", "pnpm test"),
+    coverage: describeDatabaseStart("coverage", "pnpm test:coverage"),
+    e2e: describeDatabaseStart("e2e", "pnpm gate e2e"),
+  }).toEqual({
+    "unit-tests": startedInTime,
+    coverage: startedInTime,
+    e2e: startedInTime,
   });
 });
 
