@@ -15,11 +15,15 @@ function isSeverity(value: string): value is Severity {
   return value === "low" || value === "medium" || value === "high";
 }
 
-/** Reads the stdout of `claude --output-format json` into findings; throws when the answer cannot be read. */
-export function parseAnswer(options: {
+/** Reads the result object `claude --output-format json` prints on stdout; throws when it cannot be read. */
+export function readResult(options: {
   readonly reviewer: ReviewerId;
   readonly stdout: string;
-}): readonly Finding[] {
+}): {
+  readonly isError: boolean;
+  readonly result: string;
+  readonly apiErrorStatus: number | undefined;
+} {
   const { reviewer, stdout } = options;
   let parsed: unknown;
   try {
@@ -37,6 +41,22 @@ export function parseAnswer(options: {
   if (typeof result !== "string") {
     throw unreadable(reviewer, "`result` is not a string");
   }
+  const { api_error_status: apiErrorStatus } = parsed;
+  return {
+    isError,
+    result,
+    apiErrorStatus:
+      typeof apiErrorStatus === "number" ? apiErrorStatus : undefined,
+  };
+}
+
+/** Reads the stdout of `claude --output-format json` into findings; throws when the answer cannot be read. */
+export function parseAnswer(options: {
+  readonly reviewer: ReviewerId;
+  readonly stdout: string;
+}): readonly Finding[] {
+  const { reviewer } = options;
+  const { isError, result } = readResult(options);
   if (isError) {
     throw unreadable(reviewer, `claude reported an error: ${result}`);
   }

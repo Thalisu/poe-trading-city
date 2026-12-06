@@ -402,6 +402,38 @@ test.each([
   60_000,
 );
 
+test("pnpm gate ai-review ends on COULD NOT RUN carrying the reason and the API status the claude CLI reported on stdout when it exits non-zero with nothing on stderr", async () => {
+  vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", undefined);
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+
+  const { code, lines, reviewFile } = await runReviewOfOneChange(
+    plantFakeClaude({
+      answer: JSON.stringify({
+        type: "result",
+        subtype: "success",
+        is_error: true,
+        api_error_status: 401,
+        result: "Failed to authenticate. API Error: 401 Invalid bearer token",
+      }),
+      exitCode: 1,
+    }),
+  );
+
+  expect({
+    code,
+    lastLine: lines.at(-1),
+    reviewHandedOver: existsSync(reviewFile),
+  }).toEqual({
+    code: 2,
+    lastLine: expect.stringMatching(
+      /^AI review gate COULD NOT RUN:(?=.*\b401\b.*Failed to authenticate\. API Error: 401 Invalid bearer token|.*Failed to authenticate\. API Error: 401 Invalid bearer token.*\b401\b)/,
+    ),
+    reviewHandedOver: false,
+  });
+}, 60_000);
+
 test("pnpm gate ai-review passes without judging severity and hands the comment step every finding the reviewer answered in the agreed shape", async () => {
   vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", undefined);
   onTestFinished(() => {
